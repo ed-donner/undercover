@@ -128,15 +128,15 @@ The instructions tell the agent to read the claim, the policy, the history and t
 
 Success criteria:
 
-- [ ] The agent's tools are exactly the six above, with no sign-off tool, and the write tools take no claim id
-- [ ] With a stub model, a run on CLM-1001 calls the read tools, records an approve and a payment, records every step, and leaves the claim `decided` and paid
-- [ ] With a stub model that approves $2,400.00 on CLM-1003 and then calls `pay_claim`, the payment is refused, the refusal appears in the steps, and the claim ends `awaiting_signoff` with no payment
-- [ ] With a stub model that declines, the claim ends `decided` with a payout of 0
-- [ ] With a stub model that raises an error, and with one that ends without a decision, the claim returns to `waiting` with a step saying why
-- [ ] `POST /api/claims/CLM-1001/run` returns a thread id and starts the run (tested with the runner stubbed); on a claim that is not waiting it returns 409
-- [ ] No test calls a real model
-- [ ] With the backend running, `uv run -m agent CLM-1001` on the real model records a decision with a reason, a calculation and a policy section, and prints the agent's reply (one live run, a few cents)
-- [ ] `npm run check:python` passes with coverage of 80% or more
+- [x] The agent's tools are exactly the six above, with no sign-off tool, and the write tools take no claim id
+- [x] With a stub model, a run on CLM-1001 calls the read tools, records an approve and a payment, records every step, and leaves the claim `decided` and paid
+- [x] With a stub model that approves $2,400.00 on CLM-1003 and then calls `pay_claim`, the payment is refused, the refusal appears in the steps, and the claim ends `awaiting_signoff` with no payment
+- [x] With a stub model that declines, the claim ends `decided` with a payout of 0
+- [x] With a stub model that raises an error, and with one that ends without a decision, the claim returns to `waiting` with a step saying why
+- [x] `POST /api/claims/CLM-1001/run` returns a thread id and starts the run (tested with the runner stubbed); on a claim that is not waiting it returns 409
+- [x] No test calls a real model
+- [x] With the backend running, `uv run -m agent CLM-1001` on the real model records a decision with a reason, a calculation and a policy section, and prints the agent's reply (one live run, a few cents)
+- [x] `npm run check:python` passes with coverage of 80% or more
 
 ## Phase 4: The dashboard shell and the queue
 

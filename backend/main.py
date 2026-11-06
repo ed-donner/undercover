@@ -2,15 +2,17 @@
 
 import json
 import sqlite3
+import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import FastAPI, HTTPException
+from fastapi import BackgroundTasks, FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
+from agent import main as agent
 from backend.db import DATA, connect, read_data, start_up
 
 COMPANY = read_data("company.json")
@@ -252,6 +254,18 @@ def start_claim(claim_id: str) -> dict[str, Any]:
         require_status(db, claim_id, "waiting", "is not waiting, so it cannot start")
         set_status(db, claim_id, "in_progress")
         return claim_detail(db, claim_id)
+
+
+@app.post("/api/claims/{claim_id}/run", operation_id="run_agent")
+def run_agent(claim_id: str, background_tasks: BackgroundTasks) -> dict[str, str]:
+    """Start the UnderCover Agent on a waiting claim and return the run's thread id."""
+    with connect() as db:
+        require_status(
+            db, claim_id, "waiting", "is not waiting, so the agent cannot start"
+        )
+    thread_id = uuid.uuid4().hex
+    background_tasks.add_task(agent.run, claim_id, thread_id)
+    return {"thread_id": thread_id}
 
 
 @app.post("/api/claims/{claim_id}/release", operation_id="release_claim")
