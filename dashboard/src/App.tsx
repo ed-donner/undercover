@@ -1,3 +1,5 @@
+import { ClaimPage } from "./ClaimPage";
+import { Instructions } from "./Instructions";
 import { Queue } from "./Queue";
 import { useRoute } from "./route";
 
@@ -28,7 +30,10 @@ export function App() {
       </header>
       <main className="main">
         {route.page === "queue" && <Queue />}
-        {route.page !== "queue" && <p className="muted">Coming soon</p>}
+        {route.page === "claim" && (
+          <ClaimPage key={route.claimId} claimId={route.claimId} />
+        )}
+        {route.page === "instructions" && <Instructions />}
       </main>
     </>
   );

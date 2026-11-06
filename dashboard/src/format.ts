@@ -1,4 +1,4 @@
-import type { DecisionKind, Status } from "./api";
+import type { Claim, DecisionKind, Status } from "./api";
 
 const dollars = new Intl.NumberFormat("en-US", {
   style: "currency",
@@ -47,4 +47,19 @@ export const DECISION_LABELS: Record<DecisionKind, string> = {
 export function humanize(code: string): string {
   const words = code.replaceAll("_", " ");
   return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+export function paymentStatus(claim: Claim): string {
+  if (claim.decision?.decision !== "approve") return "No payment";
+  if (claim.payment) {
+    return `Paid ${formatMoney(claim.payment.amount)} on ${formatDate(claim.payment.paid_at)}`;
+  }
+  if (claim.status === "awaiting_signoff") {
+    return "Held for a handler's sign-off";
+  }
+  return "Approved, not paid";
+}
+
+export function errorMessage(reason: unknown): string {
+  return reason instanceof Error ? reason.message : String(reason);
 }

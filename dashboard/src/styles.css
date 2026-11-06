@@ -409,3 +409,8 @@ select {
     grid-template-columns: 1fr;
   }
 }
+
+.calculation-heading,
+.limits-heading {
+  margin-top: 1.25rem;
+}

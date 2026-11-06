@@ -3,6 +3,7 @@ import type {
   Claim,
   ClaimSummary,
   Customer,
+  Decision,
   Handler,
   Policy,
   Step,
@@ -79,17 +80,19 @@ export const claim: Claim = {
   sign_off: null,
 };
 
+export const approval: Decision = {
+  decision: "approve",
+  payout: 420,
+  calculation: "$245.00 + $95.00 + $80.00 = $420.00",
+  reason: "The airline canceled the flight. The costs are covered.",
+  policy_section: "Section 3, Trip Delay",
+  decided_at: "2026-11-06T10:00:00+00:00",
+};
+
 export const decided: Claim = {
   ...claim,
   status: "decided",
-  decision: {
-    decision: "approve",
-    payout: 420,
-    calculation: "$245.00 + $95.00 + $80.00 = $420.00",
-    reason: "The airline canceled the flight. The costs are covered.",
-    policy_section: "Section 3, Trip Delay",
-    decided_at: "2026-11-06T10:00:00+00:00",
-  },
+  decision: approval,
   payment: { amount: 420, paid_at: "2026-11-06T10:00:01+00:00" },
 };
 

@@ -151,16 +151,16 @@ Success criteria:
 
 ## Phase 5: The claim page and the instructions page
 
-Clicking a claim opens its page: the summary and state, the story, the items and documents, the policy with its plan and add-ons, and the customer's claim history. A decision panel shows the decision, the payout, the calculation, the reason and the policy section, with the payment status: paid, held for sign-off, or approved and not paid. A "Run agent" button starts the agent on a waiting claim and is disabled once clicked. The activity panel lists the latest run's steps in order, polling every second while the claim is in progress; long tool results, such as the policy wording, are collapsed. A claim waiting for sign-off shows the held payout and a sign-off control where a handler picks their name and signs off. The Instructions page shows the agent's instructions, read only.
+Clicking a claim opens its page: the summary and state, the story, the items and documents, the policy with its plan and add-ons, and the customer's claim history. A decision panel shows the decision, the payout, the calculation, the reason and the policy section, with the payment status: paid, held for sign-off, or approved and not paid. A "Run agent" button starts the agent on a waiting claim and is disabled once clicked. The activity panel lists the latest run's steps in order, polling every second while the page is open, since the agent keeps working (paying and replying) after the claim is decided; long tool results, such as the policy wording, are collapsed. A claim waiting for sign-off shows the held payout and a sign-off control where a handler picks their name and signs off. The Instructions page shows the agent's instructions, read only.
 
 Success criteria:
 
-- [ ] vitest tests cover each state of the claim page (waiting, in progress with steps, waiting for sign-off, decided and paid, approved and not paid), the run button, the sign-off and the instructions page
-- [ ] In the browser, CLM-1001 shows its story, three items, its documents, the Premium plan and the customer's earlier claim
-- [ ] In the browser, running the agent on a claim shows its steps appearing one by one and then its decision, calculation, reason and policy section (one live run)
-- [ ] In the browser, a claim approved over $1,000 through the API shows "Waiting for sign-off" with the payout held; signing off as Dana Whitfield marks it paid and decided
-- [ ] The Instructions page shows the same text as `backend/instructions.md`, with nothing editable
-- [ ] `npm run check:ts` passes with coverage of 80% or more
+- [x] vitest tests cover each state of the claim page (waiting, in progress with steps, waiting for sign-off, decided and paid, approved and not paid), the run button, the sign-off and the instructions page
+- [x] In the browser, CLM-1001 shows its story, three items, its documents, the Premium plan and the customer's earlier claim
+- [x] In the browser, running the agent on a claim shows its steps appearing one by one and then its decision, calculation, reason and policy section (one live run)
+- [x] In the browser, a claim approved over $1,000 through the API shows "Waiting for sign-off" with the payout held; signing off as Dana Whitfield marks it paid and decided
+- [x] The Instructions page shows the same text as `backend/instructions.md`, with nothing editable
+- [x] `npm run check:ts` passes with coverage of 80% or more
 
 ## Phase 6: End-to-end tests and handover
 
