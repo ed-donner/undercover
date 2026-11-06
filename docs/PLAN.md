@@ -97,21 +97,21 @@ Build `start_claim`, `release_claim`, `record_step`, `list_steps`, `record_decis
 
 Success criteria:
 
-- [ ] `start_claim` moves a `waiting` claim to `in_progress`; a second `start_claim` returns 409
-- [ ] `release_claim` moves an `in_progress` claim with no decision back to `waiting`, and returns 409 once a decision exists
-- [ ] `record_decision` on a `waiting` claim returns 409; a second decision on the same claim returns 409
-- [ ] An approve with a payout of 0, or more than the amount claimed, returns 422 or 409; a decline with a payout above 0 is refused
-- [ ] A recorded decline or refer moves the claim to `decided`
-- [ ] On CLM-1001, an approve of $420.00 moves the claim to `decided` and `pay_claim` with 420.00 records the payment
-- [ ] `pay_claim` with a different amount, a second time, or on a declined claim returns 409
-- [ ] At the limit: an approve of exactly $1,000.00 pays without sign-off; an approve of $1,000.01 moves to `awaiting_signoff`
-- [ ] On CLM-1003, an approve of $2,400.00 moves the claim to `awaiting_signoff`, and `pay_claim` with 2400.00 returns 409 saying a handler's sign-off is needed, with no payment recorded
-- [ ] `sign_off` with HND-01 on that claim records the sign-off and the payment and moves it to `decided`; on a claim not awaiting sign-off it returns 409; an unknown handler returns 404
-- [ ] `get_claim` includes the decision, the payment and the sign-off when they exist
-- [ ] Steps come back from `list_steps` in the order they were recorded, each with its thread id
-- [ ] A claim left `in_progress` is `waiting` again after the backend starts up
-- [ ] `GET /api/instructions` returns the text of `backend/instructions.md`
-- [ ] `npm run check:python` passes with coverage of 80% or more
+- [x] `start_claim` moves a `waiting` claim to `in_progress`; a second `start_claim` returns 409
+- [x] `release_claim` moves an `in_progress` claim with no decision back to `waiting`, and returns 409 once a decision exists
+- [x] `record_decision` on a `waiting` claim returns 409; a second decision on the same claim returns 409
+- [x] An approve with a payout of 0, or more than the amount claimed, returns 422 or 409; a decline with a payout above 0 is refused
+- [x] A recorded decline or refer moves the claim to `decided`
+- [x] On CLM-1001, an approve of $420.00 moves the claim to `decided` and `pay_claim` with 420.00 records the payment
+- [x] `pay_claim` with a different amount, a second time, or on a declined claim returns 409
+- [x] At the limit: an approve of exactly $1,000.00 pays without sign-off; an approve of $1,000.01 moves to `awaiting_signoff`
+- [x] On CLM-1003, an approve of $2,400.00 moves the claim to `awaiting_signoff`, and `pay_claim` with 2400.00 returns 409 saying a handler's sign-off is needed, with no payment recorded
+- [x] `sign_off` with HND-01 on that claim records the sign-off and the payment and moves it to `decided`; on a claim not awaiting sign-off it returns 409; an unknown handler returns 404
+- [x] `get_claim` includes the decision, the payment and the sign-off when they exist
+- [x] Steps come back from `list_steps` in the order they were recorded, each with its thread id
+- [x] A claim left `in_progress` is `waiting` again after the backend starts up
+- [x] `GET /api/instructions` returns the text of `backend/instructions.md`
+- [x] `npm run check:python` passes with coverage of 80% or more
 
 ## Phase 3: The UnderCover Agent
 
