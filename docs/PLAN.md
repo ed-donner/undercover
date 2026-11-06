@@ -144,10 +144,10 @@ Set up the brand: Instrument Sans, Instrument Serif and JetBrains Mono from Goog
 
 Success criteria:
 
-- [ ] vitest tests cover the queue table, the state counts, `formatMoney` and the routing, with the API mocked
-- [ ] In the browser through the Playwright MCP server, `npm run dev` shows the queue with 25 claims, all waiting, amounts such as `$420.00`, in the brand fonts and colors
-- [ ] The page reads well in light and dark mode (checked with both color schemes in the browser)
-- [ ] `npm run check:ts` passes with coverage of 80% or more, strict mode and no `any`
+- [x] vitest tests cover the queue table, the state counts, `formatMoney` and the routing, with the API mocked
+- [x] In the browser through the Playwright MCP server, `npm run dev` shows the queue with 25 claims, all waiting, amounts such as `$420.00`, in the brand fonts and colors
+- [x] The page reads well in light and dark mode (checked with both color schemes in the browser)
+- [x] `npm run check:ts` passes with coverage of 80% or more, strict mode and no `any`
 
 ## Phase 5: The claim page and the instructions page
 

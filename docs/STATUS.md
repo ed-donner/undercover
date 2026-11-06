@@ -1,6 +1,6 @@
 # Status
 
-The pilot is being built from `docs/PLAN.md`. Done so far: Phases 1 to 3, the backend and the UnderCover Agent.
+The pilot is being built from `docs/PLAN.md`. Done so far: Phases 1 to 4, the backend, the UnderCover Agent and the dashboard's queue.
 
 ## What's built
 
@@ -11,7 +11,7 @@ The pilot is being built from `docs/PLAN.md`. Done so far: Phases 1 to 3, the ba
   - Claims left `in_progress` go back to `waiting` when the backend starts
   - The agent's instructions are in `backend/instructions.md`
 - `agent/`: the UnderCover Agent, LangChain's `create_agent` on OpenRouter. `run(claim_id, thread_id)` starts the claim, fetches its instructions from the backend and works the claim with six tools that call the API: `get_claim`, `get_policy`, `get_claim_history`, `get_policy_wording`, and `record_decision` and `pay_claim`, which are bound to the run's claim. It records each step with the backend. If a run fails or ends without a decision, the claim goes back to `waiting`
-- `dashboard/`: still the page that shows whether the backend is up
+- `dashboard/`: React, Vite and TypeScript in the UnderCover brand, with light and dark modes. The queue page (`#/`) shows a count of claims in each state and a table of the claims, refreshed every three seconds. The claim and instructions pages are still to come
 - `e2e/`: one test of that page
 
 ## How to run it

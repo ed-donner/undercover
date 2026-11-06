@@ -1,0 +1,411 @@
+:root {
+  --sea-green: #06d6a0;
+  --marigold: #ffc145;
+  --coral: #f78c6b;
+  --cerulean: #118ab2;
+  --raspberry: #ef476f;
+  --midnight: #073b4c;
+  --sea-mist: #cdd8db;
+
+  --page: #f0f4f5;
+  --panel: #ffffff;
+  --ink: var(--midnight);
+  --muted: rgb(7 59 76 / 68%);
+  --rule: rgb(7 59 76 / 10%);
+  --inset: rgb(7 59 76 / 5%);
+  --sea-green-ink: #037a5b;
+  --marigold-ink: #8a5d00;
+  --raspberry-ink: #c4234b;
+
+  --sans: "Instrument Sans", system-ui, sans-serif;
+  --serif: "Instrument Serif", Georgia, serif;
+  --mono: "JetBrains Mono", ui-monospace, monospace;
+
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #04232e;
+    --panel: #000000;
+    --ink: var(--sea-mist);
+    --muted: rgb(205 216 219 / 70%);
+    --rule: rgb(205 216 219 / 14%);
+    --inset: rgb(205 216 219 / 7%);
+    --sea-green-ink: #6af2cb;
+    --marigold-ink: #ffd88a;
+    --raspberry-ink: #f7869f;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+a {
+  color: inherit;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0 0 0.75rem;
+  line-height: 1.25;
+}
+
+h1 {
+  font-size: 1.75rem;
+}
+
+h2 {
+  font-size: 1.1rem;
+}
+
+h3 {
+  font-size: 0.95rem;
+}
+
+.mono,
+code,
+pre {
+  font-family: var(--mono);
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 2rem;
+}
+
+.brand {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: 1.35rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.tagline {
+  font-family: var(--serif);
+  font-size: 1.25rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+nav {
+  display: flex;
+  gap: 0.25rem;
+}
+
+nav a {
+  padding: 0.4rem 0.9rem;
+  border-radius: 999px;
+  text-decoration: none;
+  font-weight: 500;
+}
+
+nav a[aria-current="page"] {
+  background: var(--panel);
+}
+
+.main {
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 0.5rem 2rem 3rem;
+}
+
+.panel {
+  background: var(--panel);
+  border-radius: 14px;
+  padding: 1.25rem 1.5rem;
+  margin-bottom: 1.25rem;
+}
+
+.counts {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.count {
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  padding: 1rem 1.25rem;
+  font-weight: 500;
+}
+
+.count-number {
+  font-family: var(--mono);
+  font-size: 2rem;
+  font-weight: 500;
+  line-height: 1.1;
+}
+
+.count-waiting,
+.badge-waiting {
+  background: var(--cerulean);
+  color: #ffffff;
+}
+
+.count-in_progress,
+.badge-in_progress {
+  background: var(--marigold);
+  color: var(--midnight);
+}
+
+.count-awaiting_signoff,
+.badge-awaiting_signoff {
+  background: var(--coral);
+  color: var(--midnight);
+}
+
+.count-decided,
+.badge-decided {
+  background: var(--sea-green);
+  color: var(--midnight);
+}
+
+.badge {
+  display: inline-block;
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table th {
+  text-align: left;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+  padding: 0 0.75rem 0.5rem;
+}
+
+.table td {
+  padding: 0.6rem 0.75rem;
+  border-top: 1px solid var(--rule);
+  vertical-align: top;
+}
+
+.table tbody tr:hover {
+  background: var(--inset);
+}
+
+.table .number {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.table .nowrap {
+  white-space: nowrap;
+}
+
+.table td.total {
+  font-weight: 700;
+}
+
+.claim-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.claim-header h1 {
+  margin-bottom: 0.25rem;
+}
+
+.claim-title {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.back {
+  display: inline-block;
+  margin-bottom: 0.75rem;
+  color: var(--muted);
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.story {
+  font-size: 1rem;
+}
+
+.document {
+  background: var(--inset);
+  border-radius: 10px;
+  padding: 0.75rem 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.document p {
+  margin: 0.25rem 0 0;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.35rem 1.25rem;
+  margin: 0;
+}
+
+.facts dt {
+  color: var(--muted);
+}
+
+.facts dd {
+  margin: 0;
+}
+
+.decision-approve {
+  color: var(--sea-green-ink);
+}
+
+.decision-decline {
+  color: var(--raspberry-ink);
+}
+
+.decision-refer {
+  color: var(--marigold-ink);
+}
+
+.calculation {
+  background: var(--inset);
+  border-radius: 10px;
+  padding: 0.75rem 1rem;
+  font-size: 0.85rem;
+  white-space: pre-wrap;
+}
+
+.notice {
+  border-radius: 10px;
+  padding: 0.75rem 1rem;
+  margin-top: 1rem;
+  background: var(--coral);
+  color: var(--midnight);
+}
+
+.error {
+  color: var(--raspberry-ink);
+  font-weight: 600;
+}
+
+button {
+  font: inherit;
+  font-weight: 600;
+  border: 0;
+  border-radius: 999px;
+  padding: 0.5rem 1.1rem;
+  background: var(--sea-green);
+  color: var(--midnight);
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+select {
+  font: inherit;
+  padding: 0.4rem 0.6rem;
+  border-radius: 8px;
+  border: 0;
+  background: var(--panel);
+  color: var(--ink);
+}
+
+.sign-off {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.step {
+  display: grid;
+  grid-template-columns: 6.5rem 1fr;
+  gap: 0.75rem;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--rule);
+}
+
+.step-kind {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.step-text {
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.step-error .step-kind,
+.step-error .step-text {
+  color: var(--raspberry-ink);
+}
+
+.step-message .step-text {
+  font-family: var(--sans);
+  font-size: 0.9rem;
+}
+
+.step summary {
+  cursor: pointer;
+}
+
+.instructions {
+  font-family: var(--sans);
+  white-space: pre-wrap;
+  margin: 0;
+  max-width: 80ch;
+}
+
+@media (width < 1000px) {
+  .columns,
+  .counts {
+    grid-template-columns: 1fr;
+  }
+}
