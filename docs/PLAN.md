@@ -164,14 +164,14 @@ Success criteria:
 
 ## Phase 6: End-to-end tests and handover
 
-Playwright starts its own backend and dashboard on their own ports (backend 8100, dashboard 5180, with the dashboard's API proxy target taken from an environment variable) and on a fresh database under `e2e/test-results/`, reseeded before the run. It never reuses a running development server, so the tests never touch the development data. The tests set up decisions through the API, never through a model. Update `docs/STATUS.md` with what is built and how to run it.
+Playwright starts its own backend and dashboard on their own ports (backend 8100, dashboard 5180, with the dashboard's API proxy target taken from an environment variable) and on a fresh database in the system's temp folder, reseeded before the run. (Not under `e2e/test-results/`, which Playwright clears at the start of a run while the backend may hold the file open.) It never reuses a running development server, so the tests never touch the development data. The tests set up decisions through the API, never through a model. Update `docs/STATUS.md` with what is built and how to run it.
 
 Success criteria:
 
-- [ ] An e2e test: the queue shows 25 claims and opening CLM-1001 shows its story
-- [ ] An e2e test: a decline recorded through the API shows on the claim page with its reason and policy section, and the queue shows the claim as decided
-- [ ] An e2e test: an approve over $1,000 recorded through the API shows as waiting for sign-off, a payment attempt through the API is refused, and signing off in the dashboard marks it paid
-- [ ] An e2e test: the Instructions page shows the instructions
-- [ ] `npm run e2e` passes while `npm run dev` is running too, and the development database is unchanged afterwards
-- [ ] `npm run check` passes in full: ruff, pyright, pytest, Prettier, ESLint, tsc, vitest and Playwright
-- [ ] `docs/STATUS.md` describes the pilot, how to run it, how to run the agent and how to reset the data
+- [x] An e2e test: the queue shows 25 claims and opening CLM-1001 shows its story
+- [x] An e2e test: a decline recorded through the API shows on the claim page with its reason and policy section, and the queue shows the claim as decided
+- [x] An e2e test: an approve over $1,000 recorded through the API shows as waiting for sign-off, a payment attempt through the API is refused, and signing off in the dashboard marks it paid
+- [x] An e2e test: the Instructions page shows the instructions
+- [x] `npm run e2e` passes while `npm run dev` is running too, and the development database is unchanged afterwards
+- [x] `npm run check` passes in full: ruff, pyright, pytest, Prettier, ESLint, tsc, vitest and Playwright
+- [x] `docs/STATUS.md` describes the pilot, how to run it, how to run the agent and how to reset the data
