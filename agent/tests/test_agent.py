@@ -178,16 +178,75 @@ def test_run_agent_starts_a_run(client: TestClient, monkeypatch: pytest.MonkeyPa
     monkeypatch.setattr(main, "run", lambda c, t: started.append((c, t)))
     thread_id = client.post("/api/claims/CLM-1001/run").json()["thread_id"]
     assert started == [("CLM-1001", thread_id)]
-    client.post("/api/claims/CLM-1001/start")
+    decline(client, "CLM-1001")
     assert client.post("/api/claims/CLM-1001/run").status_code == 409
 
 
-def test_command_line(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture):
+def decline(client: TestClient, claim_id: str) -> None:
+    """Take a claim out of the queue by declining it."""
+    client.post(f"/api/claims/{claim_id}/start")
+    client.post(
+        f"/api/claims/{claim_id}/decision",
+        json={
+            "decision": "decline",
+            "payout": 0,
+            "calculation": "",
+            "reason": "",
+            "policy_section": "",
+        },
+    )
+
+
+def test_command_line_runs_one_claim(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
     monkeypatch.setattr(cli, "run", lambda c, t: f"Decided {c}")
     cli.main(["agent", "CLM-1001"])
     assert capsys.readouterr().out == "Decided CLM-1001\n"
     with pytest.raises(SystemExit):
-        cli.main(["agent"])
+        cli.main(["agent", "CLM-1001", "CLM-1002"])
+
+
+def test_command_line_runs_every_waiting_claim(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+):
+    decline(client, "CLM-1001")
+    ran: list[str] = []
+
+    def fake_run(claim_id: str, thread_id: str) -> str:
+        ran.append(claim_id)
+        if claim_id == "CLM-1003":
+            raise RuntimeError("The model is down")
+        return f"Decided {claim_id}"
+
+    monkeypatch.setattr(cli, "run", fake_run)
+    cli.main(["agent"])
+    out = capsys.readouterr().out
+    assert len(ran) == 24
+    assert ran[:2] == ["CLM-1002", "CLM-1003"]
+    assert "CLM-1001" not in ran
+    assert "[1/24] CLM-1002: Decided CLM-1002\n" in out
+    assert "[2/24] CLM-1003: failed: The model is down\n" in out
+    assert "[24/24] CLM-1025: Decided CLM-1025\n" in out
+    assert out.endswith("Worked 24 claims, 1 failed.\n")
+
+
+def test_command_line_with_an_empty_queue(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    monkeypatch.setattr(cli, "waiting_claims", list)
+    cli.main(["agent"])
+    assert capsys.readouterr().out == "No claims are waiting.\n"
+
+
+def test_waiting_claims(client: TestClient):
+    decline(client, "CLM-1002")
+    claim_ids = main.waiting_claims()
+    assert len(claim_ids) == 24
+    assert "CLM-1002" not in claim_ids
+    assert claim_ids == sorted(claim_ids)
 
 
 def test_model_name(monkeypatch: pytest.MonkeyPatch):

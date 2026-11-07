@@ -171,6 +171,13 @@ def release_if_undecided(client: httpx.Client, claim_id: str) -> bool:
     return True
 
 
+def waiting_claims() -> list[str]:
+    """Return the ids of the claims waiting in the queue, in queue order."""
+    with backend() as client:
+        claims = client.get("/api/claims").raise_for_status().json()
+    return [claim["claim_id"] for claim in claims if claim["status"] == "waiting"]
+
+
 def run(claim_id: str, thread_id: str, llm: BaseChatModel | None = None) -> str:
     """Run the agent on one claim and return its final reply."""
     with backend() as client:

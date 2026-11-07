@@ -19,6 +19,9 @@ The pilot is built, from `docs/PLAN.md`: the backend, the UnderCover Agent and t
 ## How to run it
 
 - `npm run dev` starts the backend on port 8000 and the dashboard on http://localhost:5173
-- In the dashboard, open a claim and press Run agent. Or, with the backend running, from the command line: `uv run -m agent CLM-1001`. The agent uses `openai/gpt-6-luna`, or the model in `MODEL_NAME`, such as `openrouter/free`
+- In the dashboard, open a claim and press Run agent. Or, with the backend running, from the command line:
+  - `uv run -m agent` decides every waiting claim in the queue, one at a time, printing each decision. A claim that fails is reported and the queue carries on
+  - `uv run -m agent CLM-1001` decides one claim
+- The agent uses `openai/gpt-6-luna`, or the model in `MODEL_NAME`, such as `openrouter/free`
 - `uv run -m backend.seed` resets the database to the seed data
 - `npm run check` runs every check
