@@ -20,9 +20,26 @@ With `openai/gpt-6-luna` on the 25 claims: 15 approved, 6 declined, 4 referred. 
 - **The agent guessed ids.** It called `get_policy` with the claim id before reading the claim. The instructions now say to read the claim first.
 - **Windows:** stopping `npm run dev` can leave uvicorn's reload worker serving port 8000 with old code. Check the port before trusting what the dashboard shows.
 
-## My extra
+## My dashboard redesign
 
-A Decision column in the queue, so handlers see what was decided and for how much without opening each claim.
+I went past the brief and redesigned the dashboard, keeping UnderCover's brand palette and fonts but giving it depth, data and motion.
+
+![The claims queue](dashboard-queue.png)
+
+**The queue**
+- A hero banner with four key figures over it: total claimed, paid out, awaiting sign-off and the agent's approval rate.
+- A decision mix bar: approved, declined, referred and undecided at a glance.
+- Status filters with live counts, and search by claim, customer or place.
+- Richer rows: the summary under the customer, the plan under the type, the place and date, the decision with its payout, and the amount actually paid.
+
+![A claim waiting for sign-off](dashboard-claim.png)
+
+**The claim page**
+- A progress tracker from submitted to agent decided, signed off and paid, with the current stage pulsing.
+- A meter showing the payout against the amount claimed.
+- The agent's steps as a timeline, colored by tool call, result and message, with a step count.
+
+Light and dark mode both work, and motion is turned off for anyone who asks their system to reduce it. 29 dashboard tests cover it at 100% statement coverage.
 
 ## My repo (fork)
 
