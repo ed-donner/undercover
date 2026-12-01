@@ -1,7 +1,7 @@
 # Tech stack
 
-- `backend/`: FastAPI and SQLite. Every API operation has an `operation_id`, a one-line docstring and no optional inputs. Paying a claim is a separate operation that takes the amount.
-- `agent/`: LangChain's `create_agent` on OpenRouter, with one entry point that takes a claim id and a thread id. It reaches claims and its instructions only through the backend's API. It uses `openai/gpt-6-luna` with low reasoning effort by default, or the model in the environment variable `MODEL_NAME` if set, such as `openrouter/free`.
+- `backend/`: FastAPI and SQLite (in WAL mode). Every API operation has an `operation_id`, a one-line docstring and no optional inputs. Paying a claim is a separate operation that takes the amount. The policy wording and the claims manual are split into sections the agent looks up by id.
+- `agent/`: two agents, each LangChain's `create_agent` on OpenRouter with LangChain's own middleware, and no other agent framework. The queue agent, `run_queue(cap)`, plans a run as a to-do list and hands each claim to a fresh claim agent, five at a time. The claim agent, `run_claim(claim_id, thread_id)`, decides one claim. Both reach claims and their instructions only through the backend's API. The harness around them: model retry, tool retry and a model call limit (LangChain middleware), a check for missed claims (our own middleware), the cap and the to-do ticks (code around the tools), and the backend's rules for failures and for deciding and paying once. They use `deepseek/deepseek-v4.1-flash` with low reasoning effort by default, or the model in the environment variable `MODEL_NAME` if set, such as `openrouter/free`.
 - `dashboard/`: React, Vite and TypeScript.
 - `e2e/`: Playwright tests.
 - `data/`: the business data the backend starts from. The agent never sees `data/evals/`, which holds the answer key.

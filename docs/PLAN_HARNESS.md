@@ -220,13 +220,13 @@ Add Playwright tests driven through the API, never a model. Then the live trial 
 
 Success criteria:
 
-- [ ] An e2e test: a run with a to-do list set up through the API shows on the queue page, and ticking an item through the API shows it done
-- [ ] An e2e test: a claim failed twice through the API shows as left for a handler
-- [ ] An e2e test: sections read through the API show on the claim page
-- [ ] An e2e test: the Instructions page shows both sets of instructions
-- [ ] The pilot's e2e tests still pass
-- [ ] **The live trial:** after `uv run -m backend.seed`, with `npm run dev` running, `uv run -m agent --cap 5` on DeepSeek V4.1 Flash works five claims on its own and finishes with a summary; the other twenty stay waiting
-- [ ] During the trial, in the browser, the queue page shows the to-do list filling in and being ticked off, and each worked claim's page shows its steps and the sections it read
-- [ ] The trial's printed totals are recorded in `docs/STATUS.md`: model calls, tokens per claim and time for the run, set against the estimates above
-- [ ] `docs/SPEC.md`, `docs/TECH_STACK.md` and `docs/STATUS.md` describe the product as it now is
-- [ ] `npm run check` passes in full: ruff, pyright, pytest, Prettier, ESLint, tsc, vitest and Playwright
+- [x] An e2e test: a run with a to-do list set up through the API shows on the queue page, and ticking an item through the API shows it done
+- [x] An e2e test: a claim failed twice through the API shows as left for a handler
+- [x] An e2e test: sections read through the API show on the claim page
+- [x] An e2e test: the Instructions page shows both sets of instructions
+- [x] The pilot's e2e tests still pass
+- [x] **The live trial:** after `uv run -m backend.seed`, with `npm run dev` running, `uv run -m agent --cap 5` on DeepSeek V4.1 Flash works five claims on its own and finishes with a summary; the other twenty stay waiting
+- [x] During the trial, in the browser, the queue page shows the to-do list filling in and being ticked off, and each worked claim's page shows its steps and the sections it read
+- [x] The trial's printed totals are recorded in `docs/STATUS.md`: model calls, tokens per claim and time for the run, set against the estimates above
+- [x] `docs/SPEC.md`, `docs/TECH_STACK.md` and `docs/STATUS.md` describe the product as it now is
+- [x] `npm run check` passes in full: ruff, pyright, pytest, Prettier, ESLint, tsc, vitest and Playwright
