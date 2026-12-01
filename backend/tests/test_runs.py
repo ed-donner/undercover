@@ -149,3 +149,47 @@ def test_a_restart_does_not_count_as_a_failure(client: TestClient):
         claim = restarted.get("/api/claims/CLM-1001").json()
     assert claim["status"] == "waiting"
     assert claim["failures"] == 0
+
+
+def test_reset_the_data(client: TestClient):
+    client.post("/api/claims/CLM-1001/start")
+    client.post("/api/claims/CLM-1001/fail", json={"thread_id": "t", "reason": "Down."})
+    client.post("/api/claims/CLM-1002/start")
+    client.post(
+        "/api/claims/CLM-1002/decision",
+        json={
+            "decision": "decline",
+            "payout": 0,
+            "calculation": "",
+            "reason": "",
+            "policy_section": "",
+        },
+    )
+    run_id = start(client)["run_id"]
+    client.post(
+        f"/api/runs/{run_id}/finish", json={"status": "finished", "summary": ""}
+    )
+
+    assert client.post("/api/reset").json() == {"claims": 25}
+    claims = client.get("/api/claims").json()
+    assert {c["status"] for c in claims} == {"waiting"}
+    assert {c["failures"] for c in claims} == {0}
+    assert client.get("/api/claims/CLM-1002").json()["decision"] is None
+    assert client.get("/api/claims/CLM-1001/steps").json() == []
+    assert client.get("/api/runs/latest").json() is None
+
+
+def test_no_reset_while_the_agent_is_working(client: TestClient):
+    run_id = start(client)["run_id"]
+    refused = client.post("/api/reset")
+    assert refused.status_code == 409
+    assert refused.json()["detail"] == "A run is already going."
+    client.post(
+        f"/api/runs/{run_id}/finish", json={"status": "finished", "summary": ""}
+    )
+
+    client.post("/api/claims/CLM-1001/start")
+    refused = client.post("/api/reset")
+    assert refused.status_code == 409
+    assert "working on a claim" in refused.json()["detail"]
+    assert client.get("/api/claims/CLM-1001").json()["status"] == "in_progress"

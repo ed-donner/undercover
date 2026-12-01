@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 
 from agent import claim_agent, queue_agent
 from backend import documents
-from backend.db import DATA, connect, now, read_data, start_up
+from backend.db import DATA, connect, now, read_data, reset, start_up
 
 COMPANY = read_data("company.json")
 INSTRUCTIONS = Path(__file__).resolve().parent / "instructions"
@@ -606,6 +606,19 @@ def require_no_run(db: sqlite3.Connection) -> None:
     """Raise a 409 if a run of the queue agent is going."""
     if db.execute("SELECT 1 FROM runs WHERE status = 'running'").fetchone():
         raise HTTPException(409, "A run is already going.")
+
+
+@app.post("/api/reset", operation_id="reset_data")
+def reset_data() -> dict[str, int]:
+    """Reset the database to the seed data, clearing every decision, run and step."""
+    with connect() as db:
+        require_no_run(db)
+        if db.execute("SELECT 1 FROM claims WHERE status = 'in_progress'").fetchone():
+            raise HTTPException(
+                409, "The agent is working on a claim. Reset once it has finished."
+            )
+        reset(db)
+        return {"claims": db.execute("SELECT COUNT(*) FROM claims").fetchone()[0]}
 
 
 @app.post("/api/runs", operation_id="start_run")

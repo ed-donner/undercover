@@ -7,6 +7,7 @@ import {
   formatMoney,
   humanize,
 } from "./format";
+import { ResetData } from "./ResetData";
 import { RunPanel } from "./RunPanel";
 import { StatusBadge } from "./StatusBadge";
 import { usePoll } from "./usePoll";
@@ -14,13 +15,16 @@ import { usePoll } from "./usePoll";
 const REFRESH_MS = 3000;
 
 export function Queue() {
-  const [claims] = usePoll(api.listClaims, REFRESH_MS);
+  const [claims, refresh] = usePoll(api.listClaims, REFRESH_MS);
 
   if (!claims) return <p className="muted">Loading the queue</p>;
 
   return (
     <>
-      <h1>Claims queue</h1>
+      <div className="queue-header">
+        <h1>Claims queue</h1>
+        <ResetData onReset={refresh} />
+      </div>
       <section className="counts" aria-label="Claims by state">
         {STATUSES.map((status) => (
           <div key={status} className={`count count-${status}`}>

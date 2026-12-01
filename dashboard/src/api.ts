@@ -181,4 +181,5 @@ export const api = {
     post<Claim>(`/api/claims/${id}/sign-off`, { handler_id: handlerId }),
   getLatestRun: () => request<Run | null>("/api/runs/latest"),
   runQueue: (cap: number) => post<{ cap: number }>("/api/runs/queue", { cap }),
+  resetData: () => post<{ claims: number }>("/api/reset"),
 };
