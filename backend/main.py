@@ -12,7 +12,7 @@ from typing import Any, Literal
 from fastapi import BackgroundTasks, FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
-from agent import claim_agent
+from agent import claim_agent, queue_agent
 from backend import documents
 from backend.db import DATA, connect, now, read_data, start_up
 
@@ -619,6 +619,15 @@ def start_run(request: RunRequest) -> dict[str, Any]:
             (run_id, request.cap, now()),
         )
         return run_detail(db, run_id)
+
+
+@app.post("/api/runs/queue", operation_id="run_queue")
+def run_queue(request: RunRequest, background_tasks: BackgroundTasks) -> dict[str, int]:
+    """Start the queue agent on up to `cap` waiting claims, in the background."""
+    with connect() as db:
+        require_no_run(db)
+    background_tasks.add_task(queue_agent.run_queue, request.cap)
+    return {"cap": request.cap}
 
 
 @app.get("/api/runs/latest", operation_id="get_latest_run")

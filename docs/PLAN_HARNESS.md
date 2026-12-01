@@ -186,20 +186,20 @@ Build `run_queue(cap, queue_llm, claim_llm)`: it calls `start_run`, then runs th
 
 Success criteria, all with stub models:
 
-- [ ] **The to-do list is stored:** a run's `write_todos` list appears in `GET /api/runs/latest`, and the claim items move to in progress and then done as the claim agents work
-- [ ] A rewrite of the list with stale statuses keeps the harness's status for claims already worked
-- [ ] **The cap:** in a run capped at 2, the stub asks `work_claims` for three claims; two are worked, the third is refused with a line saying so and stays `waiting`, and every other claim stays `waiting`
-- [ ] **A failed claim does not stop the run:** with three claims where the middle claim's agent raises, the other two are decided and the run finishes with a summary
-- [ ] **A failed claim goes back and is tried again:** a claim whose agent fails once and then succeeds ends decided, with `failures` 1, and counts once against the cap
-- [ ] **A claim that fails twice is left for a handler:** it ends `needs_handler`, its to-do item says left for a handler, and the run carries on
-- [ ] **The check for missed claims:** a stub that tries to finish after working one claim of a cap of 3 is sent back with a message naming the waiting claims, and then works them; a stub that ignores two nudges is allowed to finish
-- [ ] Claims run in parallel: with five stub claim agents that each wait on a shared barrier, all five finish (which they could not do one at a time), and never more than five run at once
-- [ ] `POST /api/runs/queue` starts `run_queue` in the background with the cap (tested with the runner stubbed) and returns 409 while a run is going
-- [ ] No claim is started twice in a run, even when the stub asks for the same claim in two calls
-- [ ] The queue agent's tools are exactly `list_waiting_claims`, `write_todos` and `work_claims`; it has no tool that decides or pays
-- [ ] The run's summary is saved; a queue agent that raises leaves the run `failed` with the reason and no claim `in_progress`
-- [ ] `uv run -m agent --cap 0` and `--cap x` print a usage message
-- [ ] `npm run check:python` passes with coverage of 80% or more
+- [x] **The to-do list is stored:** a run's `write_todos` list appears in `GET /api/runs/latest`, and the claim items move to in progress and then done as the claim agents work
+- [x] A rewrite of the list with stale statuses keeps the harness's status for claims already worked
+- [x] **The cap:** in a run capped at 2, the stub asks `work_claims` for three claims; two are worked, the third is refused with a line saying so and stays `waiting`, and every other claim stays `waiting`
+- [x] **A failed claim does not stop the run:** with three claims where the middle claim's agent raises, the other two are decided and the run finishes with a summary
+- [x] **A failed claim goes back and is tried again:** a claim whose agent fails once and then succeeds ends decided, with `failures` 1, and counts once against the cap
+- [x] **A claim that fails twice is left for a handler:** it ends `needs_handler`, its to-do item says left for a handler, and the run carries on
+- [x] **The check for missed claims:** a stub that tries to finish after working one claim of a cap of 3 is sent back with a message naming the waiting claims, and then works them; a stub that ignores two nudges is allowed to finish
+- [x] Claims run in parallel: with five stub claim agents that each wait on a shared barrier, all five finish (which they could not do one at a time), and never more than five run at once
+- [x] `POST /api/runs/queue` starts `run_queue` in the background with the cap (tested with the runner stubbed) and returns 409 while a run is going
+- [x] No claim is started twice in a run, even when the stub asks for the same claim in two calls
+- [x] The queue agent's tools are exactly `list_waiting_claims`, `write_todos` and `work_claims`; it has no tool that decides or pays
+- [x] The run's summary is saved; a queue agent that raises leaves the run `failed` with the reason and no claim `in_progress`
+- [x] `uv run -m agent --cap 0` and `--cap x` print a usage message
+- [x] `npm run check:python` passes with coverage of 80% or more
 
 ## Phase 5: The dashboard
 

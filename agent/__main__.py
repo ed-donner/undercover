@@ -1,14 +1,19 @@
-"""Run the UnderCover Agent on every waiting claim, or on one.
+"""Run the UnderCover Agent.
 
-uv run -m agent             decides every claim waiting in the queue
-uv run -m agent CLM-1001    decides one claim
+uv run -m agent             works every waiting claim in one run
+uv run -m agent --cap 5     works at most five waiting claims
+uv run -m agent CLM-1001    works one claim
 """
 
 import sys
+import time
 import uuid
 
 from agent import main
 from agent.claim_agent import Report, run_claim
+from agent.queue_agent import run_queue
+
+USAGE = "Usage: uv run -m agent [--cap N | CLM-1001]"
 
 
 def show(report: Report) -> str:
@@ -16,33 +21,53 @@ def show(report: Report) -> str:
     return f"{report.line} ({report.model_calls} model calls, {report.tokens:,} tokens)"
 
 
-def waiting_claims() -> list[str]:
-    """Return the ids of the claims waiting in the queue, in queue order."""
+def waiting_count() -> int:
+    """Count the claims waiting in the queue."""
     with main.backend() as client:
         claims = client.get("/api/claims").raise_for_status().json()
-    return [claim["claim_id"] for claim in claims if claim["status"] == "waiting"]
+    return sum(claim["status"] == "waiting" for claim in claims)
 
 
-def run_queue() -> None:
-    """Run the agent on each waiting claim in turn."""
-    claim_ids = waiting_claims()
-    if not claim_ids:
-        print("No claims are waiting.")
-        return
-    for number, claim_id in enumerate(claim_ids, start=1):
-        print(
-            f"[{number}/{len(claim_ids)}] {show(run_claim(claim_id, uuid.uuid4().hex))}"
-        )
+def run(cap: int) -> None:
+    """Run the queue agent, printing each claim as it finishes, then the summary."""
+    print(f"Running the queue, capped at {cap} claims.", flush=True)
+    started = time.monotonic()
+    outcome = run_queue(cap, on_report=lambda report: print(show(report), flush=True))
+    seconds = time.monotonic() - started
+    worked = len(outcome.reports)
+    calls = sum(report.model_calls for report in outcome.reports)
+    tokens = sum(report.tokens for report in outcome.reports)
+    print(f"\nThe run {outcome.status}. Summary for the handlers:\n{outcome.summary}\n")
+    print(f"{worked} claims worked in {seconds:.0f} seconds.")
+    print(
+        f"Claim agents: {calls} model calls, {tokens:,} tokens"
+        f" ({tokens // max(worked, 1):,} per claim)."
+    )
+    print(f"Queue agent: {outcome.model_calls} model calls, {outcome.tokens:,} tokens.")
+
+
+def cap_from(text: str) -> int:
+    """Read a cap of at least one claim, or stop with the usage."""
+    if not text.isdigit() or int(text) < 1:
+        sys.exit(USAGE)
+    return int(text)
 
 
 def main_cli(argv: list[str]) -> None:
-    """Run the agent on the claim named on the command line, or on the whole queue."""
-    if len(argv) > 2:  # noqa: PLR2004
-        sys.exit("Usage: uv run -m agent [CLM-1001]")
-    if len(argv) == 2:  # noqa: PLR2004
-        print(show(run_claim(argv[1], uuid.uuid4().hex)))
+    """Run the queue, a capped run of it, or one named claim."""
+    args = argv[1:]
+    if not args:
+        cap = waiting_count()
+        if cap == 0:
+            print("No claims are waiting.")
+            return
+        run(cap)
+    elif len(args) == 2 and args[0] == "--cap":  # noqa: PLR2004
+        run(cap_from(args[1]))
+    elif len(args) == 1 and not args[0].startswith("-"):
+        print(show(run_claim(args[0], uuid.uuid4().hex)))
     else:
-        run_queue()
+        sys.exit(USAGE)
 
 
 if __name__ == "__main__":

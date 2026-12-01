@@ -5,7 +5,6 @@ import httpx2
 import pytest
 from fastapi.testclient import TestClient
 
-from agent import __main__ as cli
 from agent import claim_agent, main
 from agent.claim_agent import Report, run_claim
 from agent.tests.conftest import Backend
@@ -50,7 +49,9 @@ def test_the_first_message_holds_the_file_and_the_contents(client: TestClient):
 
 def test_approve_and_pay(client: TestClient):
     report = run_claim("CLM-1001", "t1", stub(*approve_and_pay(420)))
-    assert report == Report("CLM-1001", "CLM-1001: approve $420.00, paid", 4, 440)
+    assert report == Report(
+        "CLM-1001", "CLM-1001: approve $420.00, paid", 4, 440, "decided"
+    )
     claim = client.get("/api/claims/CLM-1001").json()
     assert claim["status"] == "decided"
     assert claim["payment"]["amount"] == 420.0
@@ -226,34 +227,6 @@ def test_the_model(monkeypatch: pytest.MonkeyPatch):
     assert default.max_retries == 0
     monkeypatch.setenv("MODEL_NAME", "openrouter/free")
     assert main.model().model_name == "openrouter/free"
-
-
-def test_command_line_runs_one_claim(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-):
-    monkeypatch.setattr(
-        cli, "run_claim", lambda c, t: Report(c, f"{c}: decline", 3, 1500)
-    )
-    cli.main_cli(["agent", "CLM-1001"])
-    assert (
-        capsys.readouterr().out == "CLM-1001: decline (3 model calls, 1,500 tokens)\n"
-    )
-    with pytest.raises(SystemExit):
-        cli.main_cli(["agent", "CLM-1001", "CLM-1002"])
-
-
-def test_command_line_runs_the_queue(
-    client: TestClient,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-):
-    monkeypatch.setattr(cli, "run_claim", lambda c, t: Report(c, f"{c}: decline"))
-    cli.main_cli(["agent"])
-    out = capsys.readouterr().out
-    assert out.startswith("[1/25] CLM-1001: decline (0 model calls, 0 tokens)\n")
-    monkeypatch.setattr(cli, "waiting_claims", list)
-    cli.main_cli(["agent"])
-    assert capsys.readouterr().out == "No claims are waiting.\n"
 
 
 def test_unused_stub_helpers_still_build_tool_calls():

@@ -33,6 +33,8 @@ class Report:
     line: str = ""
     model_calls: int = 0
     tokens: int = 0
+    status: str = ""
+    """The claim's state when the claim agent finished, or empty if it never started."""
 
 
 def make_tools(client: httpx.Client, claim_id: str, thread_id: str) -> list[BaseTool]:
@@ -200,4 +202,5 @@ def run_claim(
             f"{report.model_calls} model calls, {report.tokens:,} tokens",
         )
     report.line = outcome(claim, failure)
+    report.status = claim["status"]
     return report
