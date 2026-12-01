@@ -555,6 +555,23 @@ def list_results() -> list[dict[str, Any]]:
     return results
 
 
+@app.get("/api/accuracy", operation_id="get_accuracy")
+def get_accuracy() -> dict[str, Any]:
+    """Score every decided claim together: decisions, payout total and overall."""
+    with connect() as db:
+        rows = db.execute(
+            "SELECT claim_id, decision, payout_cents FROM decisions"
+        ).fetchall()
+    key = scoring.answer_key() if rows else {}
+    return scoring.accuracy(
+        [
+            (row["decision"], row["payout_cents"], key[row["claim_id"]])
+            for row in rows
+            if row["claim_id"] in key
+        ]
+    )
+
+
 def check_payout(decision: Decision, payout_cents: int, claimed_cents: int) -> None:
     """Raise a 409 if the payout does not fit the decision."""
     if decision.decision != "approve":

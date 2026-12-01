@@ -80,6 +80,16 @@ export interface Result {
   handler_payout: number | null;
 }
 
+export interface Accuracy {
+  claims: number;
+  decisions_right: number;
+  decision_accuracy: number | null;
+  agent_total: number;
+  handler_total: number;
+  payout_accuracy: number | null;
+  overall_accuracy: number | null;
+}
+
 export interface Todo {
   task: string;
   status: TodoStatus;
@@ -182,6 +192,7 @@ function post<T>(path: string, body?: object): Promise<T> {
 export const api = {
   listClaims: () => request<ClaimSummary[]>("/api/claims"),
   listResults: () => request<Result[]>("/api/results"),
+  getAccuracy: () => request<Accuracy>("/api/accuracy"),
   getClaim: (id: string) => request<Claim>(`/api/claims/${id}`),
   getPolicy: (id: string) => request<Policy>(`/api/policies/${id}`),
   getCustomer: (id: string) => request<Customer>(`/api/customers/${id}`),

@@ -1,3 +1,4 @@
+import { AccuracyPanel } from "./AccuracyPanel";
 import { api } from "./api";
 import type { Result } from "./api";
 import {
@@ -96,6 +97,7 @@ export function Queue() {
         ))}
       </section>
       <RunPanel waiting={claims.filter((c) => c.status === "waiting").length} />
+      <AccuracyPanel />
       <section className="panel">
         <table className="table queue-table">
           <thead>

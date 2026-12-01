@@ -525,6 +525,43 @@ button.danger {
   white-space: pre-wrap;
 }
 
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1rem;
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  background: var(--inset);
+  border-radius: 10px;
+  padding: 0.9rem 1.1rem;
+}
+
+.tile-label {
+  font-weight: 600;
+}
+
+.tile-value {
+  font-family: var(--mono);
+  font-size: 2rem;
+  font-weight: 500;
+  line-height: 1.1;
+}
+
+.tile-detail {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+@media (width < 1000px) {
+  .tiles {
+    grid-template-columns: 1fr;
+  }
+}
+
 .matches {
   display: grid;
   gap: 0.15rem;

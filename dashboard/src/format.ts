@@ -25,6 +25,10 @@ export function formatSeconds(seconds: number): string {
   return `${seconds.toFixed(1)} s`;
 }
 
+export function formatPercent(share: number): string {
+  return `${(share * 100).toFixed(1)}%`;
+}
+
 export function formatCount(count: number): string {
   return count.toLocaleString("en-US");
 }

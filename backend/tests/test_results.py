@@ -150,3 +150,52 @@ def test_nothing_the_agent_reads_holds_the_answer_key(client: TestClient):
         text = client.get(path).text
         assert "handler_decision" not in text
         assert "decision_correct" not in text
+
+
+@pytest.mark.parametrize(
+    ("agent", "handler", "expected"),
+    [
+        (42000, 42000, 1.0),
+        (44100, 42000, 0.95),
+        (84000, 42000, 0.0),
+        (21000, 42000, 0.0),
+        (100000, 42000, 0.0),
+        (0, 0, 1.0),
+        (0, 42000, 0.0),
+        (42000, 0, 0.0),
+    ],
+)
+def test_payout_closeness(agent: int, handler: int, expected: float):
+    assert scoring.closeness(agent, handler) == pytest.approx(expected)
+
+
+def test_no_accuracy_before_any_decision(client: TestClient):
+    accuracy = client.get("/api/accuracy").json()
+    assert accuracy["claims"] == 0
+    assert accuracy["overall_accuracy"] is None
+
+
+def test_accuracy_when_the_agent_matches_the_handlers(client: TestClient):
+    decide(client, "CLM-1001", "approve", 420)
+    decide(client, "CLM-1013", "decline", 0)
+    assert client.get("/api/accuracy").json() == {
+        "claims": 2,
+        "decisions_right": 2,
+        "decision_accuracy": 1.0,
+        "agent_total": 420.0,
+        "handler_total": 420.0,
+        "payout_accuracy": 1.0,
+        "overall_accuracy": 1.0,
+    }
+
+
+def test_accuracy_averages_decisions_and_the_payout_total(client: TestClient):
+    decide(client, "CLM-1001", "approve", 399)
+    decide(client, "CLM-1013", "approve", 42)
+    accuracy = client.get("/api/accuracy").json()
+    assert accuracy["decisions_right"] == 1
+    assert accuracy["decision_accuracy"] == 0.5
+    assert accuracy["agent_total"] == 441.0
+    assert accuracy["handler_total"] == 420.0
+    assert accuracy["payout_accuracy"] == pytest.approx(0.95)
+    assert accuracy["overall_accuracy"] == pytest.approx(0.725)
