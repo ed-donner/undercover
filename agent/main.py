@@ -4,6 +4,7 @@ import json
 import os
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Any
 
 import httpx
 from dotenv import load_dotenv
@@ -40,20 +41,27 @@ def refusal(response: httpx.Response) -> str | None:
     return None
 
 
-def model() -> ChatOpenAI:
+def model(reasoning: bool = True) -> ChatOpenAI:
     """Return the model named in MODEL_NAME, or DeepSeek V4.1 Flash by default.
 
-    The client does not retry; the retry middleware does, so every retry is seen.
+    With reasoning off, the model answers without thinking first, which suits a
+    quick choice such as the detective's: measured on two claims, it took under
+    a second and 30 output tokens, where low reasoning effort took 20 to 70
+    seconds and 4,000 to 12,000 tokens, for much the same sections. The client
+    does not retry; the retry middleware does, so every retry is seen.
     """
     name = os.getenv("MODEL_NAME")
+    extra: dict[str, Any] = {"usage": {"include": True}}
+    if not reasoning:
+        extra["reasoning"] = {"enabled": False}
     return ChatOpenAI(
         model=name or DEFAULT_MODEL,
         base_url=OPENROUTER_BASE_URL,
         api_key=SecretStr(os.environ["OPENROUTER_API_KEY"]),
-        reasoning_effort=None if name else "low",
+        reasoning_effort="low" if reasoning and not name else None,
         timeout=MODEL_TIMEOUT_SECONDS,
         max_retries=0,
-        extra_body={"usage": {"include": True}},
+        extra_body=extra,
     )
 
 

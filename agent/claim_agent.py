@@ -167,16 +167,24 @@ def investigate(
 
 
 def work(
-    client: httpx.Client, report: Report, thread_id: str, llm: BaseChatModel
+    client: httpx.Client, report: Report, thread_id: str, llm: BaseChatModel | None
 ) -> None:
-    """Run the detective, then the claim agent, recording each step and the usage."""
+    """Run the detective, then the claim agent, recording each step and the usage.
+
+    The detective answers without reasoning and the claim agent reasons, unless a
+    model is given, which then plays both parts.
+    """
     claim_id = report.claim_id
     instructions = client.get("/api/instructions").raise_for_status().json()
     file, chosen, sections = investigate(
-        client, report, thread_id, llm, instructions["detective"]
+        client,
+        report,
+        thread_id,
+        llm or main.model(reasoning=False),
+        instructions["detective"],
     )
     agent = create_agent(
-        llm,
+        llm or main.model(),
         tools=make_tools(client, claim_id, thread_id),
         system_prompt=instructions["claim"],
         middleware=middleware(),
@@ -237,7 +245,7 @@ def run_claim(
         started_at, clock = main.now(), time.monotonic()
         failure = NO_DECISION
         try:
-            work(client, report, thread_id, llm or main.model())
+            work(client, report, thread_id, llm)
         except Exception as error:  # noqa: BLE001 - any failure goes back to the queue
             failure = f"The run failed: {str(error)[:LONGEST_ERROR]}"
         claim = client.get(f"/api/claims/{claim_id}").raise_for_status().json()

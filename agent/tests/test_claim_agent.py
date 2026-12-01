@@ -297,8 +297,31 @@ def test_the_model(monkeypatch: pytest.MonkeyPatch):
     assert default.model_name == "deepseek/deepseek-v4.1-flash"
     assert default.reasoning_effort == "low"
     assert default.max_retries == 0
+    assert default.extra_body == {"usage": {"include": True}}
+    quick = main.model(reasoning=False)
+    assert quick.reasoning_effort is None
+    assert quick.extra_body == {
+        "usage": {"include": True},
+        "reasoning": {"enabled": False},
+    }
     monkeypatch.setenv("MODEL_NAME", "openrouter/free")
     assert main.model().model_name == "openrouter/free"
+    assert main.model().reasoning_effort is None
+
+
+def test_the_detective_answers_without_reasoning(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+):
+    asked: list[bool] = []
+    scripts = {False: [detective("W3")], True: approve_and_pay(420)}
+
+    def model(reasoning: bool = True) -> StubModel:
+        asked.append(reasoning)
+        return stub(*scripts[reasoning])
+
+    monkeypatch.setattr(main, "model", model)
+    assert run_claim("CLM-1001", "t1").line == "CLM-1001: approve $420.00, paid"
+    assert asked == [False, True]
 
 
 def test_unused_stub_helpers_still_build_tool_calls():

@@ -10,7 +10,7 @@ The first message holds the claim's file: the claim with its story, items and do
 
 1. Read the claim, the policy and the history in the file. Read every document in full: they often hold facts the story leaves out.
 2. Read the sections you were given. If the facts touch a section you were not given, read it with `read_sections` before you decide, all in one call. Otherwise go straight to deciding.
-3. Work like an investigator, not a clerk. Test the claim against every condition in the sections, and look for whatever could stop it before you look for reasons to pay:
+3. Work like an investigator, not a clerk. Read the wording exactly as written: where it defines a term or lists what something includes, apply the definition or the list strictly, and anything not on the list is outside it, however similar it seems. Test the claim against every condition in the sections, and every limit in the payout, and look for whatever could stop it before you look for reasons to pay:
    - The incident falls inside the covered trip (a cancellation comes before the trip by its nature), and the claim was filed within the filing window. The file gives the days from incident to filing.
    - The person who suffered the loss is a traveler on the policy.
    - The cause is one the benefit covers, its conditions and waiting periods are met, and no exclusion applies, including the general exclusions. Use the carrier's times over the customer's estimate.
