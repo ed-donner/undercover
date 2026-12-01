@@ -28,7 +28,12 @@ function RunQueueForm({
   const [error, setError] = useState<string>();
   const claims = cap === "" ? waiting : Number(cap);
   // From the first click until the panel shows the run it started, and then
-  // for as long as that run is going, the button stays off.
+  // for as long as that run is going, the button stays off. Once the panel has
+  // shown the run, the button lets go of it, so a reset that deletes the run
+  // cannot leave the button waiting for a run that will never appear.
+  if (startedId !== undefined && latest?.run_id === startedId) {
+    setStartedId(undefined);
+  }
   const awaitingRun = startedId !== undefined && latest?.run_id !== startedId;
   const busy = starting || awaitingRun || latest?.status === "running";
 

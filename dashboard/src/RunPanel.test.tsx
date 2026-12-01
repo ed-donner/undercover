@@ -153,6 +153,23 @@ it("stays disabled from the first click until the run it started ends", async ()
     },
     { timeout: 3000 },
   );
+
+  // Resetting the data deletes the run: the button must stay usable.
+  latest = null;
+  await waitFor(
+    () => {
+      expect(
+        panel.getByText("The agent has not run the queue yet."),
+      ).toBeDefined();
+    },
+    { timeout: 3000 },
+  );
+  expect(button).toHaveProperty("disabled", false);
+  expect(button.textContent).toBe("Run the queue");
+  fireEvent.click(button);
+  await waitFor(() => {
+    expect(posts(fetchMock)).toHaveLength(2);
+  });
 });
 
 it("runs the queue with the cap entered", async () => {
