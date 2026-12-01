@@ -163,19 +163,20 @@ Rebuild the per-claim agent as the claim agent: `run_claim(claim_id, thread_id, 
 
 Success criteria:
 
-- [ ] The claim agent's tools are exactly `read_sections`, `record_decision` and `pay_claim`, none of which takes a claim id
-- [ ] With a stub model, a run on CLM-1001 reads `W3` and `M5`, approves $420.00 and pays; the claim ends `decided` and paid, the steps and the reads are recorded on it, and the report reads `CLM-1001: approve $420.00, paid`
-- [ ] With a stub model that approves $2,400.00 on CLM-1003 and pays, the payment is refused and the report says it is held for sign-off
-- [ ] With a stub model that fails on its first call and works on the second, the retry middleware recovers and the claim is decided
-- [ ] With a stub model that always raises, the claim goes back to `waiting` with `failures` 1 and an error step giving the reason
-- [ ] With a stub model that ends without a decision, the claim goes back to `waiting` with a step saying so
-- [ ] With a stub model that calls `read_sections` over and over, the call limit stops it after 12 calls and the attempt counts as a failure
-- [ ] With a stub backend that returns a 503 once on `read_sections`, the tool retry recovers
-- [ ] The report's model call and token counts match the stub's usage data
-- [ ] The default model is `deepseek/deepseek-v4.1-flash`; with `MODEL_NAME` set, that model is used
-- [ ] `backend/instructions/claim.md` names the manual's rules on missing documents, mismatched documents and third claims, and says which sections to read; it was written without opening `data/evals/`
-- [ ] After `uv run -m backend.seed`, with the backend running, `uv run -m agent CLM-1001` on the real model records a decision with a reason, a calculation and a section, reads sections rather than whole documents, and prints its model calls and tokens (one live claim)
-- [ ] `npm run check:python` passes with coverage of 80% or more
+- [x] The claim agent's tools are exactly `read_sections`, `record_decision` and `pay_claim`, none of which takes a claim id
+- [x] With a stub model, a run on CLM-1001 reads `W3` and `M5`, approves $420.00 and pays; the claim ends `decided` and paid, the steps and the reads are recorded on it, and the report reads `CLM-1001: approve $420.00, paid`
+- [x] With a stub model that approves $2,400.00 on CLM-1003 and pays, the payment is refused and the report says it is held for sign-off
+- [x] With a stub model that fails on its first call and works on the second, the retry middleware recovers and the claim is decided
+- [x] With a stub model that always raises, the claim goes back to `waiting` with `failures` 1 and an error step giving the reason
+- [x] With a stub model that ends without a decision, the claim goes back to `waiting` with a step saying so
+- [x] With a stub model that calls `read_sections` over and over, the call limit stops it after 12 calls and the attempt counts as a failure
+- [x] With a stub backend that returns a 503 once on `read_sections`, the tool retry recovers
+- [x] The report's model call and token counts match the stub's usage data
+- [x] A decision and its payment asked for in the same turn run in that order (added in the build: the live model asks for both at once, which saves a model call, and LangGraph would otherwise run them at the same time)
+- [x] The default model is `deepseek/deepseek-v4.1-flash`; with `MODEL_NAME` set, that model is used
+- [x] `backend/instructions/claim.md` names the manual's rules on missing documents, mismatched documents and third claims, and says which sections to read; it was written without opening `data/evals/`
+- [x] After `uv run -m backend.seed`, with the backend running, `uv run -m agent CLM-1001` on the real model records a decision with a reason, a calculation and a section, reads sections rather than whole documents, and prints its model calls and tokens (one live claim)
+- [x] `npm run check:python` passes with coverage of 80% or more
 
 ## Phase 4: The queue agent
 

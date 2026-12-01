@@ -12,7 +12,7 @@ from typing import Any, Literal
 from fastapi import BackgroundTasks, FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
-from agent import main as agent
+from agent import claim_agent
 from backend import documents
 from backend.db import DATA, connect, now, read_data, start_up
 
@@ -305,7 +305,7 @@ class Step(BaseModel):
     """One step the agent took on a claim."""
 
     thread_id: str
-    kind: Literal["tool_call", "tool_result", "message", "error"]
+    kind: Literal["tool_call", "tool_result", "message", "error", "usage"]
     text: str
 
 
@@ -402,7 +402,7 @@ def run_agent(claim_id: str, background_tasks: BackgroundTasks) -> dict[str, str
             db, claim_id, "waiting", "is not waiting, so the agent cannot start"
         )
     thread_id = uuid.uuid4().hex
-    background_tasks.add_task(agent.run, claim_id, thread_id)
+    background_tasks.add_task(claim_agent.run_claim, claim_id, thread_id)
     return {"thread_id": thread_id}
 
 
