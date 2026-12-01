@@ -237,6 +237,7 @@ it("shows the agent's instructions, read only", async () => {
   mockApi({
     "GET /api/instructions": {
       queue: "You run the queue.",
+      detective: "You choose the sections.",
       claim: "You decide one claim.",
     },
   });
@@ -245,6 +246,10 @@ it("shows the agent's instructions, read only", async () => {
     await screen.findByRole("region", { name: "Running the queue" }),
   );
   expect(queue.getByText("You run the queue.").tagName).toBe("PRE");
+  const sections = within(
+    screen.getByRole("region", { name: "Choosing the sections" }),
+  );
+  expect(sections.getByText("You choose the sections.").tagName).toBe("PRE");
   const claim = within(screen.getByRole("region", { name: "Working a claim" }));
   expect(claim.getByText("You decide one claim.").tagName).toBe("PRE");
   expect(screen.queryByRole("textbox")).toBeNull();

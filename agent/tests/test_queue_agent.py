@@ -13,7 +13,16 @@ from agent import claim_agent, main, queue_agent
 from agent.claim_agent import Report
 from agent.main import Usage
 from agent.queue_agent import Outcome, run_queue
-from agent.tests.stubs import StubModel, calls, decision, endless, say, stub
+from agent.tests.stubs import (
+    StubModel,
+    calls,
+    claim_stub,
+    decision,
+    detective,
+    endless,
+    say,
+    stub,
+)
 
 DOWN = RuntimeError("The model is down")
 
@@ -37,7 +46,7 @@ def work(*claim_ids: str) -> AIMessage:
 
 def declines(claim_id: str) -> StubModel:
     """A claim agent that declines its claim."""
-    return stub(decision("decline", 0), say(f"Declined {claim_id}."))
+    return claim_stub(decision("decline", 0), say(f"Declined {claim_id}."))
 
 
 def latest(client: TestClient) -> dict[str, Any]:
@@ -235,6 +244,7 @@ def test_claims_run_in_parallel_five_at_a_time(client: TestClient):
         time.sleep(0.3)
         with lock:
             active -= 1
+        yield detective("W3")
         yield decision("decline", 0)
         yield say("Declined.")
 

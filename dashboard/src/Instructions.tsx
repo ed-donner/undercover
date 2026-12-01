@@ -8,14 +8,19 @@ export function Instructions() {
     <>
       <h1>Agent instructions</h1>
       <p className="muted">
-        What the UnderCover Agent is told before it runs the queue and before it
-        works each claim. Read only.
+        What the UnderCover Agent is told before it runs the queue, before it
+        chooses the sections each claim needs, and before it works each claim.
+        Read only.
       </p>
       {instructions ? (
         <>
           <section className="panel" aria-label="Running the queue">
             <h2>Running the queue</h2>
             <pre className="instructions">{instructions.queue}</pre>
+          </section>
+          <section className="panel" aria-label="Choosing the sections">
+            <h2>Choosing the sections</h2>
+            <pre className="instructions">{instructions.detective}</pre>
           </section>
           <section className="panel" aria-label="Working a claim">
             <h2>Working a claim</h2>

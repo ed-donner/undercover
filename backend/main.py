@@ -259,6 +259,20 @@ def get_claim_file(claim_id: str) -> dict[str, Any]:
     }
 
 
+@app.get("/api/sections", operation_id="list_sections")
+def list_sections() -> list[dict[str, str]]:
+    """List every section of the policy wording and the claims manual, in full."""
+    return [
+        {
+            "section_id": s.section_id,
+            "document": s.document,
+            "title": s.title,
+            "text": s.text,
+        }
+        for s in documents.index().values()
+    ]
+
+
 class SectionRequest(BaseModel):
     """The sections of the wording or the manual the agent wants to read."""
 
@@ -305,7 +319,7 @@ class Step(BaseModel):
     """One step the agent took on a claim."""
 
     thread_id: str
-    kind: Literal["tool_call", "tool_result", "message", "error", "usage"]
+    kind: Literal["tool_call", "tool_result", "message", "error", "usage", "detective"]
     text: str
 
 
@@ -683,7 +697,7 @@ def get_instructions() -> dict[str, str]:
     """Get the agent's instructions for running the queue and for working a claim."""
     return {
         name: (INSTRUCTIONS / f"{name}.md").read_text(encoding="utf-8")
-        for name in ("queue", "claim")
+        for name in ("queue", "detective", "claim")
     }
 
 

@@ -136,3 +136,15 @@ def test_the_index_never_reads_the_evaluation_sets(
     client.get("/api/claims/CLM-1001/file")
     assert {path.name for path in read} == {"policy_wording.md", "claims_manual.md"}
     assert all(path.parent == DATA for path in read)
+
+
+def test_list_every_section_in_full(client: TestClient):
+    sections = client.get("/api/sections").json()
+    assert len(sections) == len(documents.index())
+    by_id = {s["section_id"]: s for s in sections}
+    assert by_id["M7.4"] == {
+        "section_id": "M7.4",
+        "document": "Claims manual",
+        "title": "Wild animals",
+        "text": documents.index()["M7.4"].text,
+    }

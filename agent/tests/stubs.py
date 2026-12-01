@@ -89,6 +89,16 @@ def read(*section_ids: str) -> AIMessage:
     return calls(("read_sections", {"section_ids": list(section_ids)}))
 
 
+def detective(*section_ids: str) -> AIMessage:
+    """The detective's reply: section ids only."""
+    return say(", ".join(section_ids))
+
+
+def claim_stub(*replies: AIMessage | Exception) -> StubModel:
+    """A claim agent's model: the detective chooses W3 and M5, then the replies."""
+    return stub(detective("W3", "M5"), *replies)
+
+
 def approve_and_pay(payout: float) -> list[AIMessage]:
-    """A claim agent's whole script for an approval it pays."""
-    return [read("W3", "M5"), decision("approve", payout), pay(payout), say("Paid.")]
+    """A claim agent's script, after the detective, for an approval it pays."""
+    return [decision("approve", payout), pay(payout), say("Paid.")]

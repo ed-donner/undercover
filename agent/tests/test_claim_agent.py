@@ -9,9 +9,12 @@ from agent import claim_agent, main
 from agent.claim_agent import run_claim
 from agent.tests.conftest import Backend
 from agent.tests.stubs import (
+    StubModel,
     approve_and_pay,
     calls,
+    claim_stub,
     decision,
+    detective,
     endless,
     pay,
     read,
@@ -23,6 +26,11 @@ from backend.main import app
 
 def steps(client: TestClient, claim_id: str) -> list[dict[str, Any]]:
     return client.get(f"/api/claims/{claim_id}/steps").json()
+
+
+def read_ids(client: TestClient, claim_id: str) -> list[str]:
+    claim = client.get(f"/api/claims/{claim_id}").json()
+    return [r["section_id"] for r in claim["sections_read"]]
 
 
 def test_the_tools_are_bound_to_the_claim():
@@ -40,15 +48,24 @@ def test_a_refused_read_goes_back_to_the_model():
     assert refused == "Refused: No section W99"
 
 
-def test_the_first_message_holds_the_file_and_the_contents(client: TestClient):
+def test_the_first_message_holds_the_file_and_the_chosen_sections(
+    client: TestClient,
+):
     file = client.get("/api/claims/CLM-1001/file").json()
-    message = claim_agent.first_message("CLM-1001", file)
+    sections = client.get("/api/sections").json()
+    chosen = [s for s in sections if s["section_id"] in {"W3", "M5"}]
+    message = claim_agent.first_message("CLM-1001", file, chosen, sections)
     assert message.startswith("Decide claim CLM-1001. Its file:\n{")
-    assert "\nW3 Trip Delay (suggested)\n" in message
+    assert '"contents"' not in message
+    assert "The sections chosen for this claim:\n\n## 3. Trip Delay" in message
+    assert "## 5. Documents and document requests" in message
+    others = message.split("which you can read with read_sections:\n")[1]
+    assert "W9 General exclusions" in others.splitlines()
+    assert "W3 Trip Delay" not in others.splitlines()
 
 
 def test_approve_and_pay(client: TestClient):
-    report = run_claim("CLM-1001", "t1", stub(*approve_and_pay(420)))
+    report = run_claim("CLM-1001", "t1", claim_stub(*approve_and_pay(420)))
     assert report.line == "CLM-1001: approve $420.00, paid"
     assert report.status == "decided"
     usage = report.usage
@@ -59,12 +76,13 @@ def test_approve_and_pay(client: TestClient):
     claim = client.get("/api/claims/CLM-1001").json()
     assert claim["status"] == "decided"
     assert claim["payment"]["amount"] == 420.0
-    assert [r["section_id"] for r in claim["sections_read"]] == ["W3", "M5"]
+    assert read_ids(client, "CLM-1001") == ["W3", "M5"]
 
     recorded = steps(client, "CLM-1001")
     assert {s["thread_id"] for s in recorded} == {"t1"}
-    assert recorded[0]["text"] == 'read_sections({"section_ids": ["W3", "M5"]})'
-    assert recorded[1]["text"].startswith("read_sections: ## 3. Trip Delay")
+    assert recorded[0]["kind"] == "detective"
+    assert recorded[0]["text"] == "Chose the sections W3, M5."
+    assert recorded[1]["text"].startswith("record_decision(")
     texts = [s["text"] for s in recorded]
     assert "record_decision: Recorded. The claim is decided." in texts
     assert "pay_claim: Paid $420.00." in texts
@@ -78,6 +96,41 @@ def test_approve_and_pay(client: TestClient):
     assert result["seconds"] == pytest.approx(report.seconds, abs=0.001)
     assert (result["input_tokens"], result["output_tokens"]) == (400, 40)
     assert result["decision_correct"] is True
+
+
+def test_the_detective_sees_every_section_and_the_claim(client: TestClient):
+    seen: list[Any] = []
+
+    class Watched(StubModel):
+        def _generate(self, messages: Any, *args: Any, **kwargs: Any) -> Any:
+            seen.append(messages)
+            return super()._generate(messages, *args, **kwargs)
+
+    model = Watched(replies=iter([detective("W3", "M5"), *approve_and_pay(420)]))
+    run_claim("CLM-1001", "t1", model)
+    system, user = seen[0]
+    assert system.content.startswith("You are Sherlock Holmes")
+    assert "[M7.4] Claims manual, Wild animals\n**Wild animals.**" in system.content
+    assert user.content.startswith("The claim's file:\n{")
+    assert "CLM-1001" in user.content
+    assert '"contents"' not in user.content
+
+
+def test_the_claim_agent_can_read_more_sections(client: TestClient):
+    run_claim("CLM-1001", "t1", claim_stub(read("M7.8"), *approve_and_pay(420)))
+    assert read_ids(client, "CLM-1001") == ["W3", "M5", "M7.8"]
+
+
+def test_the_suggested_sections_are_used_if_the_detective_names_none(
+    client: TestClient,
+):
+    suggested = client.get("/api/claims/CLM-1001/file").json()["suggested_sections"]
+    model = stub(say("Elementary."), decision("decline", 0), say("Declined."))
+    assert run_claim("CLM-1001", "t1", model).line == "CLM-1001: decline"
+    assert read_ids(client, "CLM-1001") == suggested
+    assert steps(client, "CLM-1001")[0]["text"].startswith(
+        "Named no sections, so the suggested ones are used: W3,"
+    )
 
 
 def test_a_decision_and_its_payment_asked_together_run_in_order(client: TestClient):
@@ -94,7 +147,7 @@ def test_a_decision_and_its_payment_asked_together_run_in_order(client: TestClie
         ),
         ("pay_claim", {"amount": 420}),
     )
-    report = run_claim("CLM-1001", "t1", stub(together, say("Done.")))
+    report = run_claim("CLM-1001", "t1", claim_stub(together, say("Done.")))
     assert report.line == "CLM-1001: approve $420.00, paid"
     results = [
         s["text"] for s in steps(client, "CLM-1001") if s["kind"] == "tool_result"
@@ -106,9 +159,8 @@ def test_a_decision_and_its_payment_asked_together_run_in_order(client: TestClie
 
 
 def test_a_payment_over_the_limit_is_held(client: TestClient):
-    report = run_claim(
-        "CLM-1003", "t1", stub(decision("approve", 2400), pay(2400), say("Held."))
-    )
+    model = claim_stub(decision("approve", 2400), pay(2400), say("Held."))
+    report = run_claim("CLM-1003", "t1", model)
     assert report.line == "CLM-1003: approve $2,400.00, held for a handler's sign-off"
     assert client.get("/api/claims/CLM-1003").json()["payment"] is None
     assert any(
@@ -117,20 +169,32 @@ def test_a_payment_over_the_limit_is_held(client: TestClient):
 
 
 def test_decline_refer_and_an_approval_not_paid(client: TestClient):
-    declined = run_claim("CLM-1002", "t1", stub(decision("decline", 0), say("No.")))
+    declined = run_claim(
+        "CLM-1002", "t1", claim_stub(decision("decline", 0), say("No."))
+    )
     assert declined.line == "CLM-1002: decline"
     referred = run_claim(
         "CLM-1004",
         "t2",
-        stub(decision("refer", 0, "The police report is missing."), say("Referred.")),
+        claim_stub(
+            decision("refer", 0, "The police report is missing."), say("Referred.")
+        ),
     )
     assert referred.line == "CLM-1004: refer. The police report is missing."
-    unpaid = run_claim("CLM-1001", "t3", stub(decision("approve", 420), say("Done.")))
+    unpaid = run_claim(
+        "CLM-1001", "t3", claim_stub(decision("approve", 420), say("Done."))
+    )
     assert unpaid.line == "CLM-1001: approve $420.00, not paid"
 
 
-def test_the_model_is_retried_after_a_failure(client: TestClient):
-    model = stub(RuntimeError("The provider timed out"), *approve_and_pay(420))
+def test_the_detective_is_retried_after_a_failure(client: TestClient):
+    model = stub(RuntimeError("Timed out"), detective("W3"), *approve_and_pay(420))
+    assert run_claim("CLM-1001", "t1", model).line == "CLM-1001: approve $420.00, paid"
+    assert read_ids(client, "CLM-1001") == ["W3"]
+
+
+def test_the_claim_agent_is_retried_after_a_failure(client: TestClient):
+    model = claim_stub(RuntimeError("The provider timed out"), *approve_and_pay(420))
     assert run_claim("CLM-1001", "t1", model).line == "CLM-1001: approve $420.00, paid"
     assert client.get("/api/claims/CLM-1001").json()["failures"] == 0
 
@@ -150,25 +214,21 @@ def test_a_model_that_keeps_failing_sends_the_claim_back(client: TestClient):
 
 
 def test_no_decision_sends_the_claim_back(client: TestClient):
-    report = run_claim("CLM-1001", "t1", stub(say("Not sure.")))
+    report = run_claim("CLM-1001", "t1", claim_stub(say("Not sure.")))
     assert report.line.startswith(f"CLM-1001: failed ({claim_agent.NO_DECISION})")
     assert client.get("/api/claims/CLM-1001").json()["status"] == "waiting"
 
 
 def test_a_second_failure_leaves_the_claim_for_a_handler(client: TestClient):
-    run_claim("CLM-1001", "t1", stub(say("Not sure.")))
-    report = run_claim("CLM-1001", "t2", stub(say("Still not sure.")))
+    run_claim("CLM-1001", "t1", claim_stub(say("Not sure.")))
+    report = run_claim("CLM-1001", "t2", claim_stub(say("Still not sure.")))
     assert report.line.endswith("left for a handler")
     assert client.get("/api/claims/CLM-1001").json()["status"] == "needs_handler"
 
 
 def test_a_failure_after_the_decision_keeps_the_decision(client: TestClient):
-    model = stub(
-        decision("refer", 0, "Needs a person."),
-        RuntimeError("Down"),
-        RuntimeError("Down"),
-        RuntimeError("Down"),
-    )
+    down = RuntimeError("Down")
+    model = claim_stub(decision("refer", 0, "Needs a person."), down, down, down)
     assert run_claim("CLM-1001", "t1", model).line == "CLM-1001: refer. Needs a person."
     claim = client.get("/api/claims/CLM-1001").json()
     assert claim["status"] == "decided"
@@ -176,9 +236,10 @@ def test_a_failure_after_the_decision_keeps_the_decision(client: TestClient):
 
 
 def test_the_call_limit_stops_an_agent_going_round(client: TestClient):
-    report = run_claim("CLM-1001", "t1", endless(itertools.repeat(read("W3"))))
+    model = stub(detective("W3"), *itertools.repeat(read("W3"), 20))
+    report = run_claim("CLM-1001", "t1", model)
     assert "failed (The run failed:" in report.line
-    assert report.usage.model_calls == claim_agent.CALL_LIMIT
+    assert report.usage.model_calls == 1 + claim_agent.CALL_LIMIT
     assert client.get("/api/claims/CLM-1001").json()["failures"] == 1
 
 
@@ -192,27 +253,30 @@ def test_a_claim_that_is_not_waiting_is_not_started(client: TestClient):
 
 
 class FlakyBackend(Backend):
-    """The backend, but the first read of sections fails with a 503."""
+    """The backend, but the claim agent's first read of sections fails with a 503.
 
-    failed = False
+    The first read of sections is the detective's choice, which goes through.
+    """
+
+    reads = 0
 
     def post(self, url: Any, *args: Any, **kwargs: Any) -> httpx2.Response:  # type: ignore[override]
-        if str(url).endswith("/sections") and not FlakyBackend.failed:
-            FlakyBackend.failed = True
-            return httpx2.Response(503)
+        if str(url).endswith("/sections"):
+            FlakyBackend.reads += 1
+            if FlakyBackend.reads == 2:  # noqa: PLR2004
+                return httpx2.Response(503)
         return super().post(url, *args, **kwargs)
 
 
 def test_a_failed_tool_call_is_retried(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ):
-    monkeypatch.setattr(FlakyBackend, "failed", False)
+    monkeypatch.setattr(FlakyBackend, "reads", 0)
     monkeypatch.setattr(main, "backend", lambda: FlakyBackend(app))
-    assert run_claim("CLM-1001", "t1", stub(*approve_and_pay(420))).line.endswith(
-        "paid"
-    )
-    assert FlakyBackend.failed
-    assert len(client.get("/api/claims/CLM-1001").json()["sections_read"]) == 2
+    model = claim_stub(read("M7.8"), *approve_and_pay(420))
+    assert run_claim("CLM-1001", "t1", model).line.endswith("paid")
+    assert FlakyBackend.reads == 3  # noqa: PLR2004
+    assert read_ids(client, "CLM-1001") == ["W3", "M5", "M7.8"]
 
 
 def test_run_agent_starts_the_claim_agent(

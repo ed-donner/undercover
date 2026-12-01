@@ -165,7 +165,8 @@ export interface Handler {
 export interface Step {
   step_id: number;
   thread_id: string;
-  kind: "tool_call" | "tool_result" | "message" | "error" | "usage";
+  kind:
+    "tool_call" | "tool_result" | "message" | "error" | "usage" | "detective";
   text: string;
   recorded_at: string;
 }
@@ -199,7 +200,9 @@ export const api = {
   listSteps: (id: string) => request<Step[]>(`/api/claims/${id}/steps`),
   listHandlers: () => request<Handler[]>("/api/handlers"),
   getInstructions: () =>
-    request<{ queue: string; claim: string }>("/api/instructions"),
+    request<{ queue: string; detective: string; claim: string }>(
+      "/api/instructions",
+    ),
   runAgent: (id: string) =>
     post<{ thread_id: string }>(`/api/claims/${id}/run`),
   signOff: (id: string, handlerId: string) =>

@@ -253,5 +253,6 @@ def test_get_instructions(client: TestClient):
     folder = Path("backend/instructions")
     assert client.get("/api/instructions").json() == {
         "queue": (folder / "queue.md").read_text(encoding="utf-8"),
+        "detective": (folder / "detective.md").read_text(encoding="utf-8"),
         "claim": (folder / "claim.md").read_text(encoding="utf-8"),
     }

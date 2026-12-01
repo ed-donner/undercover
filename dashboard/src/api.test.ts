@@ -46,7 +46,11 @@ it("reads the other records", async () => {
     "GET /api/policies/POL-2001": { policy_id: "POL-2001" },
     "GET /api/customers/CUS-3001": { name: "Maya Patel" },
     "GET /api/claims/CLM-1001/steps": [],
-    "GET /api/instructions": { queue: "Run the queue.", claim: "Decide it." },
+    "GET /api/instructions": {
+      queue: "Run the queue.",
+      detective: "Choose.",
+      claim: "Decide it.",
+    },
   });
   expect((await api.getPolicy("POL-2001")).policy_id).toBe("POL-2001");
   expect((await api.getCustomer("CUS-3001")).name).toBe("Maya Patel");

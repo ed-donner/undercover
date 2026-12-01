@@ -95,5 +95,10 @@ test("the agent's instructions are shown read only", async ({ page }) => {
         .getByText(/^You are the UnderCover Agent/),
     ).toBeVisible();
   }
+  await expect(
+    page
+      .getByRole("region", { name: "Choosing the sections" })
+      .getByText(/^You are Sherlock Holmes/),
+  ).toBeVisible();
   await expect(page.getByRole("textbox")).toHaveCount(0);
 });

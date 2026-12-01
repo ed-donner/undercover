@@ -17,7 +17,7 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage
 from langchain_core.tools import BaseTool, tool
 
-from agent import main
+from agent import detective, main
 
 CALL_LIMIT = 12
 RETRIES = 2
@@ -104,29 +104,85 @@ def middleware() -> list[AgentMiddleware[Any, Any]]:
     ]
 
 
-def first_message(claim_id: str, file: dict[str, Any]) -> str:
-    """Give the claim agent its claim's file, with the contents as plain lines."""
-    contents = file.pop("contents")
-    return (
-        f"Decide claim {claim_id}. Its file:\n{json.dumps(file)}\n\n"
-        f"Contents of the policy wording (W) and the claims manual (M):\n{contents}"
+def first_message(
+    claim_id: str,
+    file: dict[str, Any],
+    chosen: list[dict[str, Any]],
+    sections: list[dict[str, Any]],
+) -> str:
+    """Give the claim agent its file, the chosen sections in full, and the rest."""
+    claim = {key: value for key, value in file.items() if key != "contents"}
+    given = {s["section_id"] for s in chosen}
+    others = "\n".join(
+        f"{s['section_id']} {s['title']}"
+        for s in sections
+        if s["section_id"] not in given
     )
+    texts = "\n\n".join(s["text"] for s in chosen)
+    return (
+        f"Decide claim {claim_id}. Its file:\n{json.dumps(claim)}\n\n"
+        f"The sections chosen for this claim:\n\n{texts}\n\n"
+        "Every other section of the policy wording (W) and the claims manual (M),"
+        f" which you can read with read_sections:\n{others}"
+    )
+
+
+Sections = list[dict[str, Any]]
+
+
+def investigate(
+    client: httpx.Client,
+    report: Report,
+    thread_id: str,
+    llm: BaseChatModel,
+    instructions: str,
+) -> tuple[dict[str, Any], Sections, Sections]:
+    """Have the detective choose the claim's sections, and read them on the claim.
+
+    Returns the claim's file, the chosen sections in full and every section. If
+    the detective names none, the sections the claim file suggests are used.
+    """
+    claim_id = report.claim_id
+    file = client.get(f"/api/claims/{claim_id}/file").raise_for_status().json()
+    sections = client.get("/api/sections").raise_for_status().json()
+    retrying = llm.with_retry(
+        stop_after_attempt=RETRIES + 1,
+        wait_exponential_jitter=RETRY_DELAY_SECONDS > 0,
+    )
+    chosen, reply = detective.choose(retrying, instructions, sections, file)
+    report.usage.add(reply)
+    if chosen:
+        note = f"Chose the sections {', '.join(chosen)}."
+    else:
+        chosen = file["suggested_sections"]
+        note = (
+            f"Named no sections, so the suggested ones are used: {', '.join(chosen)}."
+        )
+    main.record(client, claim_id, thread_id, "detective", note)
+    read = client.post(
+        f"/api/claims/{claim_id}/sections",
+        json={"thread_id": thread_id, "section_ids": chosen},
+    ).raise_for_status()
+    return file, read.json()["sections"], sections
 
 
 def work(
     client: httpx.Client, report: Report, thread_id: str, llm: BaseChatModel
 ) -> None:
-    """Run the claim agent, recording each step and counting the model's usage."""
+    """Run the detective, then the claim agent, recording each step and the usage."""
     claim_id = report.claim_id
-    instructions = client.get("/api/instructions").raise_for_status().json()["claim"]
-    file = client.get(f"/api/claims/{claim_id}/file").raise_for_status().json()
+    instructions = client.get("/api/instructions").raise_for_status().json()
+    file, chosen, sections = investigate(
+        client, report, thread_id, llm, instructions["detective"]
+    )
     agent = create_agent(
         llm,
         tools=make_tools(client, claim_id, thread_id),
-        system_prompt=instructions,
+        system_prompt=instructions["claim"],
         middleware=middleware(),
     )
-    request = {"messages": [{"role": "user", "content": first_message(claim_id, file)}]}
+    message = first_message(claim_id, file, chosen, sections)
+    request = {"messages": [{"role": "user", "content": message}]}
     # One tool at a time, in the order the model asked, so that a decision and its
     # payment asked for together are recorded before the payment is made.
     in_order = {"max_concurrency": 1}
