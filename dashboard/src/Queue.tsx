@@ -97,7 +97,7 @@ export function Queue() {
       </section>
       <RunPanel waiting={claims.filter((c) => c.status === "waiting").length} />
       <section className="panel">
-        <table className="table">
+        <table className="table queue-table">
           <thead>
             <tr>
               <th scope="col">Claim</th>

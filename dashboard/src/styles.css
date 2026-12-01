@@ -215,6 +215,19 @@ nav a[aria-current="page"] {
   padding: 0 0.75rem 0.5rem;
 }
 
+/* The queue's column headers stay at the top of the window once scrolled to it. */
+.queue-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding-top: 0.6rem;
+  background: var(--panel);
+  /* The outer ring covers the hairline gaps between cells as rows pass under. */
+  box-shadow:
+    0 0 0 1px var(--panel),
+    inset 0 -1px 0 var(--rule);
+}
+
 .table td {
   padding: 0.6rem 0.75rem;
   border-top: 1px solid var(--rule);
