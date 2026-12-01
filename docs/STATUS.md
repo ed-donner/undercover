@@ -49,6 +49,8 @@ Two full runs of all 25 claims, each after a reset, with the fast detective and 
 | Run time | | 7.4 minutes | 3.7 minutes | 3.3 minutes |
 | Claim agents' cost | | €0.18 | €0.076 | €0.064 |
 
+A later run with the same setup paid CLM-1021's headphones at the Electronics Plus limit, reading "phones" as covering them. With the goods register (`data/goods_types.json`), each item carries goods type ids and the wording marks its goods with the same ids, so the agent matches by id. Two more full runs after a reset each scored 100%: 25 of 25 decisions, payouts $11,799.00 against $11,799.00, in 133 and 223 seconds, for €0.078 and €0.071.
+
 ## How to run it
 
 - `npm run dev` starts the backend on port 8000 and the dashboard on http://localhost:5173

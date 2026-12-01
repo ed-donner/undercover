@@ -10,8 +10,8 @@
     { "id": "F-MONEY", "name": "Money" }
   ],
   "types": [
-    { "id": "G-SUIT", "family": "F-CLOTHING", "name": "Suit", "description": "A matching jacket and trousers or skirt, entered as one item." },
-    { "id": "G-JACKET", "family": "F-CLOTHING", "name": "Jacket", "description": "A jacket or coat." },
+    { "id": "G-SUIT", "family": "F-CLOTHING", "name": "Suit", "description": "A suit, or a piece of one: a suit or dinner jacket, or the trousers or skirt that go with it. Whether pieces bought together count as one item is for the wording and the manual to say." },
+    { "id": "G-JACKET", "family": "F-CLOTHING", "name": "Jacket", "description": "A jacket or coat that is not part of a suit, such as a rain jacket or a leather jacket." },
     { "id": "G-SHIRT", "family": "F-CLOTHING", "name": "Shirt", "description": "A shirt, including dress shirts and polo shirts." },
     { "id": "G-TROUSERS", "family": "F-CLOTHING", "name": "Trousers", "description": "Trousers or pants." },
     { "id": "G-SHORTS", "family": "F-CLOTHING", "name": "Shorts", "description": "Shorts." },
@@ -113,10 +113,10 @@
       "Mirrorless camera with kit lens": ["G-CAMERA", "G-CAMERA-LENS"]
     },
     "CLM-1011": {
-      "Dinner jacket, black": ["G-JACKET"],
+      "Dinner jacket, black": ["G-SUIT"],
       "Black oxford dress shoes": ["G-SHOES"],
       "Four dress shirts": ["G-SHIRT"],
-      "Dress trousers, black": ["G-TROUSERS"],
+      "Dress trousers, black": ["G-SUIT"],
       "Hard-shell suitcase": ["G-SUITCASE"],
       "Mirrorless camera body": ["G-CAMERA"],
       "35mm lens": ["G-CAMERA-LENS"],
