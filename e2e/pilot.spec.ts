@@ -88,6 +88,12 @@ test("a payout over $1,000 is held until a handler signs off", async ({
 test("the agent's instructions are shown read only", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("link", { name: "Agent instructions" }).click();
-  await expect(page.getByText(/^You are the UnderCover Agent\./)).toBeVisible();
+  for (const name of ["Running the queue", "Working a claim"]) {
+    await expect(
+      page
+        .getByRole("region", { name })
+        .getByText(/^You are the UnderCover Agent/),
+    ).toBeVisible();
+  }
   await expect(page.getByRole("textbox")).toHaveCount(0);
 });

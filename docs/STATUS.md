@@ -2,6 +2,10 @@
 
 The pilot is built, from `docs/PLAN.md`: the backend, the UnderCover Agent and the dashboard, with every check passing.
 
+The harness (`docs/HARNESS.md`) is being built from `docs/PLAN_HARNESS.md`. Done so far:
+
+- Phase 1, the backend for long runs: `fail_claim` replaces `release_claim` and counts failures (back to `waiting` after the first, `needs_handler` after the second); `start_claim`, decisions and payments are safe when tried at the same moment; SQLite runs in WAL mode; runs of the queue agent with their to-do lists (`start_run`, `get_latest_run`, `update_todos`, `finish_run`), and runs left going are marked failed on startup; the instructions are in `backend/instructions/queue.md` and `claim.md`, and the Instructions page shows both
+
 ## What's built
 
 - `backend/`: FastAPI on SQLite. The database is `backend/undercover.db`, or the file in `UNDERCOVER_DB`. On startup the backend creates its tables, seeds them from `data/` if the database is empty, and returns any claim left in progress to the queue. It never loads `data/evals/`, `data/security/`, the claims manual or `data/knowledge.json`.

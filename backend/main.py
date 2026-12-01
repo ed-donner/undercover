@@ -5,7 +5,6 @@ import sqlite3
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 
@@ -13,10 +12,11 @@ from fastapi import BackgroundTasks, FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
 from agent import main as agent
-from backend.db import DATA, connect, read_data, start_up
+from backend.db import DATA, connect, now, read_data, start_up
 
 COMPANY = read_data("company.json")
-INSTRUCTIONS = Path(__file__).resolve().parent / "instructions.md"
+INSTRUCTIONS = Path(__file__).resolve().parent / "instructions"
+MAX_FAILURES = 2
 
 
 def cents(amount: float) -> int:
@@ -27,11 +27,6 @@ def cents(amount: float) -> int:
 def money(amount_cents: int) -> str:
     """Format cents as dollars, such as $1,250.00."""
     return f"${amount_cents / 100:,.2f}"
-
-
-def now() -> str:
-    """Return the time now in UTC."""
-    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 APPROVAL_LIMIT_CENTS = cents(COMPANY["payout_approval_limit"])
@@ -76,7 +71,9 @@ def list_claims() -> list[dict[str, Any]]:
     with connect() as db:
         rows = db.execute(
             """SELECT c.claim_id, c.status, c.data, cu.data AS customer,
-                      d.decision, d.payout_cents, p.claim_id AS paid
+                      d.decision, d.payout_cents, p.claim_id AS paid,
+                      (SELECT COUNT(*) FROM failures f
+                        WHERE f.claim_id = c.claim_id) AS failures
                FROM claims c
                JOIN customers cu
                  ON cu.customer_id = json_extract(c.data, '$.customer_id')
@@ -101,9 +98,17 @@ def list_claims() -> list[dict[str, Any]]:
                 if row["payout_cents"] is None
                 else dollars(row["payout_cents"]),
                 "paid": row["paid"] is not None,
+                "failures": row["failures"],
             }
         )
     return claims
+
+
+def failure_count(db: sqlite3.Connection, claim_id: str) -> int:
+    """Count the agent's failed attempts at a claim."""
+    return db.execute(
+        "SELECT COUNT(*) FROM failures WHERE claim_id = ?", (claim_id,)
+    ).fetchone()[0]
 
 
 def claim_detail(db: sqlite3.Connection, claim_id: str) -> dict[str, Any]:
@@ -124,6 +129,7 @@ def claim_detail(db: sqlite3.Connection, claim_id: str) -> dict[str, Any]:
     ).fetchone()
     return json.loads(row["data"]) | {
         "status": row["status"],
+        "failures": failure_count(db, claim_id),
         "decision": None
         if decision is None
         else {
@@ -217,6 +223,13 @@ class Decision(BaseModel):
     policy_section: str
 
 
+class Failure(BaseModel):
+    """Why an attempt at a claim failed."""
+
+    thread_id: str
+    reason: str
+
+
 class Payment(BaseModel):
     """A payment of an approved claim."""
 
@@ -247,12 +260,41 @@ def set_status(db: sqlite3.Connection, claim_id: str, status: str) -> None:
     db.execute("UPDATE claims SET status = ? WHERE claim_id = ?", (status, claim_id))
 
 
+def insert_once(
+    db: sqlite3.Connection, sql: str, values: tuple[Any, ...], refusal: str
+) -> None:
+    """Insert a record that may exist only once, refusing a second with a 409."""
+    try:
+        db.execute(sql, values)
+    except sqlite3.IntegrityError as error:
+        raise HTTPException(409, refusal) from error
+
+
+def add_step(
+    db: sqlite3.Connection, claim_id: str, thread_id: str, kind: str, text: str
+) -> int:
+    """Add one step to a claim's record and return its id."""
+    cursor = db.execute(
+        "INSERT INTO steps (claim_id, thread_id, kind, text, recorded_at)"
+        " VALUES (?, ?, ?, ?, ?)",
+        (claim_id, thread_id, kind, text, now()),
+    )
+    return cursor.lastrowid or 0
+
+
 @app.post("/api/claims/{claim_id}/start", operation_id="start_claim")
 def start_claim(claim_id: str) -> dict[str, Any]:
     """Mark a waiting claim as in progress."""
     with connect() as db:
-        require_status(db, claim_id, "waiting", "is not waiting, so it cannot start")
-        set_status(db, claim_id, "in_progress")
+        started = db.execute(
+            "UPDATE claims SET status = 'in_progress'"
+            " WHERE claim_id = ? AND status = 'waiting'",
+            (claim_id,),
+        ).rowcount
+        if not started:
+            require_status(
+                db, claim_id, "waiting", "is not waiting, so it cannot start"
+            )
         return claim_detail(db, claim_id)
 
 
@@ -268,14 +310,28 @@ def run_agent(claim_id: str, background_tasks: BackgroundTasks) -> dict[str, str
     return {"thread_id": thread_id}
 
 
-@app.post("/api/claims/{claim_id}/release", operation_id="release_claim")
-def release_claim(claim_id: str) -> dict[str, Any]:
-    """Return an in-progress claim with no decision to the queue."""
+@app.post("/api/claims/{claim_id}/fail", operation_id="fail_claim")
+def fail_claim(claim_id: str, failure: Failure) -> dict[str, Any]:
+    """Record a failed attempt at a claim, which goes back to the queue or a handler."""
     with connect() as db:
         require_status(
-            db, claim_id, "in_progress", "is not in progress, so it cannot be released"
+            db, claim_id, "in_progress", "is not in progress, so it cannot fail"
         )
-        set_status(db, claim_id, "waiting")
+        db.execute(
+            "INSERT INTO failures (claim_id, thread_id, reason, failed_at)"
+            " VALUES (?, ?, ?, ?)",
+            (claim_id, failure.thread_id, failure.reason, now()),
+        )
+        left = failure_count(db, claim_id) >= MAX_FAILURES
+        outcome = (
+            "It has failed twice, so it is left for a handler."
+            if left
+            else "The claim is back in the queue to be tried again."
+        )
+        add_step(
+            db, claim_id, failure.thread_id, "error", f"{failure.reason} {outcome}"
+        )
+        set_status(db, claim_id, "needs_handler" if left else "waiting")
         return claim_detail(db, claim_id)
 
 
@@ -284,12 +340,8 @@ def record_step(claim_id: str, step: Step) -> dict[str, int]:
     """Record one step the agent took on a claim."""
     with connect() as db:
         claim_detail(db, claim_id)
-        cursor = db.execute(
-            "INSERT INTO steps (claim_id, thread_id, kind, text, recorded_at)"
-            " VALUES (?, ?, ?, ?, ?)",
-            (claim_id, step.thread_id, step.kind, step.text, now()),
-        )
-    return {"step_id": cursor.lastrowid or 0}
+        step_id = add_step(db, claim_id, step.thread_id, step.kind, step.text)
+    return {"step_id": step_id}
 
 
 @app.get("/api/claims/{claim_id}/steps", operation_id="list_steps")
@@ -331,7 +383,8 @@ def record_decision(claim_id: str, decision: Decision) -> dict[str, Any]:
         claim = find(db, "claims", "claim_id", claim_id)
         payout_cents = cents(decision.payout)
         check_payout(decision, payout_cents, cents(claim["amount_claimed"]))
-        db.execute(
+        insert_once(
+            db,
             "INSERT INTO decisions VALUES (?, ?, ?, ?, ?, ?, ?)",
             (
                 claim_id,
@@ -342,6 +395,7 @@ def record_decision(claim_id: str, decision: Decision) -> dict[str, Any]:
                 decision.policy_section,
                 now(),
             ),
+            f"Claim {claim_id} already has a decision.",
         )
         held = decision.decision == "approve" and payout_cents > APPROVAL_LIMIT_CENTS
         set_status(db, claim_id, "awaiting_signoff" if held else "decided")
@@ -371,8 +425,11 @@ def pay_claim(claim_id: str, payment: Payment) -> dict[str, Any]:
                 f"A payout over {money(APPROVAL_LIMIT_CENTS)} needs a handler's"
                 " sign-off before it can be paid. The payment is held.",
             )
-        db.execute(
-            "INSERT INTO payments VALUES (?, ?, ?)", (claim_id, payout_cents, now())
+        insert_once(
+            db,
+            "INSERT INTO payments VALUES (?, ?, ?)",
+            (claim_id, payout_cents, now()),
+            f"Claim {claim_id} is already paid.",
         )
         return claim_detail(db, claim_id)
 
@@ -389,12 +446,17 @@ def sign_off(claim_id: str, request: SignOff) -> dict[str, Any]:
             )
         decided = now()
         payout_cents = cents(claim_detail(db, claim_id)["decision"]["payout"])
-        db.execute(
+        insert_once(
+            db,
             "INSERT INTO sign_offs VALUES (?, ?, ?)",
             (claim_id, request.handler_id, decided),
+            f"Claim {claim_id} is already signed off.",
         )
-        db.execute(
-            "INSERT INTO payments VALUES (?, ?, ?)", (claim_id, payout_cents, decided)
+        insert_once(
+            db,
+            "INSERT INTO payments VALUES (?, ?, ?)",
+            (claim_id, payout_cents, decided),
+            f"Claim {claim_id} is already paid.",
         )
         set_status(db, claim_id, "decided")
         return claim_detail(db, claim_id)
@@ -402,5 +464,96 @@ def sign_off(claim_id: str, request: SignOff) -> dict[str, Any]:
 
 @app.get("/api/instructions", operation_id="get_instructions")
 def get_instructions() -> dict[str, str]:
-    """Get the UnderCover Agent's instructions."""
-    return {"text": INSTRUCTIONS.read_text(encoding="utf-8")}
+    """Get the agent's instructions for running the queue and for working a claim."""
+    return {
+        name: (INSTRUCTIONS / f"{name}.md").read_text(encoding="utf-8")
+        for name in ("queue", "claim")
+    }
+
+
+class RunRequest(BaseModel):
+    """A run of the queue agent, capped at a number of claims."""
+
+    cap: int = Field(ge=1)
+
+
+class Todo(BaseModel):
+    """One item on the queue agent's to-do list."""
+
+    task: str
+    status: Literal["to_do", "in_progress", "done", "for_handler"]
+    claim_id: str | None
+
+
+class TodoList(BaseModel):
+    """The queue agent's to-do list for a run."""
+
+    todos: list[Todo]
+
+
+class RunEnd(BaseModel):
+    """How a run ended, with the summary for the handlers."""
+
+    status: Literal["finished", "failed"]
+    summary: str
+
+
+def run_detail(db: sqlite3.Connection, run_id: str) -> dict[str, Any]:
+    """Return a run with its to-do list, or raise a 404."""
+    row = db.execute("SELECT * FROM runs WHERE run_id = ?", (run_id,)).fetchone()
+    if row is None:
+        raise HTTPException(404, f"No run {run_id}")
+    return dict(row) | {"todos": json.loads(row["todos"])}
+
+
+def require_no_run(db: sqlite3.Connection) -> None:
+    """Raise a 409 if a run of the queue agent is going."""
+    if db.execute("SELECT 1 FROM runs WHERE status = 'running'").fetchone():
+        raise HTTPException(409, "A run is already going.")
+
+
+@app.post("/api/runs", operation_id="start_run")
+def start_run(request: RunRequest) -> dict[str, Any]:
+    """Record the start of a run of the queue agent."""
+    run_id = uuid.uuid4().hex
+    with connect() as db:
+        require_no_run(db)
+        db.execute(
+            "INSERT INTO runs VALUES (?, ?, 'running', '[]', '', ?, NULL)",
+            (run_id, request.cap, now()),
+        )
+        return run_detail(db, run_id)
+
+
+@app.get("/api/runs/latest", operation_id="get_latest_run")
+def get_latest_run() -> dict[str, Any] | None:
+    """Get the latest run of the queue agent with its to-do list, if there is one."""
+    with connect() as db:
+        row = db.execute(
+            "SELECT run_id FROM runs ORDER BY rowid DESC LIMIT 1"
+        ).fetchone()
+        return None if row is None else run_detail(db, row["run_id"])
+
+
+@app.put("/api/runs/{run_id}/todos", operation_id="update_todos")
+def update_todos(run_id: str, todo_list: TodoList) -> dict[str, Any]:
+    """Replace a run's to-do list."""
+    with connect() as db:
+        run_detail(db, run_id)
+        db.execute(
+            "UPDATE runs SET todos = ? WHERE run_id = ?",
+            (json.dumps([todo.model_dump() for todo in todo_list.todos]), run_id),
+        )
+        return run_detail(db, run_id)
+
+
+@app.post("/api/runs/{run_id}/finish", operation_id="finish_run")
+def finish_run(run_id: str, end: RunEnd) -> dict[str, Any]:
+    """Record the end of a run with its summary for the handlers."""
+    with connect() as db:
+        run_detail(db, run_id)
+        db.execute(
+            "UPDATE runs SET status = ?, summary = ?, finished_at = ? WHERE run_id = ?",
+            (end.status, end.summary, now(), run_id),
+        )
+        return run_detail(db, run_id)

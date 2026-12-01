@@ -46,10 +46,10 @@ it("reads the other records", async () => {
     "GET /api/policies/POL-2001": { policy_id: "POL-2001" },
     "GET /api/customers/CUS-3001": { name: "Maya Patel" },
     "GET /api/claims/CLM-1001/steps": [],
-    "GET /api/instructions": { text: "You are the UnderCover Agent." },
+    "GET /api/instructions": { queue: "Run the queue.", claim: "Decide it." },
   });
   expect((await api.getPolicy("POL-2001")).policy_id).toBe("POL-2001");
   expect((await api.getCustomer("CUS-3001")).name).toBe("Maya Patel");
   expect(await api.listSteps("CLM-1001")).toEqual([]);
-  expect((await api.getInstructions()).text).toMatch(/UnderCover Agent/);
+  expect((await api.getInstructions()).queue).toBe("Run the queue.");
 });

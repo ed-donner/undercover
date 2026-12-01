@@ -235,11 +235,18 @@ it("says why a sign-off was refused", async () => {
 it("shows the agent's instructions, read only", async () => {
   window.location.hash = "#/instructions";
   mockApi({
-    "GET /api/instructions": { text: "You are the UnderCover Agent." },
+    "GET /api/instructions": {
+      queue: "You run the queue.",
+      claim: "You decide one claim.",
+    },
   });
   render(<App />);
-  const text = await screen.findByText("You are the UnderCover Agent.");
-  expect(text.tagName).toBe("PRE");
+  const queue = within(
+    await screen.findByRole("region", { name: "Running the queue" }),
+  );
+  expect(queue.getByText("You run the queue.").tagName).toBe("PRE");
+  const claim = within(screen.getByRole("region", { name: "Working a claim" }));
+  expect(claim.getByText("You decide one claim.").tagName).toBe("PRE");
   expect(screen.queryByRole("textbox")).toBeNull();
   expect(screen.queryByRole("button")).toBeNull();
 });

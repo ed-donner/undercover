@@ -45,16 +45,39 @@ def test_start_unknown_claim(client: TestClient):
     assert client.post("/api/claims/CLM-9999/start").status_code == 404
 
 
-def test_release_claim(client: TestClient):
+def fail(client: TestClient, claim_id: str, reason: str = "The model timed out."):
+    return client.post(
+        f"/api/claims/{claim_id}/fail", json={"thread_id": "t1", "reason": reason}
+    )
+
+
+def test_a_failed_claim_goes_back_then_to_a_handler(client: TestClient):
     client.post("/api/claims/CLM-1001/start")
-    response = client.post("/api/claims/CLM-1001/release")
-    assert response.json()["status"] == "waiting"
-    assert client.post("/api/claims/CLM-1001/release").status_code == 409
+    first = fail(client, "CLM-1001").json()
+    assert first["status"] == "waiting"
+    assert first["failures"] == 1
+    steps = client.get("/api/claims/CLM-1001/steps").json()
+    assert steps[-1]["kind"] == "error"
+    assert steps[-1]["text"].startswith("The model timed out. The claim is back")
+
+    client.post("/api/claims/CLM-1001/start")
+    second = fail(client, "CLM-1001").json()
+    assert second["status"] == "needs_handler"
+    assert second["failures"] == 2
+    assert (
+        "left for a handler"
+        in client.get("/api/claims/CLM-1001/steps").json()[-1]["text"]
+    )
+    assert client.post("/api/claims/CLM-1001/start").status_code == 409
+    listed = {c["claim_id"]: c for c in client.get("/api/claims").json()}
+    assert listed["CLM-1001"]["failures"] == 2
 
 
-def test_release_refused_once_decided(client: TestClient):
-    decide(client, "CLM-1001", "decline", 0)
-    assert client.post("/api/claims/CLM-1001/release").status_code == 409
+def test_fail_needs_a_claim_in_progress(client: TestClient):
+    assert fail(client, "CLM-1001").status_code == 409
+    decide(client, "CLM-1002", "decline", 0)
+    assert fail(client, "CLM-1002").status_code == 409
+    assert fail(client, "CLM-9999").status_code == 404
 
 
 def test_decision_needs_a_claim_in_progress(client: TestClient):
@@ -227,5 +250,8 @@ def test_claims_in_progress_are_released_on_start_up(client: TestClient):
 
 
 def test_get_instructions(client: TestClient):
-    text = Path("backend/instructions.md").read_text(encoding="utf-8")
-    assert client.get("/api/instructions").json() == {"text": text}
+    folder = Path("backend/instructions")
+    assert client.get("/api/instructions").json() == {
+        "queue": (folder / "queue.md").read_text(encoding="utf-8"),
+        "claim": (folder / "claim.md").read_text(encoding="utf-8"),
+    }

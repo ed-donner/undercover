@@ -61,6 +61,7 @@ def test_list_claims(client: TestClient):
         "decision": None,
         "payout": None,
         "paid": False,
+        "failures": 0,
     }
 
 

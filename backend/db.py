@@ -5,6 +5,7 @@ import os
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -31,6 +32,13 @@ CREATE TABLE IF NOT EXISTS steps (
     step_id INTEGER PRIMARY KEY AUTOINCREMENT, claim_id TEXT NOT NULL,
     thread_id TEXT NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL,
     recorded_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS failures (
+    failure_id INTEGER PRIMARY KEY AUTOINCREMENT, claim_id TEXT NOT NULL,
+    thread_id TEXT NOT NULL, reason TEXT NOT NULL, failed_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS runs (
+    run_id TEXT PRIMARY KEY, cap INTEGER NOT NULL, status TEXT NOT NULL,
+    todos TEXT NOT NULL, summary TEXT NOT NULL, started_at TEXT NOT NULL,
+    finished_at TEXT);
 """
 
 DROP = """
@@ -39,7 +47,15 @@ DROP TABLE IF EXISTS customers; DROP TABLE IF EXISTS plans;
 DROP TABLE IF EXISTS add_ons; DROP TABLE IF EXISTS handlers;
 DROP TABLE IF EXISTS decisions; DROP TABLE IF EXISTS payments;
 DROP TABLE IF EXISTS sign_offs; DROP TABLE IF EXISTS steps;
+DROP TABLE IF EXISTS failures; DROP TABLE IF EXISTS runs;
 """
+
+RESTARTED = "The backend restarted before the run finished."
+
+
+def now() -> str:
+    """Return the time now in UTC."""
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def read_data(name: str) -> Any:
@@ -105,11 +121,21 @@ def seed(db: sqlite3.Connection) -> None:
 
 
 def start_up(db: sqlite3.Connection) -> None:
-    """Create the tables, seed an empty database and release claims left in progress."""
+    """Create the tables, seed an empty database and tidy up after a restart.
+
+    Runs happen inside the backend and do not survive a restart, so claims left
+    in progress go back to the queue and runs left running are marked failed.
+    """
+    db.execute("PRAGMA journal_mode = WAL")
     db.executescript(SCHEMA)
     if db.execute("SELECT COUNT(*) FROM claims").fetchone()[0] == 0:
         seed(db)
     db.execute("UPDATE claims SET status = 'waiting' WHERE status = 'in_progress'")
+    db.execute(
+        "UPDATE runs SET status = 'failed', summary = ?, finished_at = ?"
+        " WHERE status = 'running'",
+        (RESTARTED, now()),
+    )
 
 
 def reset(db: sqlite3.Connection) -> None:

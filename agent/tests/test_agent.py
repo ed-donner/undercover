@@ -170,7 +170,7 @@ def test_run_without_a_decision_returns_the_claim(client: TestClient):
     assert reply == "Not sure."
     assert client.get("/api/claims/CLM-1001").json()["status"] == "waiting"
     steps = client.get("/api/claims/CLM-1001/steps").json()
-    assert steps[-1]["text"] == main.NO_DECISION
+    assert steps[-1]["text"].startswith(main.NO_DECISION)
 
 
 def test_run_agent_starts_a_run(client: TestClient, monkeypatch: pytest.MonkeyPatch):

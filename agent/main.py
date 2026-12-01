@@ -18,10 +18,7 @@ load_dotenv(override=True)
 BACKEND_URL = "http://localhost:8000"
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 DEFAULT_MODEL = "openai/gpt-6-luna"
-NO_DECISION = (
-    "The agent finished without recording a decision,"
-    " so the claim is back in the queue."
-)
+NO_DECISION = "The agent finished without recording a decision."
 
 
 def backend() -> httpx.Client:
@@ -141,7 +138,7 @@ def work(
     client: httpx.Client, claim_id: str, thread_id: str, llm: BaseChatModel
 ) -> str:
     """Run the agent on a claim, recording each step, and return its final reply."""
-    instructions = client.get("/api/instructions").raise_for_status().json()["text"]
+    instructions = client.get("/api/instructions").raise_for_status().json()["claim"]
     agent = create_agent(
         llm, tools=make_tools(client, claim_id), system_prompt=instructions
     )
@@ -162,13 +159,16 @@ def work(
     return reply
 
 
-def release_if_undecided(client: httpx.Client, claim_id: str) -> bool:
-    """Return the claim to the queue if no decision was recorded."""
+def fail_if_undecided(
+    client: httpx.Client, claim_id: str, thread_id: str, reason: str
+) -> None:
+    """Record a failed attempt if no decision was recorded."""
     claim = client.get(f"/api/claims/{claim_id}").raise_for_status().json()
-    if claim["decision"] is not None:
-        return False
-    client.post(f"/api/claims/{claim_id}/release").raise_for_status()
-    return True
+    if claim["decision"] is None:
+        client.post(
+            f"/api/claims/{claim_id}/fail",
+            json={"thread_id": thread_id, "reason": reason},
+        ).raise_for_status()
 
 
 def waiting_claims() -> list[str]:
@@ -185,9 +185,7 @@ def run(claim_id: str, thread_id: str, llm: BaseChatModel | None = None) -> str:
         try:
             reply = work(client, claim_id, thread_id, llm or model())
         except Exception as error:
-            record(client, claim_id, thread_id, "error", f"The run failed: {error}")
-            release_if_undecided(client, claim_id)
+            fail_if_undecided(client, claim_id, thread_id, f"The run failed: {error}")
             raise
-        if release_if_undecided(client, claim_id):
-            record(client, claim_id, thread_id, "error", NO_DECISION)
+        fail_if_undecided(client, claim_id, thread_id, NO_DECISION)
         return reply

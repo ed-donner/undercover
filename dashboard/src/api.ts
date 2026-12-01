@@ -144,7 +144,8 @@ export const api = {
   getCustomer: (id: string) => request<Customer>(`/api/customers/${id}`),
   listSteps: (id: string) => request<Step[]>(`/api/claims/${id}/steps`),
   listHandlers: () => request<Handler[]>("/api/handlers"),
-  getInstructions: () => request<{ text: string }>("/api/instructions"),
+  getInstructions: () =>
+    request<{ queue: string; claim: string }>("/api/instructions"),
   runAgent: (id: string) =>
     post<{ thread_id: string }>(`/api/claims/${id}/run`),
   signOff: (id: string, handlerId: string) =>
