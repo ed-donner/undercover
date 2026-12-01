@@ -15,12 +15,12 @@ The pilot is built, from `docs/PLAN.md`, and so is the agent's harness, from `do
   - The agent's instructions are in `backend/instructions/queue.md` (running the queue) and `backend/instructions/claim.md` (working a claim), written from the policy wording and the claims manual
 - `agent/`: the UnderCover Agent, two agents on LangChain's `create_agent` and OpenRouter
   - The queue agent (`agent/queue_agent.py`, `run_queue(cap)`): lists the waiting claims, chooses the order, writes a to-do list, hands claims to `work_claims` and writes a summary for the handlers. Its harness: `work_claims` refuses claims past the cap, runs up to five claim agents at once and ticks the to-do list itself; a claim agent's failure never stops the run; the missed-claims check (our own middleware) sends the agent back, at most twice, when it tries to finish with claims it should still work; model retry and a 50-call limit
-  - The claim agent (`agent/claim_agent.py`, `run_claim(claim_id, thread_id)`): starts fresh on one claim with its claim file, reads the sections it needs, records the decision and pays, with three tools bound to the claim (`read_sections`, `record_decision`, `pay_claim`). Tool calls run in the order asked. Its harness: model retry, tool retry on network and server errors, a 12-call limit, and `fail_claim` on any failure. It reports one line, built from the backend's record, with its model calls and tokens, which are also recorded as the claim's last step
-  - The model is `deepseek/deepseek-v4.1-flash` with low reasoning effort, or the model in `MODEL_NAME`
+  - The claim agent (`agent/claim_agent.py`, `run_claim(claim_id, thread_id)`): starts fresh on one claim. First the detective (`agent/detective.py`), one model call without reasoning and briefed as Sherlock Holmes in `backend/instructions/detective.md`, reads every section of the wording and the manual (`list_sections`) and the claim file, and replies with the ids of the sections that could stop or settle the claim; they are recorded on the claim as a Detective step and as reads (if it names none, the file's suggested sections are used). The claim agent then starts with those sections in full and a list of the rest, reads more if the facts call for it, records the decision and pays, with three tools bound to the claim (`read_sections`, `record_decision`, `pay_claim`). Tool calls run in the order asked. Its harness: model retry, tool retry on network and server errors, a 12-call limit, and `fail_claim` on any failure. It reports one line, built from the backend's record, with its model calls and tokens, which are also recorded as the claim's last step
+  - The model is `deepseek/deepseek-v4.1-flash`, with low reasoning effort for the queue agent and the claim agent and reasoning off for the detective, or the model in `MODEL_NAME`
 - `dashboard/`: React, Vite and TypeScript in the UnderCover brand, with light and dark modes
   - Queue (`#/`): a Reset the data button, which asks to confirm before it clears every decision, payment, run and step; a count of claims in each of the five states, with the overall accuracy beside them; the Agent run panel with a Run the queue button and a cap field, the latest run's state, its to-do list (To do, In progress, Done, Left for a handler) and its summary, hidden until opened; a table of the claims with the summary, amount claimed, state, decision and payout, and the agent's time, tokens in and out, and cost in euros on each claim, and whether its decision and payout match the handler's. Refreshed every few seconds
   - Claim (`#/claims/CLM-1001`): the claim in full, its policy and the customer's earlier claims; the decision with its payout, calculation, reason, policy section and payment status; how often the agent has failed on it; a Run agent button on a waiting claim; what the agent read on its latest run; the agent's steps on its latest run, refreshed every second; and, for a payout over $1,000.00, a sign-off where a handler picks their name
-  - Agent instructions (`#/instructions`): the instructions for running the queue and for working a claim, read only
+  - Agent instructions (`#/instructions`): the instructions for running the queue, choosing the sections and working a claim, read only
 - `e2e/`: Playwright tests of the queue, a decline, the sign-off of a held payout, the instructions, a run's to-do list, a claim left for a handler and the sections read. They run their own backend (port 8100) and dashboard (port 5180) on a fresh database in the system's temp folder, so they never touch the development data
 
 ## The live trial
@@ -35,6 +35,18 @@ After reseeding, `uv run -m agent --cap 5` on DeepSeek V4.1 Flash worked five cl
 | Five claims, end to end | about 9 model calls in a row | 37 seconds |
 
 The claim agent takes 3 calls rather than 4 because it asks for the decision and the payment in one turn.
+
+## Full runs with the detective
+
+Two full runs of all 25 claims, each after a reset, with the fast detective and the claim instructions that ask for strict reading of documents, definitions and lists:
+
+| | Before the detective | Detective with reasoning | Detective without reasoning, run 1 | Run 2 |
+|---|---|---|---|---|
+| Decisions matching the handlers | 24 of 25 | 25 of 25 | 25 of 25 | 25 of 25 |
+| Payout total against the handlers' $11,799.00 | $11,870.00 | $11,928.00 | $11,799.00 | $11,799.00 |
+| Overall accuracy | 97.7% | 99.5% | 100.0% | 100.0% |
+| Run time | | 7.4 minutes | 3.7 minutes | 3.3 minutes |
+| Claim agents' cost | | €0.18 | €0.076 | €0.064 |
 
 ## How to run it
 
