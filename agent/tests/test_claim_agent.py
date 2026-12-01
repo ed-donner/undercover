@@ -110,6 +110,11 @@ def test_the_detective_sees_every_section_and_the_claim(client: TestClient):
     run_claim("CLM-1001", "t1", model)
     system, user = seen[0]
     assert system.content.startswith("You are Sherlock Holmes")
+    assert "| G-HEADPHONES | F-DEVICES Devices | Headphones |" in system.content
+    assert "[G-PHONE]" in system.content
+    claim_system = seen[1][0]
+    assert claim_system.content.startswith("You are the UnderCover Agent, working one")
+    assert "| G-PHONE | F-DEVICES Devices | Phone |" in claim_system.content
     assert "[M7.4] Claims manual, Wild animals\n**Wild animals.**" in system.content
     assert user.content.startswith("The claim's file:\n{")
     assert "CLM-1001" in user.content

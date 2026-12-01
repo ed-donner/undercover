@@ -63,10 +63,21 @@ export const claim: Claim = {
     {
       description: "Airport hotel, one night",
       category: "accommodation",
+      goods_types: [],
       amount: 245,
     },
-    { description: "Dinner and breakfast", category: "meals", amount: 95 },
-    { description: "Taxis", category: "transport", amount: 80 },
+    {
+      description: "Dinner and breakfast",
+      category: "meals",
+      goods_types: [],
+      amount: 95,
+    },
+    {
+      description: "Noise-canceling headphones",
+      category: "electronics",
+      goods_types: ["G-HEADPHONES"],
+      amount: 80,
+    },
   ],
   amount_claimed: 420,
   documents: [

@@ -48,6 +48,16 @@ it("shows a waiting claim in full", async () => {
   expect(screen.getByRole("heading", { name: "CLM-1001" })).toBeDefined();
   expect(screen.getAllByText("Waiting").length).toBeGreaterThan(0);
   expect(screen.getByText("Airport hotel, one night")).toBeDefined();
+  expect(
+    within(
+      screen
+        .getByText("Noise-canceling headphones")
+        .closest("tr") as HTMLElement,
+    ).getByText("G-HEADPHONES").className,
+  ).toBe("mono");
+  expect(
+    screen.getByRole("columnheader", { name: "Goods type" }),
+  ).toBeDefined();
   expect(screen.getByText("$245.00")).toBeDefined();
   expect(screen.getByText("Total claimed")).toBeDefined();
   expect(screen.getByText("Hotel receipt")).toBeDefined();

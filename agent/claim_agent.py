@@ -176,17 +176,19 @@ def work(
     """
     claim_id = report.claim_id
     instructions = client.get("/api/instructions").raise_for_status().json()
+    register = client.get("/api/goods-types").raise_for_status().json()
+    goods = main.goods_table(register)
     file, chosen, sections = investigate(
         client,
         report,
         thread_id,
         llm or main.model(reasoning=False),
-        instructions["detective"],
+        f"{instructions['detective']}\n\n{goods}",
     )
     agent = create_agent(
         llm or main.model(),
         tools=make_tools(client, claim_id, thread_id),
-        system_prompt=instructions["claim"],
+        system_prompt=f"{instructions['claim']}\n\n{goods}",
         middleware=middleware(),
     )
     message = first_message(claim_id, file, chosen, sections)

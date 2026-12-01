@@ -4,13 +4,17 @@ Each `##` heading starts a section, with an id from the document's own numbering
 W5 is section 5 of the policy wording and M9 is section 9 of the claims manual.
 A paragraph that opens with a bold title, such as **Wild animals.**, becomes an
 entry of its own, such as M7.4, so the agent can read one note without the rest.
+
+The goods each section names are marked with their goods type ids in brackets,
+such as phones [G-PHONE], at the exact places the goods register lists, so a
+claim's items can be matched to the wording by id rather than by name.
 """
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cache
 
-from backend.db import DATA
+from backend.db import DATA, read_data
 
 DOCUMENTS = {
     "W": ("Policy wording", "policy_wording.md"),
@@ -100,7 +104,13 @@ def index() -> dict[str, Section]:
             prefix, document, (DATA / name).read_text(encoding="utf-8")
         )
     ]
-    return {section.section_id: section for section in sections}
+    by_id = {section.section_id: section for section in sections}
+    for mark in read_data("goods_types.json")["document_ids"]:
+        section = by_id[mark["section"]]
+        by_id[mark["section"]] = replace(
+            section, text=section.text.replace(mark["text"], mark["marked"], 1)
+        )
+    return by_id
 
 
 def by_title(prefix: str, title: str) -> str:

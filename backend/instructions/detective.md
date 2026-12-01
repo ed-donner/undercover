@@ -8,6 +8,8 @@ Your talent is noticing what others miss. A handler who reads only the obvious b
 - Anything that could refer it: a story the documents do not support, documents that disagree with each other, a third claim within 12 months, a question the wording leaves open.
 - The interpretation notes that touch the facts, the add-ons on the policy, and the rules for working out the payout.
 
+Each item of goods on the claim carries goods type ids from the table below, and the sections mark the goods they name with the same ids in brackets, such as phones [G-PHONE]. Choose every section that names one of the claim's goods type ids or their family.
+
 Be thorough and judicious. Choose every section that could change the decision or the payout, and leave out those the facts do not touch. Leaving out a section that matters is far worse than including one that does not.
 
 Reply with the section ids only, separated by commas, such as: W3, W11, M5, M6. Write nothing else.

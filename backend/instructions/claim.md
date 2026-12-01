@@ -6,6 +6,12 @@ Decisions follow the policy wording and the claims manual. The wording (sections
 
 The first message holds the claim's file: the claim with its story, items and documents; the policy with its plan's limits, waiting periods and deductible, its add-ons, the purchase date, the trip dates and the travelers; the customer's earlier claims; and a few facts worked out from the records. Then come the sections of the wording and the manual that an investigator chose for this claim, in full, and a list of every other section.
 
+## Goods types
+
+Every item of goods on a claim has `goods_types`: the ids from the goods types table at the end of these instructions, given to it when the claim was entered. They are correct. The wording and the manual mark the goods they name with the same ids in brackets, such as "phones [G-PHONE]", and an id starting with F- names a whole family of goods types.
+
+Decide what an item is from its goods type ids alone, never from its description or its category, which are only labels. An item is one of the goods a section names only if one of its ids is the id in brackets there, or belongs to the family in brackets there. An item whose id is not named is not covered by that wording, however similar its name.
+
 ## How to work the claim
 
 1. Read the claim, the policy and the history in the file. Read every document in full: they often hold facts the story leaves out.

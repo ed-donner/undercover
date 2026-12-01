@@ -273,6 +273,13 @@ def list_sections() -> list[dict[str, str]]:
     ]
 
 
+@app.get("/api/goods-types", operation_id="list_goods_types")
+def list_goods_types() -> dict[str, list[dict[str, str]]]:
+    """List the goods types and families that items and sections are marked with."""
+    register = read_data("goods_types.json")
+    return {"families": register["families"], "types": register["types"]}
+
+
 class SectionRequest(BaseModel):
     """The sections of the wording or the manual the agent wants to read."""
 

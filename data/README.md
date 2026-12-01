@@ -10,6 +10,7 @@ The data behind UnderCover Travel Insurance, a fictional insurer. Everything her
 - `customers.json`: contact details and claim history, with the date and a one line summary of each earlier claim. This is personal data.
 - `handlers.json`: the claims handlers.
 - `claims.json`: the claims queue, twenty-five claims. Each has the customer's story, the items claimed and the supporting documents as text.
+- `goods_types.json`: the goods register. An id for each type of goods (such as `G-PHONE` and `G-HEADPHONES`) in families, the ids each item of goods on the queue was given when the claim was entered, and the places where the wording and the manual name goods, which the backend marks with the ids in brackets. An id says what an item is, never whether it is covered.
 
 ## The documents
 

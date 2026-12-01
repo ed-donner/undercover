@@ -91,10 +91,18 @@ def connect() -> Iterator[sqlite3.Connection]:
 
 
 def seed(db: sqlite3.Connection) -> None:
-    """Load the queue and the records from data/, leaving out the evaluation sets."""
+    """Load the queue and the records from data/, leaving out the evaluation sets.
+
+    Each item gets the goods type ids it was given when the claim was entered,
+    from the goods register; an item that is not goods, such as a meal, has none.
+    """
     claims = read_data("claims.json")
+    entered = read_data("goods_types.json")["claim_items"]
     for claim in claims:
         del claim["status"]
+        for item in claim["items"]:
+            types = entered.get(claim["claim_id"], {})
+            item["goods_types"] = types.get(item["description"], [])
     plans = read_data("plans.json")
     db.executemany(
         "INSERT INTO claims VALUES (?, 'waiting', ?)",

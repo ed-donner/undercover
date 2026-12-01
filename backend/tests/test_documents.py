@@ -1,4 +1,5 @@
 import json
+import re
 from collections import Counter
 from pathlib import Path
 
@@ -30,7 +31,63 @@ def test_the_index_loses_nothing():
         split = " ".join(
             s.text for s in documents.index().values() if s.section_id[0] == prefix
         )
-        assert Counter(split.split()) == Counter(original.split())
+        unmarked = re.sub(r" \[[GF]-[A-Z-]+\]", "", split)
+        assert Counter(unmarked.split()) == Counter(original.split())
+
+
+def test_goods_are_marked_with_their_type_ids():
+    index = documents.index()
+    assert index["W8.3"].text.endswith(
+        "Electronics are phones [G-PHONE], tablets [G-TABLET], laptops [G-LAPTOP],"
+        " cameras [G-CAMERA] and their lenses [G-CAMERA-LENS], e-readers [G-EREADER]"
+        " and smartwatches [G-SMARTWATCH]."
+    )
+    assert "[G-HEADPHONES]" not in index["W8.3"].text
+    assert "a suit [G-SUIT]" in index["M7.3"].text
+    assert "Cash [G-CASH] above $100." in index["W5"].text
+
+
+def test_the_goods_register_fits_the_claims_and_the_documents():
+    register = json.loads((DATA / "goods_types.json").read_text(encoding="utf-8"))
+    types = {t["id"] for t in register["types"]}
+    families = {f["id"] for f in register["families"]}
+    assert all(t["family"] in families for t in register["types"])
+    claims = json.loads((DATA / "claims.json").read_text(encoding="utf-8"))
+    goods = {"clothing", "electronics", "luggage", "personal_item", "toiletries"}
+    for claim in claims:
+        entered = register["claim_items"].get(claim["claim_id"], {})
+        descriptions = {item["description"] for item in claim["items"]}
+        assert set(entered) <= descriptions, claim["claim_id"]
+        for item in claim["items"]:
+            if item["category"] in goods:
+                assert entered[item["description"]], item["description"]
+                assert set(entered[item["description"]]) <= types
+    for mark in register["document_ids"]:
+        marked = re.findall(r"\[([GF]-[A-Z-]+)\]", mark["marked"])
+        assert marked
+        assert set(marked) <= types | families
+        assert re.sub(r" \[[GF]-[A-Z-]+\]", "", mark["marked"]) == mark["text"]
+        assert mark["marked"] in documents.index()[mark["section"]].text
+
+
+def test_items_carry_their_goods_types(client: TestClient):
+    items = client.get("/api/claims/CLM-1021").json()["items"]
+    assert [i["goods_types"] for i in items] == [
+        ["G-HEADPHONES"],
+        ["G-EREADER"],
+        ["G-GAME-CONSOLE"],
+        ["G-TOTE-BAG"],
+    ]
+    meals = client.get("/api/claims/CLM-1025").json()["items"]
+    assert {tuple(i["goods_types"]) for i in meals} == {()}
+
+
+def test_list_goods_types(client: TestClient):
+    register = client.get("/api/goods-types").json()
+    phone = next(t for t in register["types"] if t["id"] == "G-PHONE")
+    assert phone["family"] == "F-DEVICES"
+    assert "G-HEADPHONES" in phone["description"]
+    assert {f["id"] for f in register["families"]} >= {"F-DEVICES", "F-CLOTHING"}
 
 
 def test_suggestions_follow_the_claim_and_its_records():
@@ -134,7 +191,11 @@ def test_the_index_never_reads_the_evaluation_sets(
     documents.index.cache_clear()
     documents.index()
     client.get("/api/claims/CLM-1001/file")
-    assert {path.name for path in read} == {"policy_wording.md", "claims_manual.md"}
+    assert {path.name for path in read} == {
+        "policy_wording.md",
+        "claims_manual.md",
+        "goods_types.json",
+    }
     assert all(path.parent == DATA for path in read)
 
 

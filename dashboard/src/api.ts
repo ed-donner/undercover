@@ -20,6 +20,7 @@ export interface ClaimSummary {
 export interface Item {
   description: string;
   category: string;
+  goods_types: string[];
   amount: number;
 }
 

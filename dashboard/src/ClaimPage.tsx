@@ -68,6 +68,7 @@ function ClaimDetails({ claim }: Readonly<{ claim: Claim }>) {
             <tr>
               <th scope="col">Item</th>
               <th scope="col">Category</th>
+              <th scope="col">Goods type</th>
               <th scope="col" className="number">
                 Amount
               </th>
@@ -78,11 +79,13 @@ function ClaimDetails({ claim }: Readonly<{ claim: Claim }>) {
               <tr key={item.description}>
                 <td>{item.description}</td>
                 <td>{humanize(item.category)}</td>
+                <td className="mono">{item.goods_types.join(", ")}</td>
                 <td className="number mono">{formatMoney(item.amount)}</td>
               </tr>
             ))}
             <tr>
               <td className="total">Total claimed</td>
+              <td />
               <td />
               <td className="number mono total">
                 {formatMoney(claim.amount_claimed)}

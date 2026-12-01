@@ -112,6 +112,25 @@ def record(
     ).raise_for_status()
 
 
+def goods_table(register: dict[str, Any]) -> str:
+    """Set out the goods types as a table for a system prompt."""
+    families = {f["id"]: f["name"] for f in register["families"]}
+    rows = [
+        f"| {t['id']} | {t['family']} {families[t['family']]} | {t['name']}"
+        f" | {t['description']} |"
+        for t in register["types"]
+    ]
+    return "\n".join(
+        [
+            "# Goods types",
+            "",
+            "| Id | Family | Name | What it is |",
+            "|---|---|---|---|",
+            *rows,
+        ]
+    )
+
+
 def money(amount: float) -> str:
     """Format dollars, such as $1,250.00."""
     return f"${amount:,.2f}"

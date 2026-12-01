@@ -52,6 +52,7 @@ AGENT_PATHS = {
     "/api/claims/{id}/start",
     "/api/claims/{id}/steps",
     "/api/claims/{id}/usage",
+    "/api/goods-types",
     "/api/instructions",
     "/api/runs",
     "/api/runs/{id}/finish",

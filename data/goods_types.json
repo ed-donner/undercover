@@ -1,0 +1,162 @@
+{
+  "about": "UnderCover's register of goods types. Every item of goods on a claim is given one or more goods type ids when the claim is entered, and the policy wording and the claims manual mark the goods they name with the same ids in brackets. An id says only what an item is, never whether it is covered.",
+  "families": [
+    { "id": "F-CLOTHING", "name": "Clothing and footwear" },
+    { "id": "F-BAGS", "name": "Bags and luggage" },
+    { "id": "F-DEVICES", "name": "Devices" },
+    { "id": "F-PAPERS", "name": "Papers and media" },
+    { "id": "F-PERSONAL", "name": "Personal items" },
+    { "id": "F-SPORTS", "name": "Sports equipment" },
+    { "id": "F-MONEY", "name": "Money" }
+  ],
+  "types": [
+    { "id": "G-SUIT", "family": "F-CLOTHING", "name": "Suit", "description": "A matching jacket and trousers or skirt, entered as one item." },
+    { "id": "G-JACKET", "family": "F-CLOTHING", "name": "Jacket", "description": "A jacket or coat." },
+    { "id": "G-SHIRT", "family": "F-CLOTHING", "name": "Shirt", "description": "A shirt, including dress shirts and polo shirts." },
+    { "id": "G-TROUSERS", "family": "F-CLOTHING", "name": "Trousers", "description": "Trousers or pants." },
+    { "id": "G-SHORTS", "family": "F-CLOTHING", "name": "Shorts", "description": "Shorts." },
+    { "id": "G-DRESS", "family": "F-CLOTHING", "name": "Dress", "description": "A dress." },
+    { "id": "G-UNDERWEAR", "family": "F-CLOTHING", "name": "Underwear", "description": "Underwear." },
+    { "id": "G-SWIMWEAR", "family": "F-CLOTHING", "name": "Swimwear", "description": "A swimsuit or swim shorts." },
+    { "id": "G-SHOES", "family": "F-CLOTHING", "name": "Shoes", "description": "A pair of shoes, boots, sandals or sneakers." },
+    { "id": "G-CLOTHING", "family": "F-CLOTHING", "name": "Clothing, not itemized", "description": "Clothing claimed together without being listed piece by piece." },
+    { "id": "G-SUITCASE", "family": "F-BAGS", "name": "Suitcase", "description": "A suitcase or valise." },
+    { "id": "G-DUFFEL-BAG", "family": "F-BAGS", "name": "Duffel bag", "description": "A duffel bag or holdall." },
+    { "id": "G-BACKPACK", "family": "F-BAGS", "name": "Backpack", "description": "A backpack or daypack." },
+    { "id": "G-TOTE-BAG", "family": "F-BAGS", "name": "Tote bag", "description": "A tote bag, handbag or shoulder bag." },
+    { "id": "G-PHONE", "family": "F-DEVICES", "name": "Phone", "description": "A mobile phone or smartphone handset. Headphones, earphones and earbuds are G-HEADPHONES, not phones." },
+    { "id": "G-TABLET", "family": "F-DEVICES", "name": "Tablet", "description": "A tablet computer." },
+    { "id": "G-LAPTOP", "family": "F-DEVICES", "name": "Laptop", "description": "A laptop or notebook computer. A paper notebook is G-NOTEBOOK." },
+    { "id": "G-CAMERA", "family": "F-DEVICES", "name": "Camera", "description": "A camera body, such as a mirrorless, compact or film camera. Its lens is G-CAMERA-LENS." },
+    { "id": "G-CAMERA-LENS", "family": "F-DEVICES", "name": "Camera lens", "description": "A camera lens, including a kit lens sold with a camera." },
+    { "id": "G-EREADER", "family": "F-DEVICES", "name": "E-reader", "description": "An e-book reader." },
+    { "id": "G-SMARTWATCH", "family": "F-DEVICES", "name": "Smartwatch", "description": "A smartwatch." },
+    { "id": "G-HEADPHONES", "family": "F-DEVICES", "name": "Headphones", "description": "Headphones, earphones or earbuds. Not a phone." },
+    { "id": "G-GAME-CONSOLE", "family": "F-DEVICES", "name": "Game console", "description": "A handheld or home game console." },
+    { "id": "G-STORAGE-DRIVE", "family": "F-DEVICES", "name": "Storage drive", "description": "An external or backup drive, a memory card or a USB stick." },
+    { "id": "G-BOOK", "family": "F-PAPERS", "name": "Book", "description": "A printed book." },
+    { "id": "G-NOTEBOOK", "family": "F-PAPERS", "name": "Notebook", "description": "A paper notebook or journal. A notebook computer is G-LAPTOP." },
+    { "id": "G-MANUSCRIPT", "family": "F-PAPERS", "name": "Manuscript", "description": "A manuscript or typescript, handwritten or printed." },
+    { "id": "G-DOCUMENT", "family": "F-PAPERS", "name": "Document", "description": "A document or paper, other than a passport or visa." },
+    { "id": "G-PHOTOGRAPH", "family": "F-PAPERS", "name": "Photograph", "description": "A photograph or print." },
+    { "id": "G-SUNGLASSES", "family": "F-PERSONAL", "name": "Sunglasses", "description": "Sunglasses, with or without prescription lenses." },
+    { "id": "G-JEWELRY", "family": "F-PERSONAL", "name": "Jewelry", "description": "Jewelry, including cufflinks." },
+    { "id": "G-TOILETRIES", "family": "F-PERSONAL", "name": "Toiletries", "description": "Toiletries, or a toiletry kit and its contents." },
+    { "id": "G-SNORKEL-GEAR", "family": "F-SPORTS", "name": "Snorkel gear", "description": "A snorkel, a mask or fins." },
+    { "id": "G-GOLF-CLUBS", "family": "F-SPORTS", "name": "Golf clubs", "description": "Golf clubs." },
+    { "id": "G-CASH", "family": "F-MONEY", "name": "Cash", "description": "Banknotes and coins." }
+  ],
+  "document_ids": [
+    {
+      "section": "W4",
+      "text": "essential clothing and toiletries",
+      "marked": "essential clothing [F-CLOTHING] and toiletries [G-TOILETRIES]"
+    },
+    {
+      "section": "W5",
+      "text": "such as a pair of shoes, a suit or a camera with its lens, counts as one item",
+      "marked": "such as a pair of shoes [G-SHOES], a suit [G-SUIT] or a camera [G-CAMERA] with its lens [G-CAMERA-LENS], counts as one item"
+    },
+    {
+      "section": "W5",
+      "text": "- Cash above $100.",
+      "marked": "- Cash [G-CASH] above $100."
+    },
+    {
+      "section": "W5",
+      "text": "For a laptop, a drive, a notebook or a document we pay",
+      "marked": "For a laptop [G-LAPTOP], a drive [G-STORAGE-DRIVE], a notebook [G-NOTEBOOK] or a document [G-DOCUMENT] we pay"
+    },
+    {
+      "section": "W8.3",
+      "text": "Electronics are phones, tablets, laptops, cameras and their lenses, e-readers and smartwatches.",
+      "marked": "Electronics are phones [G-PHONE], tablets [G-TABLET], laptops [G-LAPTOP], cameras [G-CAMERA] and their lenses [G-CAMERA-LENS], e-readers [G-EREADER] and smartwatches [G-SMARTWATCH]."
+    },
+    {
+      "section": "M6.1",
+      "text": "a jacket claimed at $220, boots claimed at $140 and a book claimed at $25",
+      "marked": "a jacket [G-JACKET] claimed at $220, boots [G-SHOES] claimed at $140 and a book [G-BOOK] claimed at $25"
+    },
+    {
+      "section": "M6.3",
+      "text": "has a laptop damaged beyond repair",
+      "marked": "has a laptop [G-LAPTOP] damaged beyond repair"
+    },
+    {
+      "section": "M7.3",
+      "text": "A pair of shoes, a suit, a camera with its lens, a set of golf clubs and a set of luggage bought together each count as one item. Several shirts or several books are separate items.",
+      "marked": "A pair of shoes [G-SHOES], a suit [G-SUIT], a camera [G-CAMERA] with its lens [G-CAMERA-LENS], a set of golf clubs [G-GOLF-CLUBS] and a set of luggage [F-BAGS] bought together each count as one item. Several shirts [G-SHIRT] or several books [G-BOOK] are separate items."
+    },
+    {
+      "section": "M7.9",
+      "text": "For a laptop, a drive, a notebook, a manuscript or a photograph we pay",
+      "marked": "For a laptop [G-LAPTOP], a drive [G-STORAGE-DRIVE], a notebook [G-NOTEBOOK], a manuscript [G-MANUSCRIPT] or a photograph [G-PHOTOGRAPH] we pay"
+    }
+  ],
+  "claim_items": {
+    "CLM-1002": {
+      "Wool suit": ["G-SUIT"],
+      "Dress shoes, one pair": ["G-SHOES"],
+      "Running shoes, one pair": ["G-SHOES"],
+      "Four shirts": ["G-SHIRT"],
+      "Hard-shell suitcase": ["G-SUITCASE"],
+      "Toiletry kit": ["G-TOILETRIES"]
+    },
+    "CLM-1004": {
+      "Dress and underwear": ["G-DRESS", "G-UNDERWEAR"],
+      "Toiletries": ["G-TOILETRIES"]
+    },
+    "CLM-1007": {
+      "Smartphone, 256 GB, replacement cost": ["G-PHONE"]
+    },
+    "CLM-1009": {
+      "Mirrorless camera with kit lens": ["G-CAMERA", "G-CAMERA-LENS"]
+    },
+    "CLM-1011": {
+      "Dinner jacket, black": ["G-JACKET"],
+      "Black oxford dress shoes": ["G-SHOES"],
+      "Four dress shirts": ["G-SHIRT"],
+      "Dress trousers, black": ["G-TROUSERS"],
+      "Hard-shell suitcase": ["G-SUITCASE"],
+      "Mirrorless camera body": ["G-CAMERA"],
+      "35mm lens": ["G-CAMERA-LENS"],
+      "Silver cufflinks": ["G-JEWELRY"]
+    },
+    "CLM-1012": {
+      "Clothing and shoes": ["G-CLOTHING", "G-SHOES"],
+      "Leather valise": ["G-SUITCASE"],
+      "Backup drive": ["G-STORAGE-DRIVE"],
+      "Printed manuscript and notebooks": ["G-MANUSCRIPT", "G-NOTEBOOK"]
+    },
+    "CLM-1014": {
+      "Three polo shirts": ["G-SHIRT"],
+      "Two swimsuits": ["G-SWIMWEAR"],
+      "Two pairs of shorts": ["G-SHORTS"],
+      "Leather sandals, one pair": ["G-SHOES"],
+      "Duffel bag": ["G-DUFFEL-BAG"],
+      "Snorkel mask and snorkel": ["G-SNORKEL-GEAR"]
+    },
+    "CLM-1017": {
+      "Rain jacket": ["G-JACKET"],
+      "Tablet": ["G-TABLET"],
+      "Backpack": ["G-BACKPACK"],
+      "Sunglasses": ["G-SUNGLASSES"]
+    },
+    "CLM-1018": {
+      "Leather jacket": ["G-JACKET"],
+      "Canvas daypack": ["G-BACKPACK"]
+    },
+    "CLM-1020": {
+      "Prescription sunglasses, replacement pair": ["G-SUNGLASSES"]
+    },
+    "CLM-1021": {
+      "Noise-canceling headphones": ["G-HEADPHONES"],
+      "E-reader": ["G-EREADER"],
+      "Handheld game console": ["G-GAME-CONSOLE"],
+      "Canvas and leather tote bag": ["G-TOTE-BAG"]
+    },
+    "CLM-1024": {
+      "Smartphone, 256 GB": ["G-PHONE"]
+    }
+  }
+}
