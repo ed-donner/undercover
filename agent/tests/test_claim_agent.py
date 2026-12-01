@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from agent import claim_agent, main
-from agent.claim_agent import Report, run_claim
+from agent.claim_agent import run_claim
 from agent.tests.conftest import Backend
 from agent.tests.stubs import (
     approve_and_pay,
@@ -49,9 +49,13 @@ def test_the_first_message_holds_the_file_and_the_contents(client: TestClient):
 
 def test_approve_and_pay(client: TestClient):
     report = run_claim("CLM-1001", "t1", stub(*approve_and_pay(420)))
-    assert report == Report(
-        "CLM-1001", "CLM-1001: approve $420.00, paid", 4, 440, "decided"
-    )
+    assert report.line == "CLM-1001: approve $420.00, paid"
+    assert report.status == "decided"
+    usage = report.usage
+    assert (usage.model_calls, usage.input_tokens, usage.output_tokens) == (4, 400, 40)
+    assert usage.cost_usd == pytest.approx(0.0004)
+    assert report.cost_eur == pytest.approx(0.0004 / 1.0894, abs=1e-8)
+    assert 0 < report.seconds < 30
     claim = client.get("/api/claims/CLM-1001").json()
     assert claim["status"] == "decided"
     assert claim["payment"]["amount"] == 420.0
@@ -65,11 +69,15 @@ def test_approve_and_pay(client: TestClient):
     assert "record_decision: Recorded. The claim is decided." in texts
     assert "pay_claim: Paid $420.00." in texts
     assert recorded[-2]["text"] == "Paid."
-    assert recorded[-1] | {"recorded_at": ""} == recorded[-1] | {
-        "kind": "usage",
-        "text": "4 model calls, 440 tokens",
-        "recorded_at": "",
-    }
+    assert recorded[-1]["kind"] == "usage"
+    assert recorded[-1]["text"].startswith("4 model calls, 400 tokens in, 40 out,")
+    assert recorded[-1]["text"].endswith(" seconds, €0.0004")
+
+    result = client.get("/api/results").json()[0]
+    assert result["claim_id"] == "CLM-1001"
+    assert result["seconds"] == pytest.approx(report.seconds, abs=0.001)
+    assert (result["input_tokens"], result["output_tokens"]) == (400, 40)
+    assert result["decision_correct"] is True
 
 
 def test_a_decision_and_its_payment_asked_together_run_in_order(client: TestClient):
@@ -170,7 +178,7 @@ def test_a_failure_after_the_decision_keeps_the_decision(client: TestClient):
 def test_the_call_limit_stops_an_agent_going_round(client: TestClient):
     report = run_claim("CLM-1001", "t1", endless(itertools.repeat(read("W3"))))
     assert "failed (The run failed:" in report.line
-    assert report.model_calls == claim_agent.CALL_LIMIT
+    assert report.usage.model_calls == claim_agent.CALL_LIMIT
     assert client.get("/api/claims/CLM-1001").json()["failures"] == 1
 
 

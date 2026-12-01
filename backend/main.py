@@ -13,7 +13,7 @@ from fastapi import BackgroundTasks, FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
 from agent import claim_agent, queue_agent
-from backend import documents
+from backend import documents, exchange, scoring
 from backend.db import DATA, connect, now, read_data, reset, start_up
 
 COMPANY = read_data("company.json")
@@ -451,6 +451,108 @@ def list_steps(claim_id: str) -> list[dict[str, Any]]:
             (claim_id,),
         ).fetchall()
     return [dict(row) for row in rows]
+
+
+class Usage(BaseModel):
+    """What one attempt at a claim took: its time, model calls, tokens and cost."""
+
+    thread_id: str
+    started_at: str
+    finished_at: str
+    seconds: float = Field(ge=0)
+    model_calls: int = Field(ge=0)
+    input_tokens: int = Field(ge=0)
+    output_tokens: int = Field(ge=0)
+    cost_usd: float = Field(ge=0)
+
+
+def euros(amount: float) -> str:
+    """Format a small cost in euros, such as €0.0012."""
+    return f"€{amount:,.4f}"
+
+
+@app.post("/api/claims/{claim_id}/usage", operation_id="record_usage")
+def record_usage(claim_id: str, usage: Usage) -> dict[str, Any]:
+    """Record the time, tokens and cost of one attempt at a claim."""
+    rate = exchange.usd_per_eur()
+    cost_eur = None if rate is None else round(usage.cost_usd / rate, 8)
+    with connect() as db:
+        claim_detail(db, claim_id)
+        db.execute(
+            "INSERT INTO usage (claim_id, thread_id, started_at, finished_at, seconds,"
+            " model_calls, input_tokens, output_tokens, cost_usd, cost_eur,"
+            " usd_per_eur) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                claim_id,
+                usage.thread_id,
+                usage.started_at,
+                usage.finished_at,
+                usage.seconds,
+                usage.model_calls,
+                usage.input_tokens,
+                usage.output_tokens,
+                usage.cost_usd,
+                cost_eur,
+                rate,
+            ),
+        )
+        cost = euros(cost_eur) if cost_eur is not None else f"${usage.cost_usd:,.4f}"
+        add_step(
+            db,
+            claim_id,
+            usage.thread_id,
+            "usage",
+            f"{usage.model_calls} model calls, {usage.input_tokens:,} tokens in,"
+            f" {usage.output_tokens:,} out, {usage.seconds:.1f} seconds, {cost}",
+        )
+    return usage.model_dump() | {"cost_eur": cost_eur, "usd_per_eur": rate}
+
+
+@app.get("/api/results", operation_id="list_results")
+def list_results() -> list[dict[str, Any]]:
+    """List the agent's time, tokens and cost per claim, scored against the handlers."""
+    with connect() as db:
+        usage = {
+            row["claim_id"]: row
+            for row in db.execute(
+                """SELECT claim_id, COUNT(*) AS attempts, SUM(seconds) AS seconds,
+                          SUM(input_tokens) AS input_tokens,
+                          SUM(output_tokens) AS output_tokens,
+                          SUM(cost_eur) AS cost_eur, COUNT(cost_eur) AS costed
+                   FROM usage GROUP BY claim_id"""
+            )
+        }
+        decisions = {
+            row["claim_id"]: row
+            for row in db.execute(
+                "SELECT claim_id, decision, payout_cents FROM decisions"
+            )
+        }
+    key = scoring.answer_key() if decisions else {}
+    results = []
+    for claim_id in sorted(usage.keys() | decisions.keys()):
+        row = usage.get(claim_id)
+        result: dict[str, Any] = {
+            "claim_id": claim_id,
+            "attempts": row["attempts"] if row else 0,
+            "seconds": row["seconds"] if row else None,
+            "input_tokens": row["input_tokens"] if row else None,
+            "output_tokens": row["output_tokens"] if row else None,
+            "cost_eur": row["cost_eur"]
+            if row and row["costed"] == row["attempts"]
+            else None,
+            "decision_correct": None,
+            "payout_correct": None,
+            "handler_decision": None,
+            "handler_payout": None,
+        }
+        decided = decisions.get(claim_id)
+        if decided and claim_id in key:
+            result |= scoring.score(
+                decided["decision"], decided["payout_cents"], key[claim_id]
+            )
+        results.append(result)
+    return results
 
 
 def check_payout(decision: Decision, payout_cents: int, claimed_cents: int) -> None:

@@ -5,9 +5,9 @@ from fastapi.testclient import TestClient
 
 from agent import claim_agent, main
 from backend.main import app
-from backend.tests.conftest import client, database
+from backend.tests.conftest import client, database, ecb
 
-__all__ = ["client", "database"]
+__all__ = ["client", "database", "ecb"]
 
 
 class Backend(TestClient):

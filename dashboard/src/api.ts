@@ -67,6 +67,19 @@ export interface SectionRead {
   read_at: string;
 }
 
+export interface Result {
+  claim_id: string;
+  attempts: number;
+  seconds: number | null;
+  input_tokens: number | null;
+  output_tokens: number | null;
+  cost_eur: number | null;
+  decision_correct: boolean | null;
+  payout_correct: boolean | null;
+  handler_decision: DecisionKind | null;
+  handler_payout: number | null;
+}
+
 export interface Todo {
   task: string;
   status: TodoStatus;
@@ -168,6 +181,7 @@ function post<T>(path: string, body?: object): Promise<T> {
 
 export const api = {
   listClaims: () => request<ClaimSummary[]>("/api/claims"),
+  listResults: () => request<Result[]>("/api/results"),
   getClaim: (id: string) => request<Claim>(`/api/claims/${id}`),
   getPolicy: (id: string) => request<Policy>(`/api/policies/${id}`),
   getCustomer: (id: string) => request<Customer>(`/api/customers/${id}`),

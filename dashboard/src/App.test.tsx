@@ -1,6 +1,7 @@
 import { act, cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "./App";
+import type { Result } from "./api";
 import { mockApi, summary } from "./testing";
 
 beforeEach(() => {
@@ -42,16 +43,29 @@ it("shows the queue with each claim and where it stands", async () => {
     await screen.findByRole("heading", { name: "Claims queue" }),
   ).toBeDefined();
 
+  expect(
+    screen.getAllByRole("columnheader").map((header) => header.textContent),
+  ).toEqual([
+    "Claim",
+    "Summary",
+    "Claimed",
+    "State",
+    "Decision",
+    "Payout",
+    "Time",
+    "Tokens in / out",
+    "Cost",
+    "Matches handler",
+  ]);
   const rows = screen.getAllByRole("row").slice(1);
   expect(rows).toHaveLength(4);
   const first = within(rows[0]);
   expect(
     first.getByRole("link", { name: "CLM-1001" }).getAttribute("href"),
   ).toBe("#/claims/CLM-1001");
-  expect(first.getByText("Maya Patel")).toBeDefined();
-  expect(first.getByText("Trip delay")).toBeDefined();
+  expect(first.getByText("Flight home canceled by the airline")).toBeDefined();
+  expect(first.queryByText("Maya Patel")).toBeNull();
   expect(first.getByText("$420.00")).toBeDefined();
-  expect(first.getByText("Jun 24, 2026")).toBeDefined();
   expect(first.getByText("Waiting")).toBeDefined();
 
   const second = within(rows[1]);
@@ -115,4 +129,62 @@ it("marks the page in the navigation and follows the hash", () => {
       .getByRole("link", { name: "Agent instructions" })
       .getAttribute("aria-current"),
   ).toBe("page");
+});
+
+it("shows each claim's time, tokens, cost and whether it matches the handler", async () => {
+  const result = (claimId: string, changes: Partial<Result>): Result => ({
+    claim_id: claimId,
+    attempts: 1,
+    seconds: 12.34,
+    input_tokens: 12000,
+    output_tokens: 845,
+    cost_eur: 0.00213,
+    decision_correct: true,
+    payout_correct: true,
+    handler_decision: "approve",
+    handler_payout: 420,
+    ...changes,
+  });
+  mockApi({
+    "GET /api/claims": claims,
+    "GET /api/results": [
+      result("CLM-1001", {
+        decision_correct: null,
+        payout_correct: null,
+        handler_decision: null,
+        handler_payout: null,
+      }),
+      result("CLM-1002", {
+        attempts: 2,
+        decision_correct: false,
+        payout_correct: false,
+        handler_decision: "refer",
+        handler_payout: 0,
+      }),
+      result("CLM-1003", { cost_eur: null }),
+    ],
+  });
+  render(<App />);
+  const rows = (await screen.findAllByRole("row")).slice(1);
+  const pending = within(rows[0]);
+  expect(await pending.findByText("12.3 s")).toBeDefined();
+  expect(pending.getByText("12,000 / 845")).toBeDefined();
+  expect(pending.getByText("€0.0021")).toBeDefined();
+  expect(pending.queryByText(/Decision/)).toBeNull();
+
+  const wrong = within(rows[1]);
+  expect(wrong.getByText("2 attempts")).toBeDefined();
+  expect(wrong.getByText("✗ Decision").className).toBe("match match-wrong");
+  expect(wrong.getByText("✗ Payout")).toBeDefined();
+  expect(wrong.getByText("✗ Decision").parentElement?.title).toBe(
+    "Handler: Referred, $0.00",
+  );
+
+  const right = within(rows[2]);
+  expect(right.getByText("✓ Decision").className).toBe("match match-right");
+  expect(right.getByText("✓ Payout")).toBeDefined();
+  expect(right.getByText("Not converted")).toBeDefined();
+
+  const notWorked = rows[3].querySelectorAll("td");
+  expect(notWorked[6].textContent).toBe("");
 });

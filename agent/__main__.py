@@ -11,14 +11,31 @@ import uuid
 
 from agent import main
 from agent.claim_agent import Report, run_claim
+from agent.main import Usage
 from agent.queue_agent import run_queue
 
 USAGE = "Usage: uv run -m agent [--cap N | CLM-1001]"
 
 
+def euros(amount: float | None) -> str:
+    """Format a small cost in euros, or say it could not be converted."""
+    return "cost not converted" if amount is None else f"€{amount:,.4f}"
+
+
+def tally(usage: Usage) -> str:
+    """Describe model calls and tokens in and out."""
+    return (
+        f"{usage.model_calls} model calls, {usage.input_tokens:,} tokens in,"
+        f" {usage.output_tokens:,} out"
+    )
+
+
 def show(report: Report) -> str:
-    """Put a claim's report and what it cost on one line."""
-    return f"{report.line} ({report.model_calls} model calls, {report.tokens:,} tokens)"
+    """Put a claim's report, its time and what it cost on one line."""
+    return (
+        f"{report.line} ({tally(report.usage)}, {report.seconds:.1f} seconds,"
+        f" {euros(report.cost_eur)})"
+    )
 
 
 def waiting_count() -> int:
@@ -34,16 +51,20 @@ def run(cap: int) -> None:
     started = time.monotonic()
     outcome = run_queue(cap, on_report=lambda report: print(show(report), flush=True))
     seconds = time.monotonic() - started
-    worked = len(outcome.reports)
-    calls = sum(report.model_calls for report in outcome.reports)
-    tokens = sum(report.tokens for report in outcome.reports)
-    print(f"\nThe run {outcome.status}. Summary for the handlers:\n{outcome.summary}\n")
-    print(f"{worked} claims worked in {seconds:.0f} seconds.")
-    print(
-        f"Claim agents: {calls} model calls, {tokens:,} tokens"
-        f" ({tokens // max(worked, 1):,} per claim)."
+    reports = outcome.reports
+    claims = Usage(
+        sum(r.usage.model_calls for r in reports),
+        sum(r.usage.input_tokens for r in reports),
+        sum(r.usage.output_tokens for r in reports),
     )
-    print(f"Queue agent: {outcome.model_calls} model calls, {outcome.tokens:,} tokens.")
+    costs = [r.cost_eur for r in reports]
+    cost = None if None in costs else sum(c for c in costs if c is not None)
+    print(f"\nThe run {outcome.status}. Summary for the handlers:\n{outcome.summary}\n")
+    print(f"{len(reports)} claims worked in {seconds:.0f} seconds.")
+    print(f"Claim agents: {tally(claims)}, {euros(cost)}.")
+    print(
+        f"Queue agent: {tally(outcome.usage)}, billed ${outcome.usage.cost_usd:,.4f}."
+    )
 
 
 def cap_from(text: str) -> int:

@@ -1,7 +1,8 @@
 """The claim agent: works one claim from a fresh start and reports back in a line."""
 
 import json
-from dataclasses import dataclass
+import time
+from dataclasses import asdict, dataclass, field
 from typing import Any, Literal
 
 import httpx
@@ -31,10 +32,11 @@ class Report:
 
     claim_id: str
     line: str = ""
-    model_calls: int = 0
-    tokens: int = 0
     status: str = ""
     """The claim's state when the claim agent finished, or empty if it never started."""
+    usage: main.Usage = field(default_factory=main.Usage)
+    seconds: float = 0.0
+    cost_eur: float | None = None
 
 
 def make_tools(client: httpx.Client, claim_id: str, thread_id: str) -> list[BaseTool]:
@@ -134,10 +136,7 @@ def work(
                 for kind, text in main.describe(message):
                     main.record(client, claim_id, thread_id, kind, text)
                 if isinstance(message, AIMessage):
-                    report.model_calls += 1
-                    report.tokens += (message.usage_metadata or {}).get(
-                        "total_tokens", 0
-                    )
+                    report.usage.add(message)
 
 
 def outcome(claim: dict[str, Any], failure: str) -> str:
@@ -179,6 +178,7 @@ def run_claim(
         if refused:
             report.line = f"{claim_id}: not started. {refused}"
             return report
+        started_at, clock = main.now(), time.monotonic()
         failure = NO_DECISION
         try:
             work(client, report, thread_id, llm or main.model())
@@ -194,13 +194,18 @@ def run_claim(
                 .raise_for_status()
                 .json()
             )
-        main.record(
-            client,
-            claim_id,
-            thread_id,
-            "usage",
-            f"{report.model_calls} model calls, {report.tokens:,} tokens",
-        )
+        report.seconds = time.monotonic() - clock
+        recorded = client.post(
+            f"/api/claims/{claim_id}/usage",
+            json={
+                "thread_id": thread_id,
+                "started_at": started_at,
+                "finished_at": main.now(),
+                "seconds": round(report.seconds, 3),
+                **asdict(report.usage),
+            },
+        ).raise_for_status()
+        report.cost_eur = recorded.json()["cost_eur"]
     report.line = outcome(claim, failure)
     report.status = claim["status"]
     return report

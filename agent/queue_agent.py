@@ -223,8 +223,7 @@ class Outcome:
     status: Literal["finished", "failed"]
     summary: str
     reports: list[Report]
-    model_calls: int = 0
-    tokens: int = 0
+    usage: main.Usage = field(default_factory=main.Usage)
 
 
 def run_queue(
@@ -273,10 +272,8 @@ def work_queue(
             result = agent.invoke({"messages": [{"role": "user", "content": request}]})
             replies = [m for m in result["messages"] if isinstance(m, AIMessage)]
             outcome.summary = str(replies[-1].text)
-            outcome.model_calls = len(replies)
-            outcome.tokens = sum(
-                (m.usage_metadata or {}).get("total_tokens", 0) for m in replies
-            )
+            for reply in replies:
+                outcome.usage.add(reply)
         except Exception as error:  # noqa: BLE001 - the run is recorded as failed
             outcome.status = "failed"
             outcome.summary = f"The run failed: {str(error)[:LONGEST_ERROR]}"

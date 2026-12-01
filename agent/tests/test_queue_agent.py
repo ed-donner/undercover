@@ -11,6 +11,7 @@ from langchain_core.messages import AIMessage
 from agent import __main__ as cli
 from agent import claim_agent, main, queue_agent
 from agent.claim_agent import Report
+from agent.main import Usage
 from agent.queue_agent import Outcome, run_queue
 from agent.tests.stubs import StubModel, calls, decision, endless, say, stub
 
@@ -110,8 +111,9 @@ def test_the_to_do_list_is_stored_and_ticked(client: TestClient):
     ]
     assert run["status"] == "finished"
     assert run["summary"] == outcome.summary == "Two claims declined."
-    assert outcome.model_calls == 6
-    assert outcome.tokens == 660
+    assert outcome.usage.model_calls == 6
+    assert outcome.usage.tokens == 660
+    assert outcome.usage.cost_usd == pytest.approx(0.0006)
     assert sorted(r.line for r in outcome.reports) == [
         "CLM-1001: decline",
         "CLM-1002: decline",
@@ -308,15 +310,26 @@ def test_a_second_start_is_refused_at_once(
     assert len(started) == 1
 
 
+def declined(claim_id: str, cost_eur: float | None = 0.0021) -> Report:
+    """A claim agent's report on a decline: 3 calls, 9,000 tokens in and 400 out."""
+    return Report(
+        claim_id,
+        f"{claim_id}: decline",
+        "decided",
+        Usage(3, 9000, 400, 0.0023),
+        12.34,
+        cost_eur,
+    )
+
+
 def test_command_line_runs_one_claim(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ):
-    monkeypatch.setattr(
-        cli, "run_claim", lambda c, t: Report(c, f"{c}: decline", 3, 1500)
-    )
+    monkeypatch.setattr(cli, "run_claim", lambda c, t: declined(c))
     cli.main_cli(["agent", "CLM-1001"])
-    assert (
-        capsys.readouterr().out == "CLM-1001: decline (3 model calls, 1,500 tokens)\n"
+    assert capsys.readouterr().out == (
+        "CLM-1001: decline (3 model calls, 9,000 tokens in, 400 out,"
+        " 12.3 seconds, €0.0021)\n"
     )
 
 
@@ -331,10 +344,12 @@ def test_command_line_usage(args: list[str]):
 
 
 def fake_run(cap: int, on_report: Any) -> Outcome:
-    reports = [Report("CLM-1001", "CLM-1001: decline", 3, 9000)]
+    reports = [declined("CLM-1001"), declined("CLM-1002", 0.0019)]
     for report in reports:
         on_report(report)
-    return Outcome("finished", f"Capped at {cap}.", reports, 4, 2000)
+    return Outcome(
+        "finished", f"Capped at {cap}.", reports, Usage(4, 1500, 500, 0.0012)
+    )
 
 
 def test_command_line_runs_the_queue(
@@ -346,12 +361,28 @@ def test_command_line_runs_the_queue(
     cli.main_cli(["agent", "--cap", "5"])
     out = capsys.readouterr().out
     assert out.startswith("Running the queue, capped at 5 claims.\n")
-    assert "CLM-1001: decline (3 model calls, 9,000 tokens)\n" in out
+    assert "CLM-1002: decline (3 model calls, 9,000 tokens in, 400 out," in out
     assert "The run finished. Summary for the handlers:\nCapped at 5.\n" in out
-    assert "Claim agents: 3 model calls, 9,000 tokens (9,000 per claim).\n" in out
-    assert out.endswith("Queue agent: 4 model calls, 2,000 tokens.\n")
+    assert "Claim agents: 6 model calls, 18,000 tokens in, 800 out, €0.0040.\n" in out
+    assert out.endswith(
+        "Queue agent: 4 model calls, 1,500 tokens in, 500 out, billed $0.0012.\n"
+    )
     cli.main_cli(["agent"])
     assert "capped at 25 claims" in capsys.readouterr().out
+
+
+def test_command_line_when_a_cost_was_not_converted(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    def unconverted(cap: int, on_report: Any) -> Outcome:
+        return Outcome("finished", "Done.", [declined("CLM-1001", None)])
+
+    monkeypatch.setattr(cli, "run_queue", unconverted)
+    cli.main_cli(["agent", "--cap", "1"])
+    assert (
+        "Claim agents: 3 model calls, 9,000 tokens in, 400 out, cost not converted."
+        in (capsys.readouterr().out)
+    )
 
 
 def test_command_line_with_an_empty_queue(

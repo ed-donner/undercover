@@ -52,7 +52,10 @@ test("a run's to-do list shows on the queue and is ticked off", async ({
   await request.post(`/api/runs/${runId}/finish`, {
     data: { status: "finished", summary: "One claim decided in the test." },
   });
-  await expect(run.getByText("One claim decided in the test.")).toBeVisible();
+  const summary = run.getByText("One claim decided in the test.");
+  await expect(summary).toBeHidden();
+  await run.getByText("Summary for the handlers").click();
+  await expect(summary).toBeVisible();
   await expect(
     run.getByRole("button", { name: "Run the queue" }),
   ).toBeEnabled();

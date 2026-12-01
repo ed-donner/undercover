@@ -2,6 +2,8 @@
 
 import json
 import os
+from dataclasses import dataclass
+from datetime import UTC, datetime
 
 import httpx
 from dotenv import load_dotenv
@@ -51,7 +53,32 @@ def model() -> ChatOpenAI:
         reasoning_effort=None if name else "low",
         timeout=MODEL_TIMEOUT_SECONDS,
         max_retries=0,
+        extra_body={"usage": {"include": True}},
     )
+
+
+@dataclass
+class Usage:
+    """What an agent's model calls added up to, as the provider reported them."""
+
+    model_calls: int = 0
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cost_usd: float = 0.0
+
+    def add(self, message: AIMessage) -> None:
+        """Count one reply from the model: its tokens and its billed cost in dollars."""
+        tokens = message.usage_metadata or {}
+        billed = message.response_metadata.get("token_usage") or {}
+        self.model_calls += 1
+        self.input_tokens += tokens.get("input_tokens", 0)
+        self.output_tokens += tokens.get("output_tokens", 0)
+        self.cost_usd += billed.get("cost") or 0.0
+
+    @property
+    def tokens(self) -> int:
+        """Count the tokens in and out."""
+        return self.input_tokens + self.output_tokens
 
 
 def describe(message: BaseMessage) -> list[tuple[str, str]]:
@@ -80,3 +107,8 @@ def record(
 def money(amount: float) -> str:
     """Format dollars, such as $1,250.00."""
     return f"${amount:,.2f}"
+
+
+def now() -> str:
+    """Return the time now in UTC, to the millisecond."""
+    return datetime.now(UTC).isoformat(timespec="milliseconds")

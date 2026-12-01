@@ -495,12 +495,37 @@ button.danger {
   text-align: center;
 }
 
+.run-summary {
+  margin-top: 1rem;
+}
+
+.run-summary > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
 .summary {
   background: var(--inset);
   border-radius: 10px;
   padding: 0.75rem 1rem;
-  margin: 1rem 0 0;
+  margin: 0.75rem 0 0;
   white-space: pre-wrap;
+}
+
+.matches {
+  display: grid;
+  gap: 0.15rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.match-right {
+  color: var(--sea-green-ink);
+}
+
+.match-wrong {
+  color: var(--raspberry-ink);
 }
 
 .reads {

@@ -8,6 +8,7 @@ from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 
 USAGE = {"input_tokens": 100, "output_tokens": 10, "total_tokens": 110}
+BILLED = {"token_usage": {"cost": 0.0001}}
 
 
 class StubModel(BaseChatModel):
@@ -52,12 +53,17 @@ def calls(*tool_calls: tuple[str, dict[str, Any]]) -> AIMessage:
             for n, (name, args) in enumerate(tool_calls)
         ],
         usage_metadata=USAGE,  # type: ignore[arg-type]
+        response_metadata=BILLED,
     )
 
 
 def say(text: str) -> AIMessage:
     """A final reply from the model."""
-    return AIMessage(content=text, usage_metadata=USAGE)  # type: ignore[arg-type]
+    return AIMessage(
+        content=text,
+        usage_metadata=USAGE,  # type: ignore[arg-type]
+        response_metadata=BILLED,
+    )
 
 
 def decision(choice: str, payout: float, reason: str = "The reason.") -> AIMessage:

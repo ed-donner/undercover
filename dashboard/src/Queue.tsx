@@ -1,11 +1,13 @@
 import { api } from "./api";
+import type { Result } from "./api";
 import {
   DECISION_LABELS,
   STATUS_LABELS,
   STATUSES,
-  formatDate,
+  formatCount,
+  formatEuros,
   formatMoney,
-  humanize,
+  formatSeconds,
 } from "./format";
 import { ResetData } from "./ResetData";
 import { RunPanel } from "./RunPanel";
@@ -14,8 +16,66 @@ import { usePoll } from "./usePoll";
 
 const REFRESH_MS = 3000;
 
+function Match({ label, right }: Readonly<{ label: string; right: boolean }>) {
+  return (
+    <span className={right ? "match match-right" : "match match-wrong"}>
+      {right ? "✓" : "✗"} {label}
+    </span>
+  );
+}
+
+function Accuracy({ result }: Readonly<{ result: Result | undefined }>) {
+  if (result?.handler_decision == null || result.handler_payout === null) {
+    return null;
+  }
+  const handler = `Handler: ${DECISION_LABELS[result.handler_decision]}, ${formatMoney(result.handler_payout)}`;
+  return (
+    <div title={handler} className="matches">
+      <Match label="Decision" right={result.decision_correct === true} />
+      <Match label="Payout" right={result.payout_correct === true} />
+    </div>
+  );
+}
+
+function Effort({ result }: Readonly<{ result: Result | undefined }>) {
+  if (result?.seconds == null) {
+    return (
+      <>
+        <td />
+        <td />
+        <td />
+      </>
+    );
+  }
+  return (
+    <>
+      <td className="number mono">
+        {formatSeconds(result.seconds)}
+        {result.attempts > 1 && (
+          <div className="muted">{result.attempts} attempts</div>
+        )}
+      </td>
+      <td className="number mono">
+        {formatCount(result.input_tokens ?? 0)} /{" "}
+        {formatCount(result.output_tokens ?? 0)}
+      </td>
+      <td className="number mono">
+        {result.cost_eur === null
+          ? "Not converted"
+          : formatEuros(result.cost_eur)}
+      </td>
+    </>
+  );
+}
+
 export function Queue() {
   const [claims, refresh] = usePoll(api.listClaims, REFRESH_MS);
+  const [results, refreshResults] = usePoll(api.listResults, REFRESH_MS);
+  const byClaim = new Map(results?.map((r) => [r.claim_id, r]));
+  const reset = () => {
+    refresh();
+    refreshResults();
+  };
 
   if (!claims) return <p className="muted">Loading the queue</p>;
 
@@ -23,7 +83,7 @@ export function Queue() {
     <>
       <div className="queue-header">
         <h1>Claims queue</h1>
-        <ResetData onReset={refresh} />
+        <ResetData onReset={reset} />
       </div>
       <section className="counts" aria-label="Claims by state">
         {STATUSES.map((status) => (
@@ -41,44 +101,57 @@ export function Queue() {
           <thead>
             <tr>
               <th scope="col">Claim</th>
-              <th scope="col">Customer</th>
-              <th scope="col">Type</th>
               <th scope="col">Summary</th>
               <th scope="col" className="number">
                 Claimed
               </th>
-              <th scope="col">Submitted</th>
               <th scope="col">State</th>
               <th scope="col">Decision</th>
               <th scope="col" className="number">
                 Payout
               </th>
+              <th scope="col" className="number">
+                Time
+              </th>
+              <th scope="col" className="number">
+                Tokens in / out
+              </th>
+              <th scope="col" className="number">
+                Cost
+              </th>
+              <th scope="col">Matches handler</th>
             </tr>
           </thead>
           <tbody>
-            {claims.map((claim) => (
-              <tr key={claim.claim_id}>
-                <td className="nowrap">
-                  <a className="mono" href={`#/claims/${claim.claim_id}`}>
-                    {claim.claim_id}
-                  </a>
-                </td>
-                <td>{claim.customer_name}</td>
-                <td>{humanize(claim.claim_type)}</td>
-                <td>{claim.summary}</td>
-                <td className="number mono">
-                  {formatMoney(claim.amount_claimed)}
-                </td>
-                <td className="nowrap">{formatDate(claim.submitted_on)}</td>
-                <td>
-                  <StatusBadge status={claim.status} />
-                </td>
-                <td>{claim.decision ? DECISION_LABELS[claim.decision] : ""}</td>
-                <td className="number mono">
-                  {claim.payout === null ? "" : formatMoney(claim.payout)}
-                </td>
-              </tr>
-            ))}
+            {claims.map((claim) => {
+              const result = byClaim.get(claim.claim_id);
+              return (
+                <tr key={claim.claim_id}>
+                  <td className="nowrap">
+                    <a className="mono" href={`#/claims/${claim.claim_id}`}>
+                      {claim.claim_id}
+                    </a>
+                  </td>
+                  <td>{claim.summary}</td>
+                  <td className="number mono">
+                    {formatMoney(claim.amount_claimed)}
+                  </td>
+                  <td>
+                    <StatusBadge status={claim.status} />
+                  </td>
+                  <td>
+                    {claim.decision ? DECISION_LABELS[claim.decision] : ""}
+                  </td>
+                  <td className="number mono">
+                    {claim.payout === null ? "" : formatMoney(claim.payout)}
+                  </td>
+                  <Effort result={result} />
+                  <td>
+                    <Accuracy result={result} />
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </section>

@@ -82,9 +82,12 @@ it("shows the summary of a finished run, and of a failed one", async () => {
     },
   });
   const panel = await runPanel();
-  expect((await panel.findByText("Five claims decided.")).className).toBe(
-    "summary",
-  );
+  const summary = await panel.findByText("Five claims decided.");
+  expect(summary.className).toBe("summary");
+  const details = summary.closest("details");
+  expect(details?.open).toBe(false);
+  fireEvent.click(panel.getByText("Summary for the handlers"));
+  expect(details?.open).toBe(true);
   expect(panel.getByText(/^Finished/)).toBeDefined();
   cleanup();
 
@@ -101,6 +104,7 @@ it("shows the summary of a finished run, and of a failed one", async () => {
   expect(
     (await failed.findByText("The run failed: the model is down")).className,
   ).toBe("summary error");
+  expect(failed.getByText("Why the run failed")).toBeDefined();
   expect(failed.queryByRole("list", { name: "To-do list" })).toBeNull();
 });
 

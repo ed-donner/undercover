@@ -9,6 +9,26 @@ export function formatMoney(amount: number): string {
   return dollars.format(amount);
 }
 
+// Costs per claim are fractions of a cent, so they show four decimal places.
+const euros = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "EUR",
+  minimumFractionDigits: 4,
+  maximumFractionDigits: 4,
+});
+
+export function formatEuros(amount: number): string {
+  return euros.format(amount);
+}
+
+export function formatSeconds(seconds: number): string {
+  return `${seconds.toFixed(1)} s`;
+}
+
+export function formatCount(count: number): string {
+  return count.toLocaleString("en-US");
+}
+
 export function formatDate(isoDate: string): string {
   return new Date(`${isoDate.slice(0, 10)}T00:00:00`).toLocaleDateString(
     "en-US",

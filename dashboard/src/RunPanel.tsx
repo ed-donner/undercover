@@ -105,9 +105,16 @@ function RunDetails({ run }: Readonly<{ run: Run }>) {
         </ol>
       )}
       {run.summary && (
-        <p className={run.status === "failed" ? "summary error" : "summary"}>
-          {run.summary}
-        </p>
+        <details className="run-summary">
+          <summary>
+            {run.status === "failed"
+              ? "Why the run failed"
+              : "Summary for the handlers"}
+          </summary>
+          <p className={run.status === "failed" ? "summary error" : "summary"}>
+            {run.summary}
+          </p>
+        </details>
       )}
     </>
   );
