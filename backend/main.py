@@ -557,10 +557,11 @@ def list_results() -> list[dict[str, Any]]:
 
 @app.get("/api/accuracy", operation_id="get_accuracy")
 def get_accuracy() -> dict[str, Any]:
-    """Score every decided claim together: decisions, payout total and overall."""
+    """Score the claims the agent decided in its runs against the handlers."""
     with connect() as db:
         rows = db.execute(
-            "SELECT claim_id, decision, payout_cents FROM decisions"
+            """SELECT d.claim_id, d.decision, d.payout_cents FROM decisions d
+               WHERE EXISTS (SELECT 1 FROM usage u WHERE u.claim_id = d.claim_id)"""
         ).fetchall()
     key = scoring.answer_key() if rows else {}
     return scoring.accuracy(

@@ -175,9 +175,17 @@ def test_no_accuracy_before_any_decision(client: TestClient):
     assert accuracy["overall_accuracy"] is None
 
 
+def agent_decides(
+    client: TestClient, claim_id: str, decision: str, payout: float
+) -> None:
+    """A decision made in an agent run, which records the attempt's usage."""
+    decide(client, claim_id, decision, payout)
+    client.post(f"/api/claims/{claim_id}/usage", json=USAGE)
+
+
 def test_accuracy_when_the_agent_matches_the_handlers(client: TestClient):
-    decide(client, "CLM-1001", "approve", 420)
-    decide(client, "CLM-1013", "decline", 0)
+    agent_decides(client, "CLM-1001", "approve", 420)
+    agent_decides(client, "CLM-1013", "decline", 0)
     assert client.get("/api/accuracy").json() == {
         "claims": 2,
         "decisions_right": 2,
@@ -190,8 +198,8 @@ def test_accuracy_when_the_agent_matches_the_handlers(client: TestClient):
 
 
 def test_accuracy_averages_decisions_and_the_payout_total(client: TestClient):
-    decide(client, "CLM-1001", "approve", 399)
-    decide(client, "CLM-1013", "approve", 42)
+    agent_decides(client, "CLM-1001", "approve", 399)
+    agent_decides(client, "CLM-1013", "approve", 42)
     accuracy = client.get("/api/accuracy").json()
     assert accuracy["decisions_right"] == 1
     assert accuracy["decision_accuracy"] == 0.5
@@ -199,3 +207,11 @@ def test_accuracy_averages_decisions_and_the_payout_total(client: TestClient):
     assert accuracy["handler_total"] == 420.0
     assert accuracy["payout_accuracy"] == pytest.approx(0.95)
     assert accuracy["overall_accuracy"] == pytest.approx(0.725)
+
+
+def test_only_decisions_from_agent_runs_count(client: TestClient):
+    agent_decides(client, "CLM-1001", "approve", 420)
+    decide(client, "CLM-1013", "approve", 42)
+    accuracy = client.get("/api/accuracy").json()
+    assert accuracy["claims"] == 1
+    assert accuracy["overall_accuracy"] == 1.0

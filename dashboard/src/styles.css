@@ -139,7 +139,7 @@ nav a[aria-current="page"] {
 
 .counts {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(6, 1fr);
   gap: 1rem;
   margin-bottom: 1.25rem;
 }
@@ -191,6 +191,11 @@ nav a[aria-current="page"] {
 .todo-for_handler {
   background: var(--raspberry);
   color: #ffffff;
+}
+
+.count-accuracy {
+  background: var(--panel);
+  color: var(--ink);
 }
 
 .badge {
@@ -523,43 +528,6 @@ button.danger {
   padding: 0.75rem 1rem;
   margin: 0.75rem 0 0;
   white-space: pre-wrap;
-}
-
-.tiles {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 1rem;
-}
-
-.tile {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  background: var(--inset);
-  border-radius: 10px;
-  padding: 0.9rem 1.1rem;
-}
-
-.tile-label {
-  font-weight: 600;
-}
-
-.tile-value {
-  font-family: var(--mono);
-  font-size: 2rem;
-  font-weight: 500;
-  line-height: 1.1;
-}
-
-.tile-detail {
-  color: var(--muted);
-  font-size: 0.85rem;
-}
-
-@media (width < 1000px) {
-  .tiles {
-    grid-template-columns: 1fr;
-  }
 }
 
 .matches {

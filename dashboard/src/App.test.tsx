@@ -1,4 +1,11 @@
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "./App";
 import type { Result } from "./api";
@@ -187,4 +194,39 @@ it("shows each claim's time, tokens, cost and whether it matches the handler", a
 
   const notWorked = rows[3].querySelectorAll("td");
   expect(notWorked[6].textContent).toBe("");
+});
+
+it("shows the overall accuracy beside the state counts", async () => {
+  const accuracy = {
+    claims: 25,
+    decisions_right: 25,
+    decision_accuracy: 1,
+    agent_total: 12027,
+    handler_total: 11799,
+    payout_accuracy: 0.9806763,
+    overall_accuracy: 0.9903382,
+  };
+  mockApi({ "GET /api/claims": claims, "GET /api/accuracy": accuracy });
+  render(<App />);
+  const counts = within(await screen.findByLabelText("Claims by state"));
+  const label = counts.getByText(
+    "Σ decision + payout accuracy compared to actual decisions",
+  );
+  expect(label.parentElement?.className).toBe("count count-accuracy");
+  await waitFor(() => {
+    expect(label.previousSibling?.textContent).toBe("99.0%");
+  });
+  expect(screen.queryByRole("region", { name: "Accuracy" })).toBeNull();
+  cleanup();
+
+  mockApi({
+    "GET /api/claims": claims,
+    "GET /api/accuracy": { ...accuracy, claims: 0, overall_accuracy: null },
+  });
+  render(<App />);
+  const empty = within(await screen.findByLabelText("Claims by state"));
+  expect(
+    empty.getByText("Σ decision + payout accuracy compared to actual decisions")
+      .previousSibling?.textContent,
+  ).toBe("—");
 });

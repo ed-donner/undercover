@@ -26,7 +26,7 @@ Since the harness (`docs/HARNESS.md`), one run of the agent works the whole queu
 - Each claim in full, with the agent's decision and its reasons.
 - What the agent is doing on a claim while it works, step by step, and which sections of the wording and the manual it read.
 - The agent's instructions for running the queue and for working a claim, read only.
-- For each claim the agent worked: how long it took, the tokens it used and what it cost in euros, and whether its decision and payout match our handlers'. And one accuracy score across all decided claims, from how many decisions match and how close the total payout is to ours.
+- For each claim the agent worked: how long it took, the tokens it used and what it cost in euros, and whether its decision and payout match our handlers'. And one accuracy score across the claims the agent decided, from how many decisions match and how close the total payout is to ours.
 
 ## Rules
 

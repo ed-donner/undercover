@@ -1,4 +1,3 @@
-import { AccuracyPanel } from "./AccuracyPanel";
 import { api } from "./api";
 import type { Result } from "./api";
 import {
@@ -8,6 +7,7 @@ import {
   formatCount,
   formatEuros,
   formatMoney,
+  formatPercent,
   formatSeconds,
 } from "./format";
 import { ResetData } from "./ResetData";
@@ -72,10 +72,13 @@ function Effort({ result }: Readonly<{ result: Result | undefined }>) {
 export function Queue() {
   const [claims, refresh] = usePoll(api.listClaims, REFRESH_MS);
   const [results, refreshResults] = usePoll(api.listResults, REFRESH_MS);
+  const [accuracy, refreshAccuracy] = usePoll(api.getAccuracy, REFRESH_MS);
   const byClaim = new Map(results?.map((r) => [r.claim_id, r]));
+  const overall = accuracy?.overall_accuracy ?? null;
   const reset = () => {
     refresh();
     refreshResults();
+    refreshAccuracy();
   };
 
   if (!claims) return <p className="muted">Loading the queue</p>;
@@ -95,9 +98,14 @@ export function Queue() {
             <span>{STATUS_LABELS[status]}</span>
           </div>
         ))}
+        <div className="count count-accuracy">
+          <span className="count-number">
+            {overall === null ? "—" : formatPercent(overall)}
+          </span>
+          <span>Σ decision + payout accuracy compared to actual decisions</span>
+        </div>
       </section>
       <RunPanel waiting={claims.filter((c) => c.status === "waiting").length} />
-      <AccuracyPanel />
       <section className="panel">
         <table className="table queue-table">
           <thead>
