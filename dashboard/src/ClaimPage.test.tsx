@@ -250,3 +250,63 @@ it("shows the agent's instructions, read only", async () => {
   expect(screen.queryByRole("textbox")).toBeNull();
   expect(screen.queryByRole("button")).toBeNull();
 });
+
+it("lists the sections the agent read on its latest run", async () => {
+  const read = (threadId: string, sectionId: string, title: string) => ({
+    thread_id: threadId,
+    section_id: sectionId,
+    document: sectionId.startsWith("W") ? "Policy wording" : "Claims manual",
+    title,
+    read_at: "2026-12-01T10:00:00+00:00",
+  });
+  show({
+    ...decided,
+    sections_read: [
+      read("t1", "W5", "Baggage and Personal Effects"),
+      read("t2", "W3", "Trip Delay"),
+      read("t2", "M7.8", "Consequential losses"),
+      read("t2", "W3", "Trip Delay"),
+    ],
+  });
+  const panel = within(
+    await screen.findByRole("region", { name: "What the agent read" }),
+  );
+  expect(
+    panel.getAllByRole("listitem").map((item) => item.textContent),
+  ).toEqual([
+    "W3Trip DelayPolicy wording",
+    "M7.8Consequential lossesClaims manual",
+  ]);
+});
+
+it("says when the agent has read nothing, and how often it has failed", async () => {
+  show({ ...claim, failures: 1 });
+  expect(
+    await screen.findByText(
+      "The agent has not read the wording or the manual for this claim yet.",
+    ),
+  ).toBeDefined();
+  expect(
+    screen.getByText("The agent has failed on this claim once."),
+  ).toBeDefined();
+  cleanup();
+  show({ ...claim, status: "needs_handler", failures: 2 });
+  expect(
+    await screen.findByText("The agent has failed on this claim 2 times."),
+  ).toBeDefined();
+  expect(screen.getByText("Left for a handler")).toBeDefined();
+  expect(screen.queryByRole("button", { name: "Run agent" })).toBeNull();
+});
+
+it("shows what a run cost", async () => {
+  show(decided, {
+    "GET /api/claims/CLM-1001/steps": [
+      step(1, "usage", "3 model calls, 12,895 tokens"),
+    ],
+  });
+  const activity = within(
+    await screen.findByRole("region", { name: "Agent activity" }),
+  );
+  expect(await activity.findByText("Usage")).toBeDefined();
+  expect(activity.getByText("3 model calls, 12,895 tokens")).toBeDefined();
+});

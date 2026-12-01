@@ -80,11 +80,13 @@ it("counts the claims in each state", async () => {
 it("refreshes the queue every few seconds", async () => {
   vi.useFakeTimers();
   const fetchMock = mockApi({ "GET /api/claims": claims });
+  const queueLoads = () =>
+    fetchMock.mock.calls.filter(([path]) => path === "/api/claims").length;
   render(<App />);
   await act(() => vi.advanceTimersByTimeAsync(0));
-  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(queueLoads()).toBe(1);
   await act(() => vi.advanceTimersByTimeAsync(3000));
-  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(queueLoads()).toBe(2);
 });
 
 it("keeps the last queue when the backend is unreachable", async () => {

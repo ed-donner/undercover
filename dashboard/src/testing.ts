@@ -6,6 +6,7 @@ import type {
   Decision,
   Handler,
   Policy,
+  Run,
   Step,
 } from "./api";
 
@@ -45,6 +46,7 @@ export const summary: ClaimSummary = {
   decision: null,
   payout: null,
   paid: false,
+  failures: 0,
 };
 
 export const claim: Claim = {
@@ -75,9 +77,26 @@ export const claim: Claim = {
     },
   ],
   status: "waiting",
+  failures: 0,
+  sections_read: [],
   decision: null,
   payment: null,
   sign_off: null,
+};
+
+export const run: Run = {
+  run_id: "run-1",
+  cap: 5,
+  status: "running",
+  todos: [
+    { task: "Decide CLM-1001", status: "done", claim_id: "CLM-1001" },
+    { task: "Decide CLM-1004", status: "in_progress", claim_id: "CLM-1004" },
+    { task: "Decide CLM-1007", status: "for_handler", claim_id: "CLM-1007" },
+    { task: "Check for missed claims", status: "to_do", claim_id: null },
+  ],
+  summary: "",
+  started_at: "2026-12-01T10:00:00+00:00",
+  finished_at: null,
 };
 
 export const approval: Decision = {

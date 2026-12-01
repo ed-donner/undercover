@@ -207,12 +207,12 @@ On the queue page, add a "Run the queue" button with a cap field, disabled while
 
 Success criteria:
 
-- [ ] vitest tests cover the Run the queue button (starts a run with the cap entered, disabled while a run is going, shows a refusal) and the run panel (no run yet, running with items in each of the four statuses, finished with a summary), the fifth state in the counts and badges, the "What the agent read" panel, the failure count and both sets of instructions, with the API mocked
-- [ ] In the browser through the Playwright MCP server, a run and a to-do list set through the API show on the queue page, and changing an item's status through the API shows within a few seconds
-- [ ] In the browser, a claim failed twice through the API shows "Left for a handler" in the queue and on its page
-- [ ] In the browser, sections read through the API show on the claim page by title
-- [ ] The new panels read well in light and dark mode
-- [ ] `npm run check:ts` passes with coverage of 80% or more, strict mode and no `any`
+- [x] vitest tests cover the Run the queue button (starts a run with the cap entered, disabled while a run is going, shows a refusal) and the run panel (no run yet, running with items in each of the four statuses, finished with a summary), the fifth state in the counts and badges, the "What the agent read" panel, the failure count and both sets of instructions, with the API mocked
+- [x] In the browser through the Playwright MCP server, a run and a to-do list set through the API show on the queue page, and changing an item's status through the API shows within a few seconds
+- [x] In the browser, a claim failed twice through the API shows "Left for a handler" in the queue and on its page
+- [x] In the browser, sections read through the API show on the claim page by title
+- [x] The new panels read well in light and dark mode
+- [x] `npm run check:ts` passes with coverage of 80% or more, strict mode and no `any`
 
 ## Phase 6: End-to-end tests, the live run and handover
 

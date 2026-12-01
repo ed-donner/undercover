@@ -13,6 +13,7 @@ const KIND_LABELS: Record<Step["kind"], string> = {
   tool_result: "Result",
   message: "Agent",
   error: "Problem",
+  usage: "Usage",
 };
 
 function StepText({ text }: Readonly<{ text: string }>) {

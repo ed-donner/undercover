@@ -7,6 +7,7 @@ import {
   formatMoney,
   humanize,
 } from "./format";
+import { RunPanel } from "./RunPanel";
 import { StatusBadge } from "./StatusBadge";
 import { usePoll } from "./usePoll";
 
@@ -30,6 +31,7 @@ export function Queue() {
           </div>
         ))}
       </section>
+      <RunPanel waiting={claims.filter((c) => c.status === "waiting").length} />
       <section className="panel">
         <table className="table">
           <thead>

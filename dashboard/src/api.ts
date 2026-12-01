@@ -1,5 +1,7 @@
-export type Status = "waiting" | "in_progress" | "awaiting_signoff" | "decided";
+export type Status =
+  "waiting" | "in_progress" | "awaiting_signoff" | "decided" | "needs_handler";
 export type DecisionKind = "approve" | "decline" | "refer";
+export type TodoStatus = "to_do" | "in_progress" | "done" | "for_handler";
 
 export interface ClaimSummary {
   claim_id: string;
@@ -12,6 +14,7 @@ export interface ClaimSummary {
   decision: DecisionKind | null;
   payout: number | null;
   paid: boolean;
+  failures: number;
 }
 
 export interface Item {
@@ -49,9 +52,35 @@ export interface Claim {
   amount_claimed: number;
   documents: ClaimDocument[];
   status: Status;
+  failures: number;
+  sections_read: SectionRead[];
   decision: Decision | null;
   payment: { amount: number; paid_at: string } | null;
   sign_off: { handler_id: string; signed_at: string } | null;
+}
+
+export interface SectionRead {
+  thread_id: string;
+  section_id: string;
+  document: string;
+  title: string;
+  read_at: string;
+}
+
+export interface Todo {
+  task: string;
+  status: TodoStatus;
+  claim_id: string | null;
+}
+
+export interface Run {
+  run_id: string;
+  cap: number;
+  status: "running" | "finished" | "failed";
+  todos: Todo[];
+  summary: string;
+  started_at: string;
+  finished_at: string | null;
 }
 
 export interface Plan {
@@ -113,7 +142,7 @@ export interface Handler {
 export interface Step {
   step_id: number;
   thread_id: string;
-  kind: "tool_call" | "tool_result" | "message" | "error";
+  kind: "tool_call" | "tool_result" | "message" | "error" | "usage";
   text: string;
   recorded_at: string;
 }
@@ -150,4 +179,6 @@ export const api = {
     post<{ thread_id: string }>(`/api/claims/${id}/run`),
   signOff: (id: string, handlerId: string) =>
     post<Claim>(`/api/claims/${id}/sign-off`, { handler_id: handlerId }),
+  getLatestRun: () => request<Run | null>("/api/runs/latest"),
+  runQueue: (cap: number) => post<{ cap: number }>("/api/runs/queue", { cap }),
 };

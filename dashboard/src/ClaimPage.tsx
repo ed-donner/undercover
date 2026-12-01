@@ -4,6 +4,7 @@ import { api } from "./api";
 import type { Claim } from "./api";
 import { CustomerPanel, PolicyPanel } from "./Records";
 import { DecisionPanel } from "./DecisionPanel";
+import { SectionsRead } from "./SectionsRead";
 import { errorMessage, formatDate, formatMoney, humanize } from "./format";
 import { StatusBadge } from "./StatusBadge";
 import { usePoll } from "./usePoll";
@@ -122,6 +123,15 @@ export function ClaimPage({ claimId }: Readonly<{ claimId: string }>) {
             <StatusBadge status={claim.status} />
           </div>
           <p className="muted">{claim.summary}</p>
+          {claim.failures > 0 && (
+            <p className="error">
+              The agent has failed on this claim{" "}
+              {claim.failures === 1
+                ? "once"
+                : `${String(claim.failures)} times`}
+              .
+            </p>
+          )}
         </div>
         {claim.status === "waiting" && (
           <RunButton claimId={claim.claim_id} onStarted={refresh} />
@@ -133,6 +143,7 @@ export function ClaimPage({ claimId }: Readonly<{ claimId: string }>) {
         </div>
         <div>
           <DecisionPanel claim={claim} onSignedOff={refresh} />
+          <SectionsRead claim={claim} />
           <Activity claimId={claim.claim_id} />
           <PolicyPanel policyId={claim.policy_id} />
           <CustomerPanel customerId={claim.customer_id} />
