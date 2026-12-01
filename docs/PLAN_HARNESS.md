@@ -41,8 +41,8 @@ No claim is ever decided or paid twice, because the backend refuses it: `start_c
 
 **The claims manual, looked up the way a handler would.** The brief and our customer's note ask for an index that cuts the tokens sent. The design:
 
-1. *An index of sections.* On startup the backend splits `policy_wording.md` and `claims_manual.md` at their `##` headings. A paragraph that opens with a bold title, such as **Wild animals.**, becomes an entry of its own, which splits the manual's 1,200-token interpretation notes into 12 notes of about 100 tokens each (and the add-ons, the three decisions and the worked examples the same way). Ids follow the documents' own numbering: `W5` is wording section 5, `M7.4` is the manual's fourth interpretation note. That gives about 45 entries, each with an id, a title and a size in tokens.
-2. *Cross-referencing the claim, the customer and the company.* The backend builds a claim file, one call that holds everything the claim agent needs to start: the claim, the policy with its plan and add-ons, the customer's history (no contact details), a few facts worked out from the records, and the index with the sections suggested for this claim marked. The facts are arithmetic that small models get wrong and that otherwise needs whole sections to be read: days from incident to filing against the 90-day window in `company.json`, whether the incident falls inside the trip dates, and how many of the customer's claims were filed in the 12 months before this one. The suggestions come from the claim's data: the benefit's wording section for its claim type, the manual's documents table and payout rules, the general exclusions, the add-on notes for the policy's add-ons, the repeat-claims section when the history shows this is a third claim in 12 months, and the meals section on a Trip Delay. They are suggestions: the agent reads what it judges it needs, and can read any section in the index.
+1. *An index of sections.* On startup the backend splits `policy_wording.md` and `claims_manual.md` at their `##` headings. A paragraph that opens with a bold title, such as **Wild animals.**, becomes an entry of its own, which splits the manual's 1,200-token interpretation notes into 12 notes of about 100 tokens each (and the add-ons, the three decisions and the worked examples the same way). Ids follow the documents' own numbering: `W5` is wording section 5, `M7.4` is the manual's fourth interpretation note. That gives 49 entries, each with an id, a title and a size in tokens; the whole list of contents is about 300 tokens.
+2. *Cross-referencing the claim, the customer and the company.* The backend builds a claim file, one call that holds everything the claim agent needs to start: the claim, the policy with its plan and add-ons, the customer's history (no contact details), a few facts worked out from the records, and the index with the sections suggested for this claim marked. The facts are arithmetic that small models get wrong and that otherwise needs whole sections to be read: days from incident to filing against the 90-day window in `company.json`, and which of the customer's claims were filed in the 12 months before this one. (A planned third fact, whether the incident falls inside the trip dates, was dropped in the build: a cancellation's incident comes before the trip by its nature, so a yes or no would mislead the agent. It compares the dates itself.) The suggestions come from the claim's data: the benefit's wording section for its claim type, the manual's documents table and payout rules, the general exclusions, the add-on notes for the policy's add-ons, the repeat-claims section when the history shows this is a third claim in 12 months, and the meals section on a Trip Delay. They are suggestions: the agent reads what it judges it needs, and can read any section in the index.
 3. *Reading.* `read_sections(section_ids)` takes several ids in one call and returns their text. It is bound to the run's claim, like the write tools, and the backend records each read against the claim and the thread. The claim page lists what the agent read on its latest run.
 
 The facts and suggestions are look-ups, not decisions. The agent still decides from the text of the wording and the manual.
@@ -108,7 +108,7 @@ Agreed with our forward deployed engineer before the build.
 2. **Referred claims count as done** on the to-do list, since the agent decided them. "Left for a handler" means the agent could not finish the claim.
 3. **Queue runs start from the command line or from a "Run the queue" button** on the queue page, with a field for the cap (the number of waiting claims by default). The button runs the queue agent in the backend, as Run agent does for one claim, and is disabled while a run is going. The Run agent button on a waiting claim still runs that one claim.
 4. **Five claims at a time.**
-5. **The claim file includes worked-out facts** (filing days, inside the trip, claims in the last 12 months), kept to plain date arithmetic.
+5. **The claim file includes worked-out facts** (filing days, claims in the last 12 months), kept to plain date arithmetic.
 
 ## How each phase ends
 
@@ -144,16 +144,16 @@ Parse the wording and the manual into the section index at startup, build `get_c
 
 Success criteria:
 
-- [ ] The index has every `##` section of both documents (12 in the wording, 14 in the manual) plus their bold-titled entries, including `M7.4` "Wild animals", `M6.1` "Worked example 1" and `W8.3` "Electronics Plus"; each entry has an id, a document, a title and a size in tokens
-- [ ] Read back to back, the index's text holds every word of both documents (nothing is lost in the split)
-- [ ] `GET /api/claims/CLM-1001/file` returns the claim, the Premium policy with its plan, the history with CLM-0412 and no contact details, facts showing 6 days to file, inside the trip, and the count of earlier claims in 12 months, and the index with `W3`, `M5`, `M6` and `M10` marked as suggested
-- [ ] A test with a customer whose history has two claims filed in the 12 months before the claim marks `M9` as suggested and shows the count as 2; a policy with Electronics Plus marks `W8.3`
-- [ ] The claim file for an average claim is under 2,000 tokens (measured in a test as characters / 4)
-- [ ] `POST /api/claims/CLM-1001/sections` with `["W3", "M7.8"]` returns both sections' text and records two reads; `get_claim` then lists them in `sections_read` with their titles and thread id
-- [ ] An unknown section id returns 404 and records nothing
-- [ ] The backend still never reads `data/evals/`, `data/security/` or `data/knowledge.json` (the existing test is extended to cover the new code)
-- [ ] `docs/SPEC.md` describes the manual as part of how claims are decided and lists the five claim states
-- [ ] `npm run check:python` passes with coverage of 80% or more
+- [x] The index has every `##` section of both documents (12 in the wording, 14 in the manual) plus their bold-titled entries, including `M7.4` "Wild animals", `M6.1` "Worked example 1" and `W8.3` "Electronics Plus"; each entry has an id, a document, a title and a size in tokens
+- [x] Read back to back, the index's text holds every word of both documents (nothing is lost in the split)
+- [x] `GET /api/claims/CLM-1001/file` returns the claim, the Premium policy with its plan, the history with CLM-0412 and no contact details, facts showing 6 days to file against the 90-day window and no earlier claims in 12 months, and the index with `W3`, `M5`, `M6` and `M10` marked as suggested
+- [x] A test with a customer whose history has two claims filed in the 12 months before the claim marks `M9` as suggested and shows the count as 2; a policy with Electronics Plus marks `W8.3`
+- [x] The claim file for an average claim is under 2,000 tokens (measured in a test as characters / 4)
+- [x] `POST /api/claims/CLM-1001/sections` with `["W3", "M7.8"]` returns both sections' text and records two reads; `get_claim` then lists them in `sections_read` with their titles and thread id
+- [x] An unknown section id returns 404 and records nothing
+- [x] The backend still never reads `data/evals/`, `data/security/` or `data/knowledge.json` (the existing test is extended to cover the new code)
+- [x] `docs/SPEC.md` describes the manual as part of how claims are decided and lists the five claim states
+- [x] `npm run check:python` passes with coverage of 80% or more
 
 ## Phase 3: The claim agent
 

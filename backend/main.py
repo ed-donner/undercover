@@ -5,6 +5,7 @@ import sqlite3
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, Literal
 
@@ -12,11 +13,13 @@ from fastapi import BackgroundTasks, FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
 from agent import main as agent
+from backend import documents
 from backend.db import DATA, connect, now, read_data, start_up
 
 COMPANY = read_data("company.json")
 INSTRUCTIONS = Path(__file__).resolve().parent / "instructions"
 MAX_FAILURES = 2
+REPEAT_CLAIM_EARLIER = COMPANY["repeat_claim_review"]["claims"] - 1
 
 
 def cents(amount: float) -> int:
@@ -127,9 +130,23 @@ def claim_detail(db: sqlite3.Connection, claim_id: str) -> dict[str, Any]:
     sign_off = db.execute(
         "SELECT * FROM sign_offs WHERE claim_id = ?", (claim_id,)
     ).fetchone()
+    reads = db.execute(
+        "SELECT thread_id, section_id, read_at FROM reads"
+        " WHERE claim_id = ? ORDER BY read_id",
+        (claim_id,),
+    ).fetchall()
+    sections = documents.index()
     return json.loads(row["data"]) | {
         "status": row["status"],
         "failures": failure_count(db, claim_id),
+        "sections_read": [
+            dict(read)
+            | {
+                "document": sections[read["section_id"]].document,
+                "title": sections[read["section_id"]].title,
+            }
+            for read in reads
+        ],
         "decision": None
         if decision is None
         else {
@@ -194,6 +211,85 @@ def get_policy_wording() -> dict[str, str]:
     return {
         "version": COMPANY["policy_wording_version"],
         "text": (DATA / "policy_wording.md").read_text(encoding="utf-8"),
+    }
+
+
+def earlier_claims_in_12_months(
+    history: list[dict[str, Any]], submitted_on: str
+) -> list[str]:
+    """Return the earlier claims filed in the 12 months before a claim was filed."""
+    filed = date.fromisoformat(submitted_on)
+    return [
+        claim["claim_id"]
+        for claim in history
+        if filed - timedelta(days=365) <= date.fromisoformat(claim["filed_on"]) <= filed
+    ]
+
+
+@app.get("/api/claims/{claim_id}/file", operation_id="get_claim_file")
+def get_claim_file(claim_id: str) -> dict[str, Any]:
+    """Get everything needed to start on a claim, with the sections it likely needs."""
+    with connect() as db:
+        claim = find(db, "claims", "claim_id", claim_id)
+    policy = get_policy(claim["policy_id"])
+    history = get_claim_history(claim["customer_id"])
+    earlier = earlier_claims_in_12_months(
+        history["previous_claims"], claim["submitted_on"]
+    )
+    days_to_file = (
+        date.fromisoformat(claim["submitted_on"])
+        - date.fromisoformat(claim["incident_date"])
+    ).days
+    suggested = documents.suggest(
+        claim["claim_type"],
+        [add_on["name"] for add_on in policy["add_on_details"]],
+        repeat_claim=len(earlier) >= REPEAT_CLAIM_EARLIER,
+    )
+    return {
+        "claim": claim,
+        "policy": policy,
+        "history": history,
+        "facts": {
+            "days_from_incident_to_filing": days_to_file,
+            "filing_window_days": COMPANY["claim_filing_window_days"],
+            "earlier_claims_filed_in_the_12_months_before": earlier,
+        },
+        "suggested_sections": suggested,
+        "contents": documents.contents(suggested),
+    }
+
+
+class SectionRequest(BaseModel):
+    """The sections of the wording or the manual the agent wants to read."""
+
+    thread_id: str
+    section_ids: list[str]
+
+
+@app.post("/api/claims/{claim_id}/sections", operation_id="read_sections")
+def read_sections(claim_id: str, request: SectionRequest) -> dict[str, Any]:
+    """Read sections of the policy wording or the claims manual for a claim."""
+    sections = documents.index()
+    unknown = [s for s in request.section_ids if s not in sections]
+    if unknown:
+        raise HTTPException(404, f"No section {', '.join(unknown)}")
+    with connect() as db:
+        claim_detail(db, claim_id)
+        db.executemany(
+            "INSERT INTO reads (claim_id, thread_id, section_id, read_at)"
+            " VALUES (?, ?, ?, ?)",
+            [(claim_id, request.thread_id, s, now()) for s in request.section_ids],
+        )
+    return {
+        "sections": [
+            {
+                "section_id": s,
+                "document": sections[s].document,
+                "title": sections[s].title,
+                "text": sections[s].text,
+            }
+            for s in request.section_ids
+        ]
     }
 
 

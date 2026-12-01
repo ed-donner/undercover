@@ -39,6 +39,9 @@ CREATE TABLE IF NOT EXISTS runs (
     run_id TEXT PRIMARY KEY, cap INTEGER NOT NULL, status TEXT NOT NULL,
     todos TEXT NOT NULL, summary TEXT NOT NULL, started_at TEXT NOT NULL,
     finished_at TEXT);
+CREATE TABLE IF NOT EXISTS reads (
+    read_id INTEGER PRIMARY KEY AUTOINCREMENT, claim_id TEXT NOT NULL,
+    thread_id TEXT NOT NULL, section_id TEXT NOT NULL, read_at TEXT NOT NULL);
 """
 
 DROP = """
@@ -48,6 +51,7 @@ DROP TABLE IF EXISTS add_ons; DROP TABLE IF EXISTS handlers;
 DROP TABLE IF EXISTS decisions; DROP TABLE IF EXISTS payments;
 DROP TABLE IF EXISTS sign_offs; DROP TABLE IF EXISTS steps;
 DROP TABLE IF EXISTS failures; DROP TABLE IF EXISTS runs;
+DROP TABLE IF EXISTS reads;
 """
 
 RESTARTED = "The backend restarted before the run finished."

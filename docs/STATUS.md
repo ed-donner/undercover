@@ -5,6 +5,7 @@ The pilot is built, from `docs/PLAN.md`: the backend, the UnderCover Agent and t
 The harness (`docs/HARNESS.md`) is being built from `docs/PLAN_HARNESS.md`. Done so far:
 
 - Phase 1, the backend for long runs: `fail_claim` replaces `release_claim` and counts failures (back to `waiting` after the first, `needs_handler` after the second); `start_claim`, decisions and payments are safe when tried at the same moment; SQLite runs in WAL mode; runs of the queue agent with their to-do lists (`start_run`, `get_latest_run`, `update_todos`, `finish_run`), and runs left going are marked failed on startup; the instructions are in `backend/instructions/queue.md` and `claim.md`, and the Instructions page shows both
+- Phase 2, the document index and the claim file: `backend/documents.py` splits the wording and the manual into 49 sections and notes (`W5`, `M7.4` and so on); `get_claim_file` returns the claim, policy, history, worked-out facts (days to file, earlier claims in 12 months) and the contents with the sections the claim likely needs marked; `read_sections` returns sections and records the read, and `get_claim` lists them in `sections_read`. `docs/SPEC.md` now includes the manual
 
 ## What's built
 
