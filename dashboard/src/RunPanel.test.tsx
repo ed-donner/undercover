@@ -104,29 +104,64 @@ it("shows the summary of a finished run, and of a failed one", async () => {
   expect(failed.queryByRole("list", { name: "To-do list" })).toBeNull();
 });
 
-it("runs the queue with the cap entered, or every waiting claim", async () => {
+function posts(fetchMock: ReturnType<typeof mockApi>) {
+  return fetchMock.mock.calls
+    .filter(([, init]) => init?.method === "POST")
+    .map(([, init]) => init?.body);
+}
+
+it("stays disabled from the first click until the run it started ends", async () => {
+  const started = { ...run, run_id: "run-2", todos: [] };
+  let latest: unknown = null;
   const fetchMock = mockApi({
     "GET /api/claims": claims,
-    "GET /api/runs/latest": null,
-    "POST /api/runs/queue": { cap: 1 },
+    "GET /api/runs/latest": () => Response.json(latest),
+    "POST /api/runs/queue": started,
   });
-  const posted = () =>
-    fetchMock.mock.calls
-      .filter(([, init]) => init?.method === "POST")
-      .map(([, init]) => init?.body);
   const panel = await runPanel();
   const button = panel.getByRole("button", { name: "Run the queue" });
   fireEvent.click(button);
+  expect(button).toHaveProperty("disabled", true);
   await waitFor(() => {
-    expect(posted()).toEqual(['{"cap":2}']);
+    expect(posts(fetchMock)).toEqual(['{"cap":2}']);
   });
-  await waitFor(() => {
-    expect(button).toHaveProperty("disabled", false);
-  });
-  fireEvent.change(panel.getByRole("spinbutton"), { target: { value: "1" } });
+
+  // The page has not seen the new run yet: the button stays off.
+  expect(button).toHaveProperty("disabled", true);
+  expect(button.textContent).toBe("Starting the run");
   fireEvent.click(button);
+  fireEvent.submit(panel.getByRole("form", { name: "Run the queue" }));
+  expect(posts(fetchMock)).toHaveLength(1);
+
+  latest = started;
+  await waitFor(
+    () => {
+      expect(button.textContent).toBe("Run the queue");
+    },
+    { timeout: 3000 },
+  );
+  expect(button).toHaveProperty("disabled", true);
+
+  latest = { ...started, status: "finished" };
+  await waitFor(
+    () => {
+      expect(button).toHaveProperty("disabled", false);
+    },
+    { timeout: 3000 },
+  );
+});
+
+it("runs the queue with the cap entered", async () => {
+  const fetchMock = mockApi({
+    "GET /api/claims": claims,
+    "GET /api/runs/latest": null,
+    "POST /api/runs/queue": run,
+  });
+  const panel = await runPanel();
+  fireEvent.change(panel.getByRole("spinbutton"), { target: { value: "1" } });
+  fireEvent.click(panel.getByRole("button", { name: "Run the queue" }));
   await waitFor(() => {
-    expect(posted()).toEqual(['{"cap":2}', '{"cap":1}']);
+    expect(posts(fetchMock)).toEqual(['{"cap":1}']);
   });
 });
 

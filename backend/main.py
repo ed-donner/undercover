@@ -635,12 +635,11 @@ def start_run(request: RunRequest) -> dict[str, Any]:
 
 
 @app.post("/api/runs/queue", operation_id="run_queue")
-def run_queue(request: RunRequest, background_tasks: BackgroundTasks) -> dict[str, int]:
-    """Start the queue agent on up to `cap` waiting claims, in the background."""
-    with connect() as db:
-        require_no_run(db)
-    background_tasks.add_task(queue_agent.run_queue, request.cap)
-    return {"cap": request.cap}
+def run_queue(request: RunRequest, background_tasks: BackgroundTasks) -> dict[str, Any]:
+    """Start the queue agent on up to `cap` waiting claims and return its run."""
+    run = start_run(request)
+    background_tasks.add_task(queue_agent.work_queue, run["run_id"], request.cap)
+    return run
 
 
 @app.get("/api/runs/latest", operation_id="get_latest_run")

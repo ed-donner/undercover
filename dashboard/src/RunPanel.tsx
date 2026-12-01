@@ -15,21 +15,34 @@ const RUN_LABELS: Record<Run["status"], string> = {
 
 function RunQueueForm({
   waiting,
-  running,
+  latest,
   onStarted,
-}: Readonly<{ waiting: number; running: boolean; onStarted: () => void }>) {
+}: Readonly<{
+  waiting: number;
+  latest: Run | null | undefined;
+  onStarted: () => void;
+}>) {
   const [cap, setCap] = useState("");
   const [starting, setStarting] = useState(false);
+  const [startedId, setStartedId] = useState<string>();
   const [error, setError] = useState<string>();
   const claims = cap === "" ? waiting : Number(cap);
+  // From the first click until the panel shows the run it started, and then
+  // for as long as that run is going, the button stays off.
+  const awaitingRun = startedId !== undefined && latest?.run_id !== startedId;
+  const busy = starting || awaitingRun || latest?.status === "running";
 
   const start = (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (busy) return;
     setStarting(true);
     setError(undefined);
     api
       .runQueue(claims)
-      .then(onStarted)
+      .then((run) => {
+        setStartedId(run.run_id);
+        onStarted();
+      })
       .catch((reason: unknown) => {
         setError(errorMessage(reason));
       })
@@ -39,7 +52,7 @@ function RunQueueForm({
   };
 
   return (
-    <form className="run-form" onSubmit={start}>
+    <form className="run-form" aria-label="Run the queue" onSubmit={start}>
       <label>
         Claims to work{" "}
         <input
@@ -53,8 +66,8 @@ function RunQueueForm({
           }}
         />
       </label>
-      <button type="submit" disabled={running || starting || claims < 1}>
-        {starting ? "Starting the run" : "Run the queue"}
+      <button type="submit" disabled={busy || claims < 1}>
+        {starting || awaitingRun ? "Starting the run" : "Run the queue"}
       </button>
       {error && (
         <p className="error" role="alert">
@@ -107,11 +120,7 @@ export function RunPanel({ waiting }: Readonly<{ waiting: number }>) {
     <section className="panel" aria-label="Agent run">
       <div className="run-header">
         <h2>Agent run</h2>
-        <RunQueueForm
-          waiting={waiting}
-          running={run?.status === "running"}
-          onStarted={refresh}
-        />
+        <RunQueueForm waiting={waiting} latest={run} onStarted={refresh} />
       </div>
       {run ? (
         <RunDetails run={run} />

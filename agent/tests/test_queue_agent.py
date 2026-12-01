@@ -282,12 +282,30 @@ def test_a_queue_agent_that_fails_leaves_the_run_failed(client: TestClient):
 def test_run_queue_starts_in_the_background(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ):
-    started: list[int] = []
-    monkeypatch.setattr(queue_agent, "run_queue", started.append)
-    assert client.post("/api/runs/queue", json={"cap": 5}).json() == {"cap": 5}
-    assert started == [5]
-    client.post("/api/runs", json={"cap": 5})
-    assert client.post("/api/runs/queue", json={"cap": 5}).status_code == 409
+    started: list[tuple[str, int]] = []
+    monkeypatch.setattr(
+        queue_agent, "work_queue", lambda run_id, cap: started.append((run_id, cap))
+    )
+    run = client.post("/api/runs/queue", json={"cap": 5}).json()
+    assert run["status"] == "running"
+    assert run["cap"] == 5
+    assert started == [(run["run_id"], 5)]
+    assert latest(client) == run
+
+
+def test_a_second_start_is_refused_at_once(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+):
+    """The run is recorded before the reply, so a second click can never start one."""
+    started: list[str] = []
+    monkeypatch.setattr(
+        queue_agent, "work_queue", lambda run_id, cap: started.append(run_id)
+    )
+    assert client.post("/api/runs/queue", json={"cap": 5}).status_code == 200
+    refused = client.post("/api/runs/queue", json={"cap": 5})
+    assert refused.status_code == 409
+    assert refused.json()["detail"] == "A run is already going."
+    assert len(started) == 1
 
 
 def test_command_line_runs_one_claim(

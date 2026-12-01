@@ -233,10 +233,24 @@ def run_queue(
     claim_model: Callable[[str], BaseChatModel] | None = None,
     on_report: Callable[[Report], None] = lambda _: None,
 ) -> Outcome:
-    """Run the queue agent on up to `cap` waiting claims, then record the summary."""
+    """Record a run capped at `cap` claims, then work it."""
     with main.backend() as client:
-        run_id = client.post("/api/runs", json={"cap": cap}).raise_for_status().json()
-        run = Run(client, run_id["run_id"], cap, claim_model, on_report)
+        started = client.post("/api/runs", json={"cap": cap}).raise_for_status()
+    return work_queue(
+        started.json()["run_id"], cap, queue_model, claim_model, on_report
+    )
+
+
+def work_queue(
+    run_id: str,
+    cap: int,
+    queue_model: BaseChatModel | None = None,
+    claim_model: Callable[[str], BaseChatModel] | None = None,
+    on_report: Callable[[Report], None] = lambda _: None,
+) -> Outcome:
+    """Run the queue agent on a recorded run, then record its summary."""
+    with main.backend() as client:
+        run = Run(client, run_id, cap, claim_model, on_report)
         instructions = client.get("/api/instructions").raise_for_status().json()
         middleware: list[AgentMiddleware[Any, Any]] = [
             ModelRetryMiddleware(
