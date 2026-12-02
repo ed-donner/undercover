@@ -196,3 +196,12 @@ def pay(store: Store, claim_id: str, amount_cents: int) -> Payment:
         )
         _add_event(connection, claim_id, None, "paid")
         return Payment(amount_cents=amount_cents, paid_at=paid_at)
+
+
+def record_activity(
+    store: Store, claim_id: str, thread_id: str, event_type: EventType
+) -> Activity:
+    """Record an observable agent action for its active claim."""
+    with store.connect(write=True) as connection:
+        _require_owner(_claim_row(connection, claim_id), thread_id)
+        return _add_event(connection, claim_id, thread_id, event_type)

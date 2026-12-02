@@ -111,10 +111,10 @@ Run one claim end to end through `run(claim_id, thread_id)` and reuse that entry
 
 ### Success criteria
 
-- [ ] A scripted `GenericFakeChatModel` exercises the runner with a FastAPI test client and verifies that the model receives the claim evidence, policy, history and full wording before submitting its decision. The instructions sent to LangChain match the API response exactly. The runner makes no filesystem reads for claims or instructions.
-- [ ] A policy-grounded fixture for `CLM-1001` records a `42000`-cent approval with section 3 and a simulated payment. Other fixtures cover a decline, a referral for missing evidence, a capped or deductible-adjusted approval, and an over-limit approval that awaits sign-off.
-- [ ] With a scripted model, `uv run -m agent` reports claims in waiting-queue order and exits `0` on success. A second run against an empty waiting queue reports no work and exits `0`. `uv run -m agent CLM-1001` reports and updates only `CLM-1001`. An unknown ID or failed claim produces a nonzero exit. A queue run continues after an individual failure. A model failure before decision releases the claim. A failed payment preserves the decision.
-- [ ] Model-construction tests verify the default OpenRouter model, low reasoning effort and a `MODEL_NAME=openrouter/free` override. Tests make no model calls.
+- [x] A scripted `GenericFakeChatModel` exercises the runner with a FastAPI test client and verifies that the model receives the claim evidence, policy, history and full wording before submitting its decision. The instructions sent to LangChain match the API response exactly. The runner makes no filesystem reads for claims or instructions.
+- [x] A policy-grounded fixture for `CLM-1001` records a `42000`-cent approval with section 3 and a simulated payment. Other fixtures cover a decline, a referral for missing evidence, a capped or deductible-adjusted approval, and an over-limit approval that awaits sign-off.
+- [x] With a scripted model, `uv run -m agent` reports claims in waiting-queue order and exits `0` on success. A second run against an empty waiting queue reports no work and exits `0`. `uv run -m agent CLM-1001` reports and updates only `CLM-1001`. An unknown ID or failed claim produces a nonzero exit. A queue run continues after an individual failure. A model failure before decision releases the claim. A failed payment preserves the decision.
+- [x] Model-construction tests verify the default OpenRouter model, low reasoning effort and a `MODEL_NAME=openrouter/free` override. Tests make no model calls.
 
 ## Phase 4 — Build the dashboard and live activity view
 

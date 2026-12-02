@@ -10,13 +10,17 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from backend import workflow
+from backend.instructions import INSTRUCTIONS
 from backend.schemas import (
+    Activity,
+    ActivityInput,
     ClaimDetail,
     ClaimState,
     ClaimSummary,
     DecisionInput,
     DecisionResult,
     Handler,
+    Instructions,
     Payment,
     PaymentInput,
     PolicyWording,
@@ -128,3 +132,21 @@ def sign_off_claim(claim_id: str, body: SignOffInput, store: Database) -> SignOf
 def pay_claim(claim_id: str, body: PaymentInput, store: Database) -> Payment:
     """Simulate a payment for the approved amount."""
     return workflow.pay(store, claim_id, body.amount_cents)
+
+
+@app.get("/api/agent-instructions", operation_id="get_agent_instructions")
+def get_agent_instructions() -> Instructions:
+    """Read the instructions used by the UnderCover Agent."""
+    return Instructions(text=INSTRUCTIONS)
+
+
+@app.post(
+    "/api/claims/{claim_id}/activity",
+    operation_id="record_claim_activity",
+    status_code=201,
+)
+def record_claim_activity(
+    claim_id: str, body: ActivityInput, store: Database
+) -> Activity:
+    """Record an observable step in the active agent run."""
+    return workflow.record_activity(store, claim_id, body.thread_id, body.event_type)

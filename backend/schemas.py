@@ -121,3 +121,11 @@ class DecisionResult(ClaimState):
 
 class SignOffResult(ClaimState):
     sign_off: SignOff
+
+
+class Instructions(BaseModel):
+    text: str
+
+
+class ActivityInput(ThreadInput):
+    event_type: Literal["claim_read", "policy_wording_read"]
