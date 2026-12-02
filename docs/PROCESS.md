@@ -40,3 +40,16 @@ When the last phase is done, run `npm run check` and report the results.
 - Never push.
 - Don't open `data/evals/` unless you're asked to.
 - Everything must work on Windows: write `package.json` scripts as `uv run` commands or `.mjs` files.
+
+## Additional verification rules
+
+- Ensure every requirement in SPEC.md is covered
+  by a verifiable acceptance criterion.
+
+- Include relevant negative and boundary cases.
+
+- Never weaken test assertions or mark unverified
+  criteria as completed.
+
+- Verify that visual customization preserves all
+  required functionality, controls and workflows.
