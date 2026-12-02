@@ -9,7 +9,21 @@ from typing import Annotated
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from backend.schemas import ClaimDetail, ClaimSummary, PolicyWording
+from backend import workflow
+from backend.schemas import (
+    ClaimDetail,
+    ClaimState,
+    ClaimSummary,
+    DecisionInput,
+    DecisionResult,
+    Handler,
+    Payment,
+    PaymentInput,
+    PolicyWording,
+    SignOffInput,
+    SignOffResult,
+    ThreadInput,
+)
 from backend.store import ROOT, MissingRecord, Store
 
 
@@ -62,3 +76,55 @@ def get_claim(claim_id: str, store: Database) -> ClaimDetail:
 def get_policy_wording(store: Database) -> PolicyWording:
     """Read the current policy wording."""
     return store.wording
+
+
+@app.exception_handler(workflow.WorkflowConflict)
+async def conflict(_request: Request, error: workflow.WorkflowConflict) -> JSONResponse:
+    """Report an action blocked by the current state."""
+    return JSONResponse({"detail": str(error)}, status_code=409)
+
+
+@app.exception_handler(workflow.InvalidDecision)
+async def invalid_decision(
+    _request: Request, error: workflow.InvalidDecision
+) -> JSONResponse:
+    """Report an invalid policy citation."""
+    return JSONResponse({"detail": str(error)}, status_code=422)
+
+
+@app.post("/api/claims/{claim_id}/start", operation_id="start_claim")
+def start_claim(claim_id: str, body: ThreadInput, store: Database) -> ClaimState:
+    """Assign a waiting claim to an agent thread."""
+    return workflow.start(store, claim_id, body.thread_id)
+
+
+@app.post("/api/claims/{claim_id}/release", operation_id="release_claim")
+def release_claim(claim_id: str, body: ThreadInput, store: Database) -> ClaimState:
+    """Return an unfinished claim to the waiting queue."""
+    return workflow.release(store, claim_id, body.thread_id)
+
+
+@app.post("/api/claims/{claim_id}/decision", operation_id="record_decision")
+def record_decision(
+    claim_id: str, body: DecisionInput, store: Database
+) -> DecisionResult:
+    """Record an agent decision against the policy wording."""
+    return workflow.decide(store, claim_id, body)
+
+
+@app.get("/api/handlers", operation_id="list_handlers")
+def list_handlers(store: Database) -> list[Handler]:
+    """List claims handlers and their sign-off eligibility."""
+    return workflow.handlers(store)
+
+
+@app.post("/api/claims/{claim_id}/sign-off", operation_id="sign_off_claim")
+def sign_off_claim(claim_id: str, body: SignOffInput, store: Database) -> SignOffResult:
+    """Sign off on an approved payout above the limit."""
+    return workflow.sign_off(store, claim_id, body.handler_id)
+
+
+@app.post("/api/claims/{claim_id}/payment", operation_id="pay_claim")
+def pay_claim(claim_id: str, body: PaymentInput, store: Database) -> Payment:
+    """Simulate a payment for the approved amount."""
+    return workflow.pay(store, claim_id, body.amount_cents)

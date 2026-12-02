@@ -68,22 +68,61 @@ CREATE TABLE IF NOT EXISTS claims (
     amount_claimed_cents INTEGER NOT NULL,
     status TEXT NOT NULL DEFAULT 'waiting'
         CHECK (status IN ('waiting', 'in_progress', 'waiting_for_sign_off', 'decided')),
+    active_thread_id TEXT,
     payload TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS decisions (
+    claim_id TEXT PRIMARY KEY REFERENCES claims,
+    outcome TEXT NOT NULL CHECK (outcome IN ('approve', 'decline', 'refer')),
+    payout_cents INTEGER NOT NULL CHECK (payout_cents >= 0),
+    reason TEXT NOT NULL,
+    policy_section INTEGER NOT NULL,
+    policy_title TEXT NOT NULL,
+    policy_wording_version TEXT NOT NULL,
+    decided_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sign_offs (
+    claim_id TEXT PRIMARY KEY REFERENCES decisions,
+    handler_id TEXT NOT NULL REFERENCES handlers,
+    signed_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS payments (
+    claim_id TEXT PRIMARY KEY REFERENCES decisions,
+    amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+    paid_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS claim_activity (
+    event_id INTEGER PRIMARY KEY,
+    claim_id TEXT NOT NULL REFERENCES claims,
+    thread_id TEXT,
+    event_type TEXT NOT NULL,
+    occurred_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS claim_activity_claim ON claim_activity(claim_id);
 """
 DETAIL_QUERY = """
 SELECT claims.*, customers.payload AS customer, policies.payload AS policy,
-       plans.payload AS plan
+       plans.payload AS plan, decisions.outcome
 FROM claims
 JOIN policies ON policies.policy_id = claims.policy_id
 JOIN customers ON customers.customer_id = claims.customer_id
 JOIN plans ON plans.plan_id = policies.plan_id
+LEFT JOIN decisions ON decisions.claim_id = claims.claim_id
 WHERE claims.claim_id = ?
+"""
+SIGN_OFF_QUERY = """
+SELECT sign_offs.handler_id, handlers.name AS handler_name, sign_offs.signed_at
+FROM sign_offs JOIN handlers USING (handler_id) WHERE sign_offs.claim_id = ?
 """
 
 
 class MissingRecord(Exception):
     """Identify an unknown claim or related record."""
+
+
+def row_dict(row: sqlite3.Row | None) -> dict | None:
+    """Convert an optional SQLite row to a response record."""
+    return dict(row) if row is not None else None
 
 
 def _cents(amount: int | Decimal) -> int:
@@ -143,6 +182,11 @@ class Store:
         with self.connect() as connection:
             connection.executescript(SCHEMA)
         with self.connect(write=True) as connection:
+            columns = connection.execute("PRAGMA table_info(claims)").fetchall()
+            if "active_thread_id" not in {column["name"] for column in columns}:
+                connection.execute(
+                    "ALTER TABLE claims ADD COLUMN active_thread_id TEXT"
+                )
             if connection.execute("SELECT 1 FROM claims LIMIT 1").fetchone() is None:
                 self._seed(connection)
 
@@ -208,14 +252,17 @@ class Store:
         """Read claim summaries in queue order."""
         with self.connect() as connection:
             rows = connection.execute(
-                """SELECT claim_id, summary, amount_claimed_cents, status
-                   FROM claims ORDER BY queue_position"""
+                """SELECT claims.claim_id, summary, amount_claimed_cents,
+                              status, outcome
+                       FROM claims LEFT JOIN decisions USING (claim_id)
+                       ORDER BY queue_position"""
             )
             return [ClaimSummary.model_validate(dict(row)) for row in rows]
 
     def get_claim(self, claim_id: str) -> ClaimDetail:
         """Read full claim evidence with its policy and customer."""
         with self.connect() as connection:
+            connection.execute("BEGIN")
             row = connection.execute(DETAIL_QUERY, (claim_id,)).fetchone()
             if row is None:
                 raise MissingRecord("Claim not found")
@@ -224,13 +271,29 @@ class Store:
                 item["add_on_id"]: json.loads(item["payload"])
                 for item in connection.execute("SELECT add_on_id, payload FROM add_ons")
             }
+            decision = connection.execute(
+                "SELECT * FROM decisions WHERE claim_id = ?", (claim_id,)
+            ).fetchone()
+            sign_off = connection.execute(SIGN_OFF_QUERY, (claim_id,)).fetchone()
+            payment = connection.execute(
+                "SELECT * FROM payments WHERE claim_id = ?", (claim_id,)
+            ).fetchone()
+            activity = connection.execute(
+                "SELECT * FROM claim_activity WHERE claim_id = ? ORDER BY event_id",
+                (claim_id,),
+            )
             return ClaimDetail.model_validate(
                 {
                     **json.loads(row["payload"]),
                     "status": row["status"],
+                    "outcome": row["outcome"],
                     "customer": json.loads(row["customer"]),
                     "policy": policy,
                     "plan": json.loads(row["plan"]),
                     "add_ons": [add_ons[key] for key in policy["add_ons"]],
+                    "decision": row_dict(decision),
+                    "sign_off": row_dict(sign_off),
+                    "payment": row_dict(payment),
+                    "activity": [dict(event) for event in activity],
                 }
             )

@@ -87,12 +87,12 @@ All claim workflow `POST` paths below are relative to `/api/claims/{claim_id}`.
 
 ### Success criteria
 
-- [ ] `uv run pytest -q` passes the workflow and payment API tests using temporary SQLite files.
-- [ ] An identical start retry returns the active claim and writes one start event. A competing thread gets `409` and cannot decide or release it. The owning thread can release a failed claim before decision. Claim status and activity persist on restart.
-- [ ] An approval requires a positive integer payout. Decline and refer require zero. The decision accepts two or three nonempty reason sentences and a numbered section present in the wording. Tests reject invalid outcomes, payouts, reason counts, and section numbers.
-- [ ] Payment tests exercise `99999`, `100000` and `100001` cents. The first two approvals are payable immediately. A direct request on the third returns `409` before sign-off, even with a lower amount, and inserts no payment. Eligible sign-off followed by payment for `100001` succeeds.
-- [ ] Tests reject an unknown or ineligible handler, sign-off outside the pending state, payment on undecided, declined or referred claims, and a payment amount different from the stored payout. Duplicate and concurrent payment requests produce one payment row.
-- [ ] `/openapi.json` exposes every operation under its unique ID with required inputs. Missing required fields return `422`.
+- [x] `uv run pytest -q` passes the workflow and payment API tests using temporary SQLite files.
+- [x] An identical start retry returns the active claim and writes one start event. A competing thread gets `409` and cannot decide or release it. The owning thread can release a failed claim before decision. Claim status and activity persist on restart.
+- [x] An approval requires a positive integer payout. Decline and refer require zero. The decision accepts two or three nonempty reason sentences and a numbered section present in the wording. Tests reject invalid outcomes, payouts, reason counts, and section numbers.
+- [x] Payment tests exercise `99999`, `100000` and `100001` cents. The first two approvals are payable immediately. A direct request on the third returns `409` before sign-off, even with a lower amount, and inserts no payment. Eligible sign-off followed by payment for `100001` succeeds.
+- [x] Tests reject an unknown or ineligible handler, sign-off outside the pending state, payment on undecided, declined or referred claims, and a payment amount different from the stored payout. Duplicate and concurrent payment requests produce one payment row.
+- [x] `/openapi.json` exposes every operation under its unique ID with required inputs. Missing required fields return `422`.
 
 ## Phase 3 — Connect LangChain and add the CLI
 
