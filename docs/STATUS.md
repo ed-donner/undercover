@@ -1,10 +1,5 @@
 # Status
 
-A hello-world skeleton with every check in place:
+Phase 1 is complete. FastAPI seeds the 25 waiting claims in SQLite and serves the queue, full claim evidence and published policy wording. The health screen still shows backend availability.
 
-- `backend/`: one route, `GET /api/health`
-- `agent/`: the entry point `run(claim_id, thread_id)`, with one tool that calls the health route
-- `dashboard/`: one page that shows whether the backend is up
-- `e2e/`: one test of that page
-
-Nothing of UnderCover is built yet. Update this file as you build.
+Run `uv sync` and `npm install` from the repo root, then run `npm run dev`. SQLite defaults to `undercover.sqlite3`. Set `UNDERCOVER_DB` to use a different file.
