@@ -124,16 +124,16 @@ Let a handler review the queue, inspect the complete evidence and decision, foll
 
 ### Architecture
 
-- Keep the React/Vite app and its `/api` proxy. Use hash routes for the queue, `#/claims/{claim_id}` for detail and `#/instructions` for the read-only prompt. Put typed `fetch` calls in `dashboard/src/api.ts` and use the API’s status and outcome values to render separate labels for workflow and decision. A referred claim is **Decided** with a **Referred** outcome.
+- Keep the React/Vite app and its `/api` proxy. Use hash routes for the queue, `#/claims/{claim_id}` for detail and `#/instructions` for the read-only prompt. Put typed `fetch` calls in `dashboard/src/api.ts`. The queue shows the actual outcome on completed rows and the workflow status on active rows. The backend keeps the workflow status and outcome as distinct fields.
 - Show claim ID, summary, amount and status in the queue. The claim detail view presents filing and incident details, story, item amounts, full document text, policy and trip, customer history, decision, reason, citation, and sign-off and payment state. Format cents with `Intl.NumberFormat` for USD.
 - Poll the queue and the selected claim once per second so a waiting claim can change to in progress without a reload. Fetch only one selected claim at a time, cancel stale requests on selection or navigation, and use the server’s event IDs to preserve timeline order. Show loading, empty and error states. Apply the typography, semantic colors and focus styles in `docs/BRAND.md`.
 
 ### Success criteria
 
-- [ ] In a browser, `#/claims` shows all four statuses and USD amounts. Selecting `CLM-1001` and opening `#/claims/CLM-1001` directly both show the complete evidence and the saved decision, rationale and citation.
-- [ ] With a stubbed run paused before decision, the selected claim changes to **In progress** and displays the context-read events before the final result. The final decision updates the queue and detail without reload. A browser reload preserves the timeline.
-- [ ] `#/instructions` displays the API text with no edit control. Browser checks at desktop and narrow widths verify keyboard navigation, visible focus and readable status text in light and dark mode. The shared dashboard opens without sign-in.
-- [ ] `npm run check:ts` passes. Vitest covers API loading and failure states, selection changes during polling, status and USD formatting, and the read-only instructions view.
+- [x] In a browser, `#/claims` shows USD amounts, the waiting, in-progress and pending sign-off labels, and Approved, Declined or Referred on completed rows. Selecting `CLM-1001` and opening `#/claims/CLM-1001` directly both show the complete evidence and the saved decision, rationale and citation.
+- [x] With a stubbed run paused before decision, the selected claim changes to **In progress** and displays the context-read events before the final result. The final decision updates the queue and detail without reload. A browser reload preserves the timeline.
+- [x] `#/instructions` displays the API text with no edit control. Browser checks at desktop and narrow widths verify keyboard navigation, visible focus and readable status text in light and dark mode. The shared dashboard opens without sign-in.
+- [x] `npm run check:ts` passes. Vitest covers API loading and failure states, selection changes during polling, status and USD formatting, and the read-only instructions view.
 
 ## Phase 5 — Add handler sign-off and payment recovery
 
@@ -149,7 +149,7 @@ Let a handler complete an over-limit approval and recover a failed simulated pay
 
 ### Success criteria
 
-- [ ] A browser workflow signs off a `$1,000.01` approval and records one simulated payment of exactly `$1,000.01`. The queue and detail move to **Decided** and retain the handler, time and payment after reload.
+- [ ] A browser workflow signs off a `$1,000.01` approval and records one simulated payment of exactly `$1,000.01`. The claim moves to **Decided**, the queue shows **Approved**, and the detail retains the handler, time and payment after reload.
 - [ ] In a browser test, a `409` from `/sign-off` displays the error and sends no payment request. A temporary `/payment` failure after successful sign-off leaves a visible sign-off and unpaid state. Retrying after reload pays once without requiring another sign-off. Repeated clicks do not create duplicate records.
 - [ ] Test control visibility for waiting, in-progress, declined, referred, exactly `$1,000.00`, signed unpaid and paid claims. The retry action is available only for a payable unpaid approval. Payment and sign-off actions use SQLite and call no external payment or messaging services.
 

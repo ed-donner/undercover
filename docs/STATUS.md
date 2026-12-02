@@ -1,6 +1,6 @@
 # Status
 
-Phases 1–3 are complete. FastAPI seeds the 25 waiting claims in SQLite and serves the queue, full claim evidence and published policy wording. The health screen still shows backend availability.
+Phases 1–4 are complete. FastAPI seeds the 25 waiting claims in SQLite and serves the queue, full claim evidence and published policy wording. The dashboard shows the claims queue, case evidence, agent activity and read-only instructions.
 
 Run `uv sync` and `npm install` from the repo root, then run `npm run dev`. SQLite defaults to `undercover.sqlite3`. Set `UNDERCOVER_DB` to use a different file.
 
