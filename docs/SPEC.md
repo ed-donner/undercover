@@ -24,6 +24,14 @@ Our goal is to handle claims straight through, as accurately as our handlers do.
 - What the agent is doing on a claim while it works, step by step.
 - The agent's instructions, read only.
 
+## Clarifications
+
+- Display the actual claim decision (Approved,
+  Declined or Referred) in the claims queue
+  instead of a generic Decided status.
+- Preserve the visibility of processing states
+  and pending sign-off.
+
 ## Rules
 
 - A payout over $1,000 needs a handler's sign-off. The agent can approve such a claim, but the payment waits until a handler signs off. The system must block the payment until then, even if the agent tries to pay.
