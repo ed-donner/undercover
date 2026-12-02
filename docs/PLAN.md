@@ -26,7 +26,7 @@ FastAPI owns claim state and enforces sign-off before an over-limit payment. The
 | 5. Handler actions           | A handler can sign off and retry a failed simulated payment.                              |
 | 6. Verification and handover | The automated checks cover the full workflow and `docs/STATUS.md` explains how to run it. |
 
-**Baseline check.** `npm run check` stops at Ruff formatting in three existing files under `community_contributions/msr_sajid/`. The Python pre-commit hook runs the same check. Resolve the baseline failure before the first Python commit while preserving the current checks and thresholds. At the end of each implementation phase, verify its checklist, update `docs/STATUS.md` and commit as described in `docs/PROCESS.md`.
+**Baseline check.** Phase 1 resolved three pre-existing Ruff formatting failures under `community_contributions/msr_sajid/` through formatting changes. At the end of each implementation phase, verify its checklist, update `docs/STATUS.md` and commit as described in `docs/PROCESS.md`.
 
 ## Phase 1 — Seed SQLite and expose the read API
 
@@ -166,6 +166,6 @@ Prove the CLI, API and browser work together and leave a repeatable startup and 
 
 ### Success criteria
 
-- [ ] `npm run e2e` passes with the isolated database. It covers a normal approval and payment, approval waiting for sign-off, handler sign-off, decline, referral, live activity, and records that survive browser reload and backend restart.
-- [ ] `docs/STATUS.md` includes Python 3.12, Node 26, `uv sync`, `npm install`, `.env` with `OPENROUTER_API_KEY` and optional `MODEL_NAME`, `npm run dev`, both agent CLI commands, and `npm run check`. It explains the database path, handler sign-off and simulated payment. Startup and test commands are suitable for both macOS and Windows.
-- [ ] `npm run check` passes Ruff, Pyright, Pytest, ESLint, Prettier, TypeScript, Vitest and Playwright. Python and TypeScript meet their existing 80% coverage thresholds. Report the verification results, including any unchecked criterion.
+- [x] `npm run e2e` passes with the isolated database. It covers a normal approval and payment, approval waiting for sign-off, handler sign-off, decline, referral, live activity, and records that survive browser reload and backend restart.
+- [x] `docs/STATUS.md` includes Python 3.12, Node 26, `uv sync`, `npm install`, `.env` with `OPENROUTER_API_KEY` and optional `MODEL_NAME`, `npm run dev`, both agent CLI commands, and `npm run check`. It explains the database path, handler sign-off and simulated payment. Startup and test commands are suitable for both macOS and Windows.
+- [x] `npm run check` passes Ruff, Pyright, Pytest, ESLint, Prettier, TypeScript, Vitest and Playwright. Python and TypeScript meet their existing 80% coverage thresholds. Report the verification results, including any unchecked criterion.
