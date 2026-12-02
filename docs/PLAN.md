@@ -149,9 +149,9 @@ Let a handler complete an over-limit approval and recover a failed simulated pay
 
 ### Success criteria
 
-- [ ] A browser workflow signs off a `$1,000.01` approval and records one simulated payment of exactly `$1,000.01`. The claim moves to **Decided**, the queue shows **Approved**, and the detail retains the handler, time and payment after reload.
-- [ ] In a browser test, a `409` from `/sign-off` displays the error and sends no payment request. A temporary `/payment` failure after successful sign-off leaves a visible sign-off and unpaid state. Retrying after reload pays once without requiring another sign-off. Repeated clicks do not create duplicate records.
-- [ ] Test control visibility for waiting, in-progress, declined, referred, exactly `$1,000.00`, signed unpaid and paid claims. The retry action is available only for a payable unpaid approval. Payment and sign-off actions use SQLite and call no external payment or messaging services.
+- [x] A browser workflow signs off a `$1,000.01` approval and records one simulated payment of exactly `$1,000.01`. The claim moves to **Decided**, the queue shows **Approved**, and the detail retains the handler, time and payment after reload.
+- [x] In a browser test, a `409` from `/sign-off` displays the error and sends no payment request. A temporary `/payment` failure after successful sign-off leaves a visible sign-off and unpaid state. Retrying after reload pays once without requiring another sign-off. Repeated clicks do not create duplicate records.
+- [x] Test control visibility for waiting, in-progress, declined, referred, exactly `$1,000.00`, signed unpaid and paid claims. The retry action is available only for a payable unpaid approval. Payment and sign-off actions use SQLite and call no external payment or messaging services.
 
 ## Phase 6 — Verify end to end and document operation
 

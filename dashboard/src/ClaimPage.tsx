@@ -1,6 +1,7 @@
 import { useCallback } from "react";
 import { loadClaim } from "./api";
 import type { ClaimDetail } from "./api";
+import { ClaimActions } from "./ClaimActions";
 import {
   displayDate,
   displayTime,
@@ -186,7 +187,10 @@ function PolicyAndHistory({ claim }: Readonly<{ claim: ClaimDetail }>) {
   );
 }
 
-function DecisionPanel({ claim }: Readonly<{ claim: ClaimDetail }>) {
+function DecisionPanel({
+  claim,
+  reload,
+}: Readonly<{ claim: ClaimDetail; reload: () => void }>) {
   const { decision, sign_off: signOff, payment } = claim;
   return (
     <section className="panel section decision">
@@ -225,6 +229,7 @@ function DecisionPanel({ claim }: Readonly<{ claim: ClaimDetail }>) {
       ) : (
         <p>No decision recorded.</p>
       )}
+      <ClaimActions claim={claim} reload={reload} />
     </section>
   );
 }
@@ -256,7 +261,7 @@ export function ClaimPage({ claimId }: Readonly<{ claimId: string }>) {
     (signal: AbortSignal) => loadClaim(claimId, signal),
     [claimId],
   );
-  const { value: claim, error } = useResource(load, 1000);
+  const { value: claim, error, reload } = useResource(load, 1000);
 
   return (
     <>
@@ -292,7 +297,7 @@ export function ClaimPage({ claimId }: Readonly<{ claimId: string }>) {
               <PolicyAndHistory claim={claim} />
             </div>
             <aside className="stack">
-              <DecisionPanel claim={claim} />
+              <DecisionPanel claim={claim} reload={reload} />
               <ActivityPanel claim={claim} />
             </aside>
           </div>

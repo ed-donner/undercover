@@ -19,7 +19,7 @@ const waiting: ClaimSummary = {
   outcome: null,
 };
 
-const claim: ClaimDetail = {
+const claim = {
   ...waiting,
   claim_type: "trip_delay",
   incident_date: "2026-06-18",
@@ -84,7 +84,7 @@ const claim: ClaimDetail = {
       occurred_at: "2026-06-24T11:29:00Z",
     },
   ],
-};
+} satisfies ClaimDetail;
 
 function go(route: string) {
   window.history.replaceState(null, "", route);
@@ -216,3 +216,176 @@ it("shows the canonical instructions without editing controls", async () => {
   expect(screen.queryByRole("textbox")).toBeNull();
   expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
 });
+
+const approved = { ...claim.decision, payout_cents: 100001 };
+const pending: ClaimDetail = {
+  ...claim,
+  status: "waiting_for_sign_off",
+  decision: approved,
+  payment: null,
+};
+
+function handlerFlow(failure?: "sign-off" | "payment") {
+  let saved = pending;
+  const calls: { operation: string; body: unknown }[] = [];
+  const handler = {
+    handler_id: "HND-01",
+    name: "Dana Whitfield",
+    can_approve_over_limit: true,
+  };
+  const fetch = vi.fn((path: string, options: RequestInit = {}) => {
+    if (path === "/api/handlers") {
+      return Promise.resolve(
+        Response.json([
+          handler,
+          {
+            handler_id: "HND-02",
+            name: "Ineligible handler",
+            can_approve_over_limit: false,
+          },
+        ]),
+      );
+    }
+    if (options.method !== "POST") return Promise.resolve(Response.json(saved));
+    const operation = path.split("/").at(-1) ?? "";
+    const body: unknown =
+      typeof options.body === "string" ? JSON.parse(options.body) : null;
+    calls.push({ operation, body });
+    if (operation === failure) {
+      failure = undefined;
+      return Promise.resolve(
+        Response.json({ detail: "Try again." }, { status: 409 }),
+      );
+    }
+    if (operation === "sign-off") {
+      saved = {
+        ...saved,
+        status: "decided",
+        sign_off: {
+          handler_id: handler.handler_id,
+          handler_name: handler.name,
+          signed_at: "2026-06-24T11:32:00Z",
+        },
+      };
+      return Promise.resolve(Response.json({ sign_off: saved.sign_off }));
+    }
+    saved = {
+      ...saved,
+      payment: { amount_cents: 100001, paid_at: "2026-06-24T11:33:00Z" },
+    };
+    return Promise.resolve(Response.json(saved.payment));
+  });
+  vi.stubGlobal("fetch", fetch);
+  return calls;
+}
+
+async function selectHandler() {
+  const select = await screen.findByRole("combobox", { name: "Handler" });
+  expect(
+    screen.queryByRole("option", { name: "Ineligible handler" }),
+  ).toBeNull();
+  fireEvent.change(select, { target: { value: "HND-01" } });
+  fireEvent.click(screen.getByRole("button", { name: "Sign off and pay" }));
+}
+
+it("requests the exact payment after successful handler sign-off", async () => {
+  const calls = handlerFlow();
+  go("#/claims/CLM-1001");
+  render(<App />);
+  expect(await screen.findByText("Waiting for sign-off")).toBeTruthy();
+  expect(
+    screen.queryByRole("button", { name: "Retry simulated payment" }),
+  ).toBeNull();
+  await selectHandler();
+  expect(
+    await screen.findByText("Simulated payment recorded · $1,000.01"),
+  ).toBeTruthy();
+  expect(screen.getByText("Signed off by Dana Whitfield")).toBeTruthy();
+  expect(calls).toEqual([
+    { operation: "sign-off", body: { handler_id: "HND-01" } },
+    { operation: "payment", body: { amount_cents: 100001 } },
+  ]);
+  expect(
+    screen.queryByRole("button", { name: "Retry simulated payment" }),
+  ).toBeNull();
+});
+
+it("shows sign-off rejection without requesting payment", async () => {
+  const calls = handlerFlow("sign-off");
+  go("#/claims/CLM-1001");
+  render(<App />);
+  await selectHandler();
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "Could not record sign-off.",
+  );
+  expect(calls.map(({ operation }) => operation)).toEqual(["sign-off"]);
+});
+
+it("recovers payment after sign-off and a refresh", async () => {
+  const calls = handlerFlow("payment");
+  go("#/claims/CLM-1001");
+  const view = render(<App />);
+  await selectHandler();
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "Could not record payment.",
+  );
+  expect(await screen.findByText("Signed off by Dana Whitfield")).toBeTruthy();
+  view.unmount();
+  render(<App />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Retry simulated payment" }),
+  );
+  expect(
+    await screen.findByText("Simulated payment recorded · $1,000.01"),
+  ).toBeTruthy();
+  expect(calls.map(({ operation }) => operation)).toEqual([
+    "sign-off",
+    "payment",
+    "payment",
+  ]);
+});
+
+it.each(["waiting", "in_progress", "decline", "refer", "boundary", "paid"])(
+  "offers the correct actions for %s",
+  async (scenario) => {
+    const state = {
+      ...claim,
+      payment: null,
+      decision: null,
+      status: "waiting",
+    } satisfies ClaimDetail;
+    let saved: ClaimDetail = state;
+    if (scenario === "boundary" || scenario === "paid") {
+      saved = { ...claim, status: "decided" };
+      if (scenario === "boundary") {
+        saved = {
+          ...saved,
+          decision: { ...approved, payout_cents: 100000 },
+          payment: null,
+        };
+      }
+    }
+    if (scenario === "decline" || scenario === "refer") {
+      saved = {
+        ...state,
+        status: "decided",
+        decision: { ...approved, outcome: scenario, payout_cents: 0 },
+      };
+    }
+    if (scenario === "in_progress") saved = { ...state, status: "in_progress" };
+    go("#/claims/CLM-1001");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(saved)));
+    render(<App />);
+    expect(
+      await screen.findByRole("heading", { name: "Agent decision" }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Sign off and pay" }),
+    ).toBeNull();
+    expect(
+      Boolean(
+        screen.queryByRole("button", { name: "Retry simulated payment" }),
+      ),
+    ).toBe(scenario === "boundary");
+  },
+);

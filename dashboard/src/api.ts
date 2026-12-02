@@ -31,6 +31,12 @@ export interface Payment {
   paid_at: string;
 }
 
+export interface Handler {
+  handler_id: string;
+  name: string;
+  can_approve_over_limit: boolean;
+}
+
 export type EventType =
   | "started"
   | "claim_read"
@@ -115,6 +121,15 @@ export interface ClaimDetail extends ClaimSummary {
 async function request<T>(path: string, options: RequestInit): Promise<T> {
   const response = await fetch(path, options);
   if (!response.ok) {
+    const body: unknown = await response.json().catch(() => null);
+    if (
+      body &&
+      typeof body === "object" &&
+      "detail" in body &&
+      typeof body.detail === "string"
+    ) {
+      throw new Error(body.detail);
+    }
     throw new Error(`The backend returned ${String(response.status)}.`);
   }
   return (await response.json()) as T;
@@ -135,4 +150,30 @@ export function loadInstructions(
   signal: AbortSignal,
 ): Promise<{ text: string }> {
   return request("/api/agent-instructions", { signal });
+}
+
+export function loadHandlers(signal: AbortSignal): Promise<Handler[]> {
+  return request("/api/handlers", { signal });
+}
+
+function submit<T>(
+  id: string,
+  operation: string,
+  body: Record<string, string | number>,
+) {
+  return request<T>(`/api/claims/${encodeURIComponent(id)}/${operation}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+export function signOff(id: string, handlerId: string) {
+  return submit<{ sign_off: SignOff }>(id, "sign-off", {
+    handler_id: handlerId,
+  });
+}
+
+export function pay(id: string, amountCents: number) {
+  return submit<Payment>(id, "payment", { amount_cents: amountCents });
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useReducer, useState } from "react";
 
 interface Resource<T> {
   value?: T;
@@ -8,8 +8,9 @@ interface Resource<T> {
 export function useResource<T>(
   load: (signal: AbortSignal) => Promise<T>,
   interval?: number,
-): Resource<T> {
+) {
   const [resource, setResource] = useState<Resource<T>>({});
+  const [revision, reload] = useReducer((value: number) => value + 1, 0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -37,7 +38,7 @@ export function useResource<T>(
       controller.abort();
       clearTimeout(timer);
     };
-  }, [load, interval]);
+  }, [load, interval, revision]);
 
-  return resource;
+  return { ...resource, reload };
 }

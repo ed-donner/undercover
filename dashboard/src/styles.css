@@ -428,3 +428,46 @@ details p {
     padding: 1rem;
   }
 }
+
+.claim-actions {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.claim-actions label {
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+select,
+button {
+  font: inherit;
+  border-radius: 8px;
+  padding: 0.5rem 0.75rem;
+}
+
+select {
+  width: 100%;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+
+button {
+  justify-self: start;
+  color: #fff;
+  background: var(--nav);
+  border: 1px solid transparent;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.68;
+  cursor: default;
+}
+
+.action-error {
+  margin-top: 0.8rem;
+}
