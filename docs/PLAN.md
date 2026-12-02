@@ -1,3 +1,11 @@
+
+## About
+
+My implementation of Ed Donner's UnderCover pilot
+(Week 1, Day 3), with minor QA and usability improvements.
+
+[Hanna Blinder — GitHub repository](https://github.com/byakushka-cmd/undercover/tree/chana_Blinder/day_3)
+
 # UnderCover claims pilot plan
 
 The pilot lets the UnderCover Agent work 25 seeded claims in queue order. Handlers can follow the run, inspect each decision and sign off on payouts over $1,000. The CLI and dashboard use the same FastAPI service and SQLite database.
