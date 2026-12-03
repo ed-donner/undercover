@@ -93,17 +93,17 @@ The seed reads exactly these files: `company.json`, `plans.json`, `policies.json
 
 **Success criteria**
 
-- [ ] pytest: `start_claim` moves a waiting claim to `in_progress`, and a second call returns 409
-- [ ] pytest: steps come back from `list_steps` in the order they were added
-- [ ] pytest: approving with a payout of $420.00 sets `decided`; approving with $1,150.00 sets `waiting_for_signoff`; declining or referring sets `decided` with a payout of 0
-- [ ] pytest: `record_decision` on a claim that isn't `in_progress` returns 409; a decline with a payout over 0, or an approve with a payout of 0, returns 422
-- [ ] pytest: paying $420.00 on the $420.00 approval succeeds once, and a second payment returns 409
-- [ ] pytest: a payment on a declined or referred claim, or for an amount other than the approved payout, returns 409
-- [ ] pytest: **paying $1,150.00 before sign-off returns 403 and records no payment**
-- [ ] pytest: `sign_off` by HND-01 on that claim records the handler, pays $1,150.00 and sets `decided`; afterwards `pay_claim` returns 409 (already paid)
-- [ ] pytest: `sign_off` on a claim that isn't `waiting_for_signoff`, or by an unknown handler, is refused
-- [ ] With `npm run dev` running, the same sequence through `curl` against CLM-1003 shows the 403 before sign-off and the payment after
-- [ ] `npm run check:python` passes with coverage at 80% or more
+- [x] pytest: `start_claim` moves a waiting claim to `in_progress`, and a second call returns 409
+- [x] pytest: steps come back from `list_steps` in the order they were added
+- [x] pytest: approving with a payout of $420.00 sets `decided`; approving with $1,150.00 sets `waiting_for_signoff`; declining or referring sets `decided` with a payout of 0
+- [x] pytest: `record_decision` on a claim that isn't `in_progress` returns 409; a decline with a payout over 0, or an approve with a payout of 0, returns 422
+- [x] pytest: paying $420.00 on the $420.00 approval succeeds once, and a second payment returns 409
+- [x] pytest: a payment on a declined or referred claim, or for an amount other than the approved payout, returns 409
+- [x] pytest: **paying $1,150.00 before sign-off returns 403 and records no payment**
+- [x] pytest: `sign_off` by HND-01 on that claim records the handler, pays $1,150.00 and sets `decided`; afterwards `pay_claim` returns 409 (already paid)
+- [x] pytest: `sign_off` on a claim that isn't `waiting_for_signoff`, or by an unknown handler, is refused
+- [x] With `npm run dev` running, the same sequence through `curl` against CLM-1003 shows the 403 before sign-off and the payment after
+- [x] `npm run check:python` passes with coverage at 80% or more
 
 ## Phase 3: The UnderCover Agent
 
