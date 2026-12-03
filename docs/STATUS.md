@@ -8,7 +8,7 @@ The claims pilot from `docs/SPEC.md`, built to `docs/PLAN.md`.
 
   The backend owns the business rules. A claim moves from `waiting` to `in_progress` when the agent starts it, then to `decided`, or to `waiting_for_signoff` when the agent approves a payout over the $1,000 limit in `data/company.json`. `pay_claim` pays only an approved claim, only the approved amount, only once, and refuses a payout over the limit with a 403 until a handler signs off. Signing off pays the claim and marks it decided. The agent's steps are recorded against the claim.
 - `agent/`: the UnderCover Agent, LangChain's `create_agent` on OpenRouter. `run(claim_id, thread_id)` starts the claim, builds the system prompt from the instructions (`backend/instructions.md`) and the policy wording served by the API, and records each model message, tool call and tool result as a step. Its five tools call the API: `get_claim`, `get_policy`, `get_customer_history`, `record_decision` and `pay_claim`. It has no sign-off tool, and the backend refuses an early payment anyway.
-- `dashboard/`: one page that shows whether the backend is up
+- `dashboard/`: React in the UnderCover brand (Instrument Sans, Instrument Serif and JetBrains Mono, light and dark). The queue page shows a count for each status and every claim with its status, decision and payout, and refreshes every 3 seconds. `dashboard/src/api.ts` is the typed API client. The dashboard reads the backend address from `BACKEND_URL`, `http://127.0.0.1:8000` by default.
 - `e2e/`: one test of that page
 
 ## Commands

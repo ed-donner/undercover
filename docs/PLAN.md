@@ -141,11 +141,11 @@ Status badges follow `BRAND.md`: Waiting in Marigold, In progress in Cerulean, W
 
 **Success criteria**
 
-- [ ] vitest: the queue renders 25 rows from a stubbed API, with the right status labels and counts
-- [ ] vitest: amounts format as `$1,150.00`, and a decided claim shows its decision and payout
-- [ ] vitest: clicking a row navigates to `#/claims/<id>`
-- [ ] Playwright MCP: with `npm run dev`, the queue at `http://localhost:5173` lists CLM-1001 to CLM-1025, all Waiting, in the brand fonts and colors in light and dark mode, and a screenshot shows no panel borders or top-edge lines
-- [ ] `npm run check:ts` passes (ESLint, Prettier, tsc in strict mode with no `any`, vitest at 80% statements or more)
+- [x] vitest: the queue renders 25 rows from a stubbed API, with the right status labels and counts
+- [x] vitest: amounts format as `$1,150.00`, and a decided claim shows its decision and payout
+- [x] vitest: clicking a row navigates to `#/claims/<id>`
+- [x] Playwright MCP: with `npm run dev`, the queue at `http://localhost:5173` lists CLM-1001 to CLM-1025, all Waiting, in the brand fonts and colors in light and dark mode, and a screenshot shows no panel borders or top-edge lines
+- [x] `npm run check:ts` passes (ESLint, Prettier, tsc in strict mode with no `any`, vitest at 80% statements or more)
 
 ## Phase 5: The claim page, live steps, sign-off and instructions
 
