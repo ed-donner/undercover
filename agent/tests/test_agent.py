@@ -40,7 +40,7 @@ def script(claim_id, payout, final):
                     claim_id=claim_id,
                     decision="approve",
                     payout=payout,
-                    reason="The claim is covered.",
+                    reason="The claim’s covered.",
                     policy_section="Section 3, Trip Delay",
                 ),
                 call("pay_claim", claim_id=claim_id, amount=payout),
@@ -72,6 +72,7 @@ def test_run_approves_and_pays():
     assert steps[1]["text"] == 'get_claim({"claim_id": "CLM-1001"})'
     assert steps[2]["text"].startswith("get_claim: ")
     assert json.loads(steps[2]["text"].removeprefix("get_claim: "))["story"]
+    assert "The claim’s covered." in steps[7]["text"]
 
 
 def test_run_cannot_pay_over_limit():
@@ -85,6 +86,29 @@ def test_run_cannot_pay_over_limit():
         if step["kind"] == "tool_result"
     ]
     assert results[-1].startswith("pay_claim: Refused with HTTP 403: Payment of")
+
+
+def test_run_refers_a_claim_left_undecided():
+    main.run("CLM-1001", "thread-3", StubModel(messages=iter([AIMessage("Done.")])))
+    claim = client.get("/api/claims/CLM-1001").json()
+    assert claim["status"] == "decided"
+    assert claim["decision"]["decision"] == "refer"
+    assert claim["decision"]["reason"] == main.UNDECIDED
+
+
+class FailingModel(StubModel):
+    """A chat model that fails, as a rate-limited model does."""
+
+    def _generate(self, *args, **kwargs):
+        raise RuntimeError("Rate limit exceeded")
+
+
+def test_run_refers_a_claim_when_the_model_fails():
+    with pytest.raises(RuntimeError, match="Rate limit"):
+        main.run("CLM-1001", "thread-4", FailingModel(messages=iter([])))
+    claim = client.get("/api/claims/CLM-1001").json()
+    assert claim["decision"]["decision"] == "refer"
+    assert claim["payment"] is None
 
 
 def test_system_prompt():
@@ -116,5 +140,6 @@ def test_model_name(monkeypatch):
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
     monkeypatch.delenv("MODEL_NAME", raising=False)
     assert main.model().model_name == "openai/gpt-6-luna"
+    assert main.model().max_retries == 10
     monkeypatch.setenv("MODEL_NAME", "openrouter/free")
     assert main.model().model_name == "openrouter/free"

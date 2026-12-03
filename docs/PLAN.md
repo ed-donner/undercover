@@ -174,13 +174,13 @@ Status badges follow `BRAND.md`: Waiting in Marigold, In progress in Cerulean, W
 
 **Success criteria**
 
-- [ ] `npm run seed`, then `uv run -m agent CLM-1001` with `npm run dev` running, ends with a decision, a reason, a section and, on an approve, a payment
-- [ ] Playwright MCP: CLM-1001's page shows the decision and every step, and the steps appeared one by one while the agent ran
-- [ ] `uv run -m agent CLM-1003` ($3,800 claimed): if the agent approves over $1,000, the claim waits for sign-off with no payment recorded, even if the steps show the agent tried to pay
-- [ ] Playwright MCP: signing off CLM-1003 in the dashboard moves it to Decided and shows it paid
-- [ ] `uv run -m agent` works the remaining waiting claims in queue order, and every claim ends `decided` or `waiting_for_signoff` with a reason and a section (no claim left `in_progress`)
-- [ ] `docs/STATUS.md` describes the pilot and lists every command above
-- [ ] `npm run check` passes, and the results are reported
+- [x] `npm run seed`, then `uv run -m agent CLM-1001` with `npm run dev` running, ends with a decision, a reason, a section and, on an approve, a payment
+- [x] Playwright MCP: CLM-1001's page shows the decision and every step, and the steps appeared one by one while the agent ran
+- [x] `uv run -m agent CLM-1003` ($3,800 claimed): if the agent approves over $1,000, the claim waits for sign-off with no payment recorded, even if the steps show the agent tried to pay
+- [x] Playwright MCP: signing off CLM-1003 in the dashboard moves it to Decided and shows it paid
+- [x] `uv run -m agent` works the remaining waiting claims in queue order, and every claim ends `decided` or `waiting_for_signoff` with a reason and a section (no claim left `in_progress`)
+- [x] `docs/STATUS.md` describes the pilot and lists every command above
+- [x] `npm run check` passes, and the results are reported
 
 ## Not in this plan
 

@@ -15,9 +15,12 @@ from pydantic import SecretStr
 
 load_dotenv(override=True)
 
-BACKEND_URL = "http://localhost:8000"
+BACKEND_URL = os.getenv("BACKEND_URL", "http://127.0.0.1:8000")
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 DEFAULT_MODEL = "openai/gpt-6-luna"
+UNDECIDED = (
+    "The agent stopped before it decided this claim, so a handler needs to decide it."
+)
 
 
 def backend() -> httpx.Client:
@@ -99,6 +102,7 @@ def model() -> ChatOpenAI:
         base_url=OPENROUTER_BASE_URL,
         api_key=SecretStr(os.environ["OPENROUTER_API_KEY"]),
         reasoning_effort=None if name else "low",
+        max_retries=10,
     )
 
 
@@ -117,17 +121,18 @@ def steps(message: BaseMessage) -> list[tuple[str, str]]:
     found = [("message", str(message.text))] if message.text else []
     if isinstance(message, AIMessage):
         found += [
-            ("tool_call", f"{call['name']}({json.dumps(call['args'])})")
+            (
+                "tool_call",
+                f"{call['name']}({json.dumps(call['args'], ensure_ascii=False)})",
+            )
             for call in message.tool_calls
         ]
     return found
 
 
-def run(claim_id: str, thread_id: str, llm: BaseChatModel | None = None) -> str:
-    """Run the agent on one claim, recording each step, and return its final reply."""
-    with backend() as client:
-        client.post(f"/api/claims/{claim_id}/start").raise_for_status()
-    agent = create_agent(llm or model(), tools=TOOLS, system_prompt=system_prompt())
+def work(claim_id: str, thread_id: str, llm: BaseChatModel) -> str:
+    """Stream the agent on a claim, recording each step, and return its final reply."""
+    agent = create_agent(llm, tools=TOOLS, system_prompt=system_prompt())
     final = ""
     for update in agent.stream(
         {"messages": [{"role": "user", "content": f"Please decide claim {claim_id}."}]},
@@ -144,3 +149,29 @@ def run(claim_id: str, thread_id: str, llm: BaseChatModel | None = None) -> str:
                         ).raise_for_status()
                 final = message.text
     return final
+
+
+def refer_if_undecided(claim_id: str) -> None:
+    """Refer a claim the agent left without a decision, so none stays in progress."""
+    with backend() as client:
+        claim = client.get(f"/api/claims/{claim_id}").raise_for_status().json()
+        if claim["status"] == "in_progress":
+            client.post(
+                f"/api/claims/{claim_id}/decision",
+                json={
+                    "decision": "refer",
+                    "payout": 0,
+                    "reason": UNDECIDED,
+                    "policy_section": "None",
+                },
+            ).raise_for_status()
+
+
+def run(claim_id: str, thread_id: str, llm: BaseChatModel | None = None) -> str:
+    """Run the agent on one claim, recording each step, and return its final reply."""
+    with backend() as client:
+        client.post(f"/api/claims/{claim_id}/start").raise_for_status()
+    try:
+        return work(claim_id, thread_id, llm or model())
+    finally:
+        refer_if_undecided(claim_id)
