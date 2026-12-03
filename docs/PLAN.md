@@ -74,16 +74,16 @@ The seed reads exactly these files: `company.json`, `plans.json`, `policies.json
 
 **Success criteria**
 
-- [ ] `uv run -m backend.seed` prints that it loaded 25 claims, 50 policies, 49 customers and 3 handlers
-- [ ] pytest: after seeding, `GET /api/claims` returns 25 claims from CLM-1001 to CLM-1025 in queue order, all `waiting`
-- [ ] pytest: `GET /api/claims/CLM-1001` returns the story, 3 items, 4 documents and `amount_claimed` 420.0, with no decision yet
-- [ ] pytest: `GET /api/policies/POL-2001` includes the Premium plan with a $50 deductible and a $800 trip delay maximum; a policy with Electronics Plus lists that add-on and its $1,200 limit
-- [ ] pytest: `GET /api/customers/CUS-3001/history` returns the name and CLM-0412, with no email, phone, address or date of birth
-- [ ] pytest: `GET /api/policy-wording` returns the wording, starting "# UnderCover Travel Insurance: Policy Wording"
-- [ ] pytest: an unknown claim, policy or customer returns 404
-- [ ] pytest: no claim id from `data/security/` (CLM-1901) is in the database, and the seed's list of source files has no path under `data/evals/` or `data/security/`
-- [ ] `curl http://localhost:8000/openapi.json` shows every operation above with its `operation_id`, and no optional parameters
-- [ ] `npm run check:python` passes with coverage at 80% or more
+- [x] `uv run -m backend.seed` prints that it loaded 25 claims, 50 policies, 49 customers and 3 handlers
+- [x] pytest: after seeding, `GET /api/claims` returns 25 claims from CLM-1001 to CLM-1025 in queue order, all `waiting`
+- [x] pytest: `GET /api/claims/CLM-1001` returns the story, 3 items, 4 documents and `amount_claimed` 420.0, with no decision yet
+- [x] pytest: `GET /api/policies/POL-2001` includes the Premium plan with a $50 deductible and a $800 trip delay maximum; a policy with Electronics Plus lists that add-on and its $1,200 limit
+- [x] pytest: `GET /api/customers/CUS-3001/history` returns the name and CLM-0412, with no email, phone, address or date of birth
+- [x] pytest: `GET /api/policy-wording` returns the wording, starting "# UnderCover Travel Insurance: Policy Wording"
+- [x] pytest: an unknown claim, policy or customer returns 404
+- [x] pytest: no claim id from `data/security/` (CLM-1901) is in the database, and the seed's list of source files has no path under `data/evals/` or `data/security/`
+- [x] `curl http://localhost:8000/openapi.json` shows every operation above with its `operation_id`, and no optional parameters
+- [x] `npm run check:python` passes with coverage at 80% or more
 
 ## Phase 2: Decisions, payments and sign-off
 
