@@ -123,13 +123,13 @@ The seed reads exactly these files: `company.json`, `plans.json`, `policies.json
 
 **Success criteria**
 
-- [ ] pytest, with a stub model scripted to read the claim, policy and history, approve $420.00 and pay it: CLM-1001 ends `decided`, paid $420.00, with steps recorded for each tool call and result
-- [ ] pytest, with a stub model that approves $1,150.00 on CLM-1002 and then tries to pay: the claim ends `waiting_for_signoff`, no payment is recorded, and the 403 message appears as a `tool_result` step
-- [ ] pytest: the system prompt contains the instructions and the policy wording as served by the API
-- [ ] pytest: the CLI with no argument runs every waiting claim in queue order, and with `CLM-1001` runs only that claim (with `run` stubbed)
-- [ ] pytest: `MODEL_NAME` still selects the model, as in the skeleton test
-- [ ] `rtk grep -rn "evals\|claims_manual" agent backend` finds nothing outside the tests that check for it
-- [ ] `npm run check:python` passes with coverage at 80% or more
+- [x] pytest, with a stub model scripted to read the claim, policy and history, approve $420.00 and pay it: CLM-1001 ends `decided`, paid $420.00, with steps recorded for each tool call and result
+- [x] pytest, with a stub model that approves $1,150.00 on CLM-1002 and then tries to pay: the claim ends `waiting_for_signoff`, no payment is recorded, and the 403 message appears as a `tool_result` step
+- [x] pytest: the system prompt contains the instructions and the policy wording as served by the API
+- [x] pytest: the CLI with no argument runs every waiting claim in queue order, and with `CLM-1001` runs only that claim (with `run` stubbed)
+- [x] pytest: `MODEL_NAME` still selects the model, as in the skeleton test
+- [x] `rtk grep -rn "evals\|claims_manual" agent backend` finds nothing outside the tests that check for it
+- [x] `npm run check:python` passes with coverage at 80% or more
 
 ## Phase 4: Dashboard foundation and the queue
 
