@@ -157,14 +157,14 @@ Status badges follow `BRAND.md`: Waiting in Marigold, In progress in Cerulean, W
 
 **Success criteria**
 
-- [ ] vitest: the claim page shows the story, items, documents, policy and history, and shows "No decision yet" before the agent runs
-- [ ] vitest: a decided claim shows the decision, the reason, the section and the payout; a claim waiting for sign-off shows the sign-off panel, and signing off calls `sign_off` with the chosen handler
-- [ ] vitest: steps render in order, and an in-progress claim polls again
-- [ ] vitest: the instructions page shows the instructions text and no edit controls
-- [ ] e2e: the queue lists 25 claims; opening CLM-1001 shows its story and items
-- [ ] e2e: after the test drives CLM-1002 through the API (start, two steps, approve $1,150.00, a payment attempt that gets 403), the claim page shows Waiting for sign-off and the steps; signing off as Dana Whitfield in the page moves it to Decided and shows it paid
-- [ ] e2e: the instructions page shows the agent's instructions
-- [ ] `npm run check` passes in full
+- [x] vitest: the claim page shows the story, items, documents, policy and history, and shows "No decision yet" before the agent runs
+- [x] vitest: a decided claim shows the decision, the reason, the section and the payout; a claim waiting for sign-off shows the sign-off panel, and signing off calls `sign_off` with the chosen handler
+- [x] vitest: steps render in order, and an in-progress claim polls again
+- [x] vitest: the instructions page shows the instructions text and no edit controls
+- [x] e2e: the queue lists 25 claims; opening CLM-1001 shows its story and items
+- [x] e2e: after the test drives CLM-1002 through the API (start, two steps, approve $1,150.00, a payment attempt that gets 403), the claim page shows Waiting for sign-off and the steps; signing off as Dana Whitfield in the page moves it to Decided and shows it paid
+- [x] e2e: the instructions page shows the agent's instructions
+- [x] `npm run check` passes in full
 
 ## Phase 6: A real run and the hand-over
 
