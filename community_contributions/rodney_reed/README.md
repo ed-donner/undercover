@@ -55,10 +55,27 @@ These failed the screen (one run each, stopped at 11 wrong):
 4. **Solar is cheap, but it makes the costly kind of mistake.** It got 44 of 45 routine claims right across its 3 runs, but only 6 of 15 hard ones, against Luna's 12. Its most frequent miss is approving a trip delay where the carrier's letter leaves out the cause, where the handler referred. A wrong approval pays out money the policy doesn't owe.
 5. **The margin is thin.** Solar's worst run is 16, one above the target. For a production choice I would run it more often and weigh the kinds of mistakes as well as the count.
 
+## Part 2: Solar on Varun Singh's lean agent
+
+Varun Singh's lean agent (`community_contributions/varun_singh/`) changed the agent instead of the model, and left open which is the cheapest model that runs it. [`week1day2_solar_lean_agent.ipynb`](week1day2_solar_lean_agent.ipynb) runs his best version ("6 + fixes, short wording") on Solar and Luna, using his code unchanged. Each ran 3 times on each set.
+
+| Agent | Model | Queue runs | Held-out runs | Cost a run (held-out) |
+|---|---|---|---|---|
+| Lab's agent | Solar | 16, 17, 17 | 17 | $0.0027 |
+| Lab's agent | Luna | 19, 16, 18 | 19 | $0.0086 |
+| **Lean agent** | **Solar** | **23, 25, 24** | **23, 24, 23** | **$0.0028** |
+| Lean agent | Luna | 23, 24, 22 | 22, 22, 22 | $0.0047 |
+
+- **The agent mattered more than the model.** On the lean agent, Solar's worst run rose from 16 to 23 at the same cost, level with Luna at about 40% less.
+- **It fixed Solar's weak spots.** Solar's hard claims went from 2 to 5 of 5, and its wrong approvals on the queue from 15 to 0 over 3 runs.
+- **It holds on unseen claims:** the worst run is 23 on both the queue and the held-out set.
+- **My Luna numbers reproduce Varun's.**
+- **The trade-off is speed:** a run took about 100 seconds against 15 for Luna, with 5 claims at a time.
+
 ## Running it
 
-[`week1day2_cheapest_agent.ipynb`](week1day2_cheapest_agent.ipynb) runs from this folder on the course's `.venv` kernel.
+Both notebooks run from this folder on the course's `.venv` kernel. The lean notebook reads the lab agent's runs from `results/` for its comparison.
 
-- **Paid.** Set `RUN_PAID = True` to call the models; `BUDGET` stops spending at $1. Each finished run is saved in `results/`.
-- **Free.** With `RUN_PAID = False` (the default), it only reads saved runs from `results/` and makes no paid calls. My runs aren't in this PR, so a fresh copy needs one paid run first; the numbers above come from them.
+- **Paid.** Set `RUN_PAID = True` to call the models. In the sweep, `BUDGET` stops spending at $1. Each finished run is saved in `results/` or `results_lean/`.
+- **Free.** With `RUN_PAID = False` (the default), a notebook only reads saved runs and makes no paid calls. My runs aren't in this PR, so a fresh copy needs one paid run first; the numbers above come from them.
 - **Caveat.** The candidate list comes from OpenRouter's live prices, so a later run may screen different models.
