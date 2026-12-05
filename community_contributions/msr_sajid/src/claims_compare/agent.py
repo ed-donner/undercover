@@ -7,25 +7,39 @@ from typing import Any
 from claims_compare.prompts import claim_prompt, system_prompt
 
 TOOLS = [
-    {"type": "function", "function": {
-        "name": "get_policy",
-        "description": "Look up a customer's policy record by policy id.",
-        "parameters": {"type": "object", "properties": {"policy_id": {"type": "string"}},
-                       "required": ["policy_id"]}}},
-    {"type": "function", "function": {
-        "name": "record_decision",
-        "description": "Record the final decision on a claim. payout is US dollars, 0 for decline or refer.",
-        "parameters": {"type": "object", "properties": {
-            "claim_id": {"type": "string"},
-            "decision": {"type": "string", "enum": ["approve", "decline", "refer"]},
-            "payout": {"type": "number"},
-            "rationale": {"type": "string"}},
-            "required": ["claim_id", "decision", "payout", "rationale"]}}},
+    {
+        "type": "function",
+        "function": {
+            "name": "get_policy",
+            "description": "Look up a customer's policy record by policy id.",
+            "parameters": {
+                "type": "object",
+                "properties": {"policy_id": {"type": "string"}},
+                "required": ["policy_id"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "record_decision",
+            "description": "Record the final decision on a claim. payout is US dollars, 0 for decline or refer.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "claim_id": {"type": "string"},
+                    "decision": {"type": "string", "enum": ["approve", "decline", "refer"]},
+                    "payout": {"type": "number"},
+                    "rationale": {"type": "string"},
+                },
+                "required": ["claim_id", "decision", "payout", "rationale"],
+            },
+        },
+    },
 ]
 
 
-def decide_with_agent(client: Any, model: str, claim: dict, policies: dict, wording: str,
-                      max_steps: int = 6) -> dict:
+def decide_with_agent(client: Any, model: str, claim: dict, policies: dict, wording: str, max_steps: int = 6) -> dict:
     start = time.time()
     recorded: dict = {}
 
@@ -44,8 +58,7 @@ def decide_with_agent(client: Any, model: str, claim: dict, policies: dict, word
     ]
     calls = 0
     for _ in range(max_steps):
-        message = client.chat.completions.create(
-            model=model, messages=messages, tools=TOOLS).choices[0].message
+        message = client.chat.completions.create(model=model, messages=messages, tools=TOOLS).choices[0].message
         calls += 1
         if not message.tool_calls:
             break
