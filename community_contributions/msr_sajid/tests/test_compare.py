@@ -41,16 +41,20 @@ def test_scoring_allows_a_dollar_of_slack():
 
 
 def test_single_call_returns_the_parsed_decision():
-    parsed = SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(
-        parsed=ClaimDecision(rationale="r", decision="approve", payout=250)))])
+    parsed = SimpleNamespace(
+        choices=[
+            SimpleNamespace(
+                message=SimpleNamespace(parsed=ClaimDecision(rationale="r", decision="approve", payout=250))
+            )
+        ]
+    )
     out = decide_single(FakeClient(parsed=parsed), "m", CLAIM, {}, "wording")
     assert (out["decision"], out["payout"], out["calls"]) == ("approve", 250, 1)
 
 
 def test_agent_looks_up_policy_then_records():
     record = {"claim_id": "C-001", "decision": "approve", "payout": 250, "rationale": "r"}
-    client = FakeClient([tool_reply("get_policy", {"policy_id": "P-1"}),
-                         tool_reply("record_decision", record, "t2")])
+    client = FakeClient([tool_reply("get_policy", {"policy_id": "P-1"}), tool_reply("record_decision", record, "t2")])
     out = decide_with_agent(client, "m", CLAIM, load_policies(), "wording")
     assert (out["decision"], out["payout"], out["calls"]) == ("approve", 250.0, 2)
 
