@@ -41,9 +41,20 @@ def main(argv: list[str] | None = None) -> int:
         print(row)
     for s, a in zip(single, agent, strict=True):
         label = labels[s["claim_id"]]
-        print(s["claim_id"], "expected", label["decision"], label["payout"],
-              "| single", s["decision"], s["payout"], is_right(s, label),
-              "| agent", a["decision"], a["payout"], is_right(a, label))
+        print(
+            s["claim_id"],
+            "expected",
+            label["decision"],
+            label["payout"],
+            "| single",
+            s["decision"],
+            s["payout"],
+            is_right(s, label),
+            "| agent",
+            a["decision"],
+            a["payout"],
+            is_right(a, label),
+        )
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps({"model": args.model, "single": single, "agent": agent}, indent=2))
