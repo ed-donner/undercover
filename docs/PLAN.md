@@ -139,19 +139,19 @@ Success criteria:
 
 Builds the rest of what the team needs to see.
 
-- **Live steps** on the claim page: a numbered list of the agent's steps, refreshed every two seconds while the claim is in progress and stopping when it is not. Tool calls show the tool's name and inputs, tool results are folded and open on click, and the agent's messages show in full.
+- **Live steps** on the claim page: a numbered list of the agent's steps, refreshed every two seconds until the claim is settled (decided or waiting for sign-off) and the agent's final reply is in, so the page also catches a claim the agent picks up while it is open, and the payment and reply that follow the decision. It stops refreshing after an error, such as an unknown claim. Tool calls show the tool's name and inputs, tool results are folded and open on click, and the agent's messages show in full.
 - **Sign-off** on a claim waiting for sign-off: the payout, a choice of handler and a Sign off button. After signing off the page shows the payment as paid, with who signed off.
 - **The agent's instructions** (`/instructions`): the Markdown rendered read-only, linked from the header.
 - A small header with the UnderCover name and links to the queue and the instructions.
 
 Success criteria:
 
-- [ ] Vitest tests cover the steps list, its folding and its polling (with fake timers), the sign-off form and the call it makes, including an error from the backend, and the instructions page.
-- [ ] Browser: tool calls show their name and inputs, tool results open on click, and `browser_console_messages` shows no errors.
-- [ ] `npm run check:ts` passes.
-- [ ] Checked with the Playwright MCP server: while `uv run -m agent CLM-1001` runs, the claim page shows the status move to In progress and the steps appear one by one, then the decision.
-- [ ] Checked with the Playwright MCP server: on a claim waiting for sign-off, choosing a handler and signing off shows the payment as paid and the claim as Decided, and the queue shows the new status.
-- [ ] The instructions page shows the same text as `backend/instructions.md`, with no way to edit it.
+- [x] Vitest tests cover the steps list, its folding and its polling (with fake timers), the sign-off form and the call it makes, including an error from the backend, and the instructions page.
+- [x] Browser: tool calls show their name and inputs, tool results open on click, and `browser_console_messages` shows no errors.
+- [x] `npm run check:ts` passes.
+- [x] Checked with the Playwright MCP server: while `uv run -m agent CLM-1001` runs, the claim page shows the status move to In progress and the steps appear one by one, then the decision.
+- [x] Checked with the Playwright MCP server: on a claim waiting for sign-off, choosing a handler and signing off shows the payment as paid and the claim as Decided, and the queue shows the new status.
+- [x] The instructions page shows the same text as `backend/instructions.md`, with no way to edit it.
 
 ## Phase 6: End-to-end tests, the full run, and the docs
 

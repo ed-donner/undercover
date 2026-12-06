@@ -331,3 +331,107 @@ tfoot td {
   padding: 0.6rem 1rem;
   background: var(--code-bg);
 }
+
+.steps {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.step {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 1rem;
+  background: var(--code-bg);
+  border-radius: 12px;
+  padding: 0.75rem 1rem;
+}
+
+.step-time {
+  font-size: 0.8rem;
+  padding-top: 0.15rem;
+}
+
+.step-title {
+  margin: 0;
+  font-weight: 600;
+}
+
+summary.step-title {
+  cursor: pointer;
+}
+
+.step-content {
+  margin: 0.5rem 0 0;
+  font-size: 0.8rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 24rem;
+  overflow-y: auto;
+}
+
+.step-message p {
+  margin: 0.25rem 0 0;
+}
+
+.sign-off {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.sign-off h3 {
+  margin: 0;
+}
+
+.sign-off select,
+.sign-off button {
+  font: inherit;
+  padding: 0.55rem 0.8rem;
+  border-radius: 10px;
+}
+
+.sign-off select {
+  border: 1px solid var(--quiet);
+  background: var(--panel);
+  color: var(--ink);
+}
+
+.sign-off button {
+  border: none;
+  background: var(--midnight);
+  color: #ffffff;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sign-off button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+@media (prefers-color-scheme: dark) {
+  .sign-off button {
+    background: var(--sea-green);
+    color: var(--midnight);
+  }
+}
+
+.error {
+  color: var(--raspberry);
+  font-weight: 600;
+  margin: 0;
+}
+
+.instructions h1 {
+  font-size: 1.4rem;
+}
+
+.instructions h2 {
+  margin-top: 1.5rem;
+}
+
+.instructions li {
+  margin-bottom: 0.35rem;
+}

@@ -5,9 +5,10 @@ import { date, money, statusLabels, statusOrder, words } from "../format";
 import { usePolling } from "../usePolling";
 
 export const QUEUE_REFRESH_MS = 3000;
+const always = () => QUEUE_REFRESH_MS;
 
 export function QueuePage() {
-  const { data: claims, error } = usePolling(api.claims, QUEUE_REFRESH_MS);
+  const { data: claims, error } = usePolling(api.claims, always);
 
   if (error) return <p className="message">The queue could not be loaded.</p>;
   if (!claims) return <p className="message">Loading the queue…</p>;

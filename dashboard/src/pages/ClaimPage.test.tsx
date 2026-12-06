@@ -89,6 +89,9 @@ it("shows an approval waiting for sign-off", async () => {
     ),
   ).toBeDefined();
   expect(screen.getAllByText("Waiting for sign-off").length).toBeGreaterThan(0);
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "The handlers could not be loaded.",
+  );
 });
 
 it("shows an approval not paid yet", async () => {

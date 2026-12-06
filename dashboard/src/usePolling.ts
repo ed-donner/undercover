@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
-import { ApiError } from "./api";
 
 export interface Loaded<T> {
   data: T | null;
-  error: ApiError | Error | null;
+  error: Error | null;
   reload: () => void;
 }
 
+/** Load data, then again every `every(data)` milliseconds, until that is null or loading fails. */
 export function usePolling<T>(
   load: () => Promise<T>,
-  intervalMs: number | null,
+  every: (data: T | null) => number | null,
 ): Loaded<T> {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<Error | null>(null);
@@ -17,6 +17,7 @@ export function usePolling<T>(
   const reload = useCallback(() => {
     setTick((n) => n + 1);
   }, []);
+  const intervalMs = error ? null : every(data);
 
   useEffect(() => {
     let active = true;

@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 import { Link, useParams } from "react-router";
-import { api, ApiError } from "../api";
+import { api, ApiError, type ClaimDetail } from "../api";
 import {
   ClaimFacts,
   Documents,
@@ -9,13 +9,28 @@ import {
   PolicyPanel,
 } from "../components/ClaimPanels";
 import { DecisionPanel } from "../components/DecisionPanel";
+import { SignOffForm } from "../components/SignOffForm";
 import { StatusBadge } from "../components/StatusBadge";
+import { StepList } from "../components/StepList";
 import { usePolling } from "../usePolling";
+
+export const CLAIM_REFRESH_MS = 2000;
+
+/** Refresh until the claim is settled and the agent has given its final reply. */
+function whileOpen(detail: ClaimDetail | null): number | null {
+  if (!detail) return CLAIM_REFRESH_MS;
+  const settled = ["awaiting_sign_off", "decided"].includes(
+    detail.claim.status,
+  );
+  const last = detail.steps.at(-1);
+  const finished = last === undefined || last.kind === "message";
+  return settled && finished ? null : CLAIM_REFRESH_MS;
+}
 
 export function ClaimPage() {
   const { claimId = "" } = useParams();
   const load = useCallback(() => api.claim(claimId), [claimId]);
-  const { data: detail, error } = usePolling(load, null);
+  const { data: detail, error, reload } = usePolling(load, whileOpen);
 
   if (error instanceof ApiError && error.status === 404) {
     return (
@@ -49,6 +64,16 @@ export function ClaimPage() {
         </div>
         <div className="column">
           <DecisionPanel detail={detail} />
+          {detail.claim.status === "awaiting_sign_off" && detail.decision && (
+            <section className="panel" aria-label="Sign-off">
+              <SignOffForm
+                claimId={detail.claim.claim_id}
+                payout={detail.decision.payout}
+                onSignedOff={reload}
+              />
+            </section>
+          )}
+          <StepList steps={detail.steps} />
           <PolicyPanel detail={detail} />
           <HistoryPanel detail={detail} />
         </div>
