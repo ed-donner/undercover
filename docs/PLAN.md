@@ -81,15 +81,15 @@ Rules the backend enforces:
 
 Success criteria:
 
-- [ ] Tests walk each path: approve under the limit and pay; decline; refer; approve over the limit, try to pay (409), sign off, and see the payment recorded with the handler's id.
-- [ ] Tests show `pay_claim` refuses: a claim over the limit without sign-off, an amount different from the payout, a second payment, a declined or referred claim, and a claim with no decision.
-- [ ] A payout of exactly $1,000.00 is paid without sign-off; $1,000.01 needs one.
-- [ ] `record_decision` on a waiting or decided claim returns 409; an approval with a zero payout returns 422.
-- [ ] `sign_off_claim` with an unknown handler returns 404, and on a claim not awaiting sign-off returns 409.
-- [ ] `grep -rn 1000 backend --include=*.py` finds nothing outside `backend/tests/`: the limit comes only from `company.json`.
-- [ ] `GET /api/claims/{id}` shows the decision, the payment and the steps in order.
-- [ ] With the backend running, the same over-the-limit sequence done with `curl` gives the same responses.
-- [ ] `npm run check:python` passes.
+- [x] Tests walk each path: approve under the limit and pay; decline; refer; approve over the limit, try to pay (409), sign off, and see the payment recorded with the handler's id.
+- [x] Tests show `pay_claim` refuses: a claim over the limit without sign-off, an amount different from the payout, a second payment, a declined or referred claim, and a claim with no decision.
+- [x] A payout of exactly $1,000.00 is paid without sign-off; $1,000.01 needs one.
+- [x] `record_decision` on a waiting or decided claim returns 409; an approval with a zero payout returns 422.
+- [x] `sign_off_claim` with an unknown handler returns 404, and on a claim not awaiting sign-off returns 409.
+- [x] `grep -rn 1000 backend --include=*.py` finds nothing outside `backend/tests/`: the limit comes only from `company.json`.
+- [x] `GET /api/claims/{id}` shows the decision, the payment and the steps in order.
+- [x] With the backend running, the same over-the-limit sequence done with `curl` gives the same responses.
+- [x] `npm run check:python` passes.
 
 ## Phase 3: The UnderCover Agent
 

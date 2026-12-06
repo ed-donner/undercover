@@ -1,6 +1,6 @@
 # Status
 
-The claims pilot in `docs/PLAN.md` is in progress: phase 1 of 6 is done.
+The claims pilot in `docs/PLAN.md` is in progress: phases 1 and 2 of 6 are done.
 
 ## Running it
 
@@ -9,7 +9,7 @@ The claims pilot in `docs/PLAN.md` is in progress: phase 1 of 6 is done.
 
 ## Built
 
-- `backend/`: a SQLite database at `undercover.db` (or the path in `UNDERCOVER_DB`), seeded from `data/` on startup when it is missing. It never reads `data/evals/`. Read operations: `health`, `list_claims`, `get_claim`, `get_policy_wording`, `get_instructions` and `list_handlers`. A test checks every operation has an `operation_id`, a one-line docstring and no optional inputs.
+- `backend/`: a SQLite database at `undercover.db` (or the path in `UNDERCOVER_DB`), seeded from `data/` on startup when it is missing. It never reads `data/evals/`. Read operations: `health`, `list_claims`, `get_claim`, `get_policy_wording`, `get_instructions` and `list_handlers`. Workflow operations: `start_claim`, `add_step`, `record_decision`, `pay_claim` and `sign_off_claim`. A claim moves from waiting to in progress to decided, or to awaiting sign-off when an approval pays more than the limit in `company.json` ($1,000). `pay_claim` refuses such a payout with a 409 until a handler signs off, and the sign-off pays it. It also refuses a claim that was not approved, a different amount and a second payment. A test checks every operation has an `operation_id`, a one-line docstring and no optional inputs.
 - `agent/`: still the hello-world skeleton, `run(claim_id, thread_id)` with one tool that calls the health route.
 - `dashboard/`: still one page that shows whether the backend is up.
 - `e2e/`: one test of that page.
