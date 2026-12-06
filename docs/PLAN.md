@@ -167,11 +167,11 @@ Adds the claim page.
 
 Success criteria:
 
-- [ ] Vitest tests cover a waiting claim, an in-progress claim with steps, a decided claim, a paid claim and the sign-off flow, including a refused sign-off
-- [ ] An e2e test drives `CLM-1001` through the API as the agent would (start, steps, decline) and sees the decision, reason, section and steps on its page
-- [ ] An e2e test approves `CLM-1003` for $3,800 through the API, has its payment refused, signs it off as Dana Whitfield in the dashboard, and sees it Decided and paid $3,800.00
-- [ ] In the browser through the Playwright MCP server: while a real `uv run -m agent CLM-1002` runs, the claim page shows the steps appear one by one, then the decision. If it's approved over $1,000, signing off in the page pays it
-- [ ] `npm run check:ts` and `npm run e2e` pass
+- [x] Vitest tests cover a waiting claim, an in-progress claim with steps, a decided claim, a paid claim and the sign-off flow, including a refused sign-off
+- [x] An e2e test drives `CLM-1001` through the API as the agent would (start, steps, decline) and sees the decision, reason, section and steps on its page
+- [x] An e2e test approves `CLM-1003` for $3,800 through the API, has its payment refused, signs it off as Dana Whitfield in the dashboard, and sees it Decided and paid $3,800.00
+- [x] In the browser through the Playwright MCP server: while a real `uv run -m agent CLM-1002` runs, the claim page shows the steps appear one by one, then the decision. If it's approved over $1,000, signing off in the page pays it
+- [x] `npm run check:ts` and `npm run e2e` pass
 
 ## Phase 6: The whole queue, docs and the final check
 

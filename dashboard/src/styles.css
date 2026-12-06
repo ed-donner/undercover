@@ -254,3 +254,105 @@ button:disabled {
   color: var(--raspberry);
   font-weight: 600;
 }
+
+.claim-head {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.claim-head h1 {
+  margin: 0;
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 2rem;
+  margin: 1rem 0 1.5rem;
+}
+
+.facts dt {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.facts dd {
+  margin: 0.15rem 0 0;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: 1fr 1.25fr;
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.decision {
+  font-size: 1.35rem;
+  margin: 0 0 0.5rem;
+}
+
+.payment {
+  font-weight: 600;
+}
+
+.sign-off {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.step {
+  display: grid;
+  grid-template-columns: 6.5rem 1fr;
+  gap: 0.5rem;
+  padding: 0.45rem 0;
+}
+
+.step-result span:last-child {
+  color: var(--raspberry);
+  font-weight: 600;
+}
+
+.step-reply span:last-child {
+  font-family: "Instrument Serif", serif;
+  font-size: 1.15rem;
+}
+
+.working {
+  font-size: 0.8rem;
+  font-weight: 600;
+  background: var(--marigold);
+  color: var(--midnight);
+  border-radius: 999px;
+  padding: 0.15rem 0.6rem;
+  margin-left: 0.5rem;
+}
+
+.story {
+  line-height: 1.6;
+}
+
+.document h3 {
+  font-size: 0.95rem;
+  margin: 1rem 0 0.25rem;
+}
+
+.document p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.total td {
+  font-weight: 600;
+}
