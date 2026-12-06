@@ -163,11 +163,11 @@ def work_queue(claim_ids: list[str], llm: BaseChatModel | None = None) -> Counte
         try:
             run(claim_id, str(uuid4()), llm)
         except Exception as error:
-            print(f"{claim_id}  failed  {error}")
+            print(f"{claim_id}  failed  {error}", flush=True)
             counts["failed"] += 1
             continue
         decision, line = outcome(claim_id)
-        print(line)
+        print(line, flush=True)
         counts[decision] += 1
     summary = ", ".join(f"{count} {name}" for name, count in counts.items())
     noun = "claim" if len(claim_ids) == 1 else "claims"

@@ -163,11 +163,11 @@ Makes the end-to-end tests cover the pilot, runs it on the queue, and brings the
 
 Success criteria:
 
-- [ ] `npm run e2e` passes while `npm run dev` is also running, and the dev database is unchanged afterwards.
-- [ ] `uv run -m backend.seed`, then `uv run -m agent` with the backend running, works every waiting claim in queue order, leaving each one decided or waiting for sign-off. (This uses about 25 model calls' worth of a run; with `MODEL_NAME=openrouter/free` it costs nothing.)
-- [ ] Checked with the Playwright MCP server: after the run, the queue shows no waiting claims, and the claims over $1,000 that the agent approved show Waiting for sign-off with no payment.
-- [ ] `docs/STATUS.md` is up to date and every command in it works as written.
-- [ ] `npm run check` passes in full.
+- [x] `npm run e2e` passes while `npm run dev` is also running, and the dev database is unchanged afterwards.
+- [x] `uv run -m backend.seed`, then `uv run -m agent` with the backend running, works every waiting claim in queue order, leaving each one decided or waiting for sign-off. (This uses about 25 model calls' worth of a run; with `MODEL_NAME=openrouter/free` it costs nothing.)
+- [x] Checked with the Playwright MCP server: after the run, the queue shows no waiting claims, and the claims over $1,000 that the agent approved show Waiting for sign-off with no payment.
+- [x] `docs/STATUS.md` is up to date and every command in it works as written.
+- [x] `npm run check` passes in full.
 
 ## Not in this plan
 
