@@ -106,13 +106,13 @@ As the agent works, `run()` posts each step to the backend. The instructions in 
 
 Success criteria:
 
-- [ ] Stub-model tests (no real model) drive `run()` through a full approval under the limit, a decline, and an approval over the limit where `pay_claim` is refused; each ends with the right claim state and the steps recorded in the backend.
-- [ ] A test shows the agent's tools only call the backend's API, using the backend app in a test client, as the current tests do.
-- [ ] A test of `__main__` shows that with no argument it works only waiting claims, in queue order, and with an id it works that one claim.
-- [ ] A stub-model test of the queue run shows one printed line per claim and the counts, and when one claim fails it reports the failure and still works the claims after it.
-- [ ] `npm run check:python` passes with coverage at 80% or more.
-- [ ] With `OPENROUTER_API_KEY` in `.env` and the backend running, `uv run -m agent CLM-1001` records a decision with a reason and a policy section, and `GET /api/claims/CLM-1001` shows it with its steps.
-- [ ] A live run on a claim the agent approves for more than $1,000 leaves it at `awaiting_sign_off` with no payment, and its steps show the blocked payment.
+- [x] Stub-model tests (no real model) drive `run()` through a full approval under the limit, a decline, and an approval over the limit where `pay_claim` is refused; each ends with the right claim state and the steps recorded in the backend.
+- [x] A test shows the agent's tools only call the backend's API, using the backend app in a test client, as the current tests do.
+- [x] A test of `__main__` shows that with no argument it works only waiting claims, in queue order, and with an id it works that one claim.
+- [x] A stub-model test of the queue run shows one printed line per claim and the counts, and when one claim fails it reports the failure and still works the claims after it.
+- [x] `npm run check:python` passes with coverage at 80% or more.
+- [x] With `OPENROUTER_API_KEY` in `.env` and the backend running, `uv run -m agent CLM-1001` records a decision with a reason and a policy section, and `GET /api/claims/CLM-1001` shows it with its steps.
+- [x] A live run on a claim the agent approves for more than $1,000 leaves it at `awaiting_sign_off` with no payment, and its steps show the blocked payment.
 
 ## Phase 4: Dashboard, the queue and the claim
 
