@@ -1,36 +1,31 @@
 """The UnderCover Agent."""
 
+import json
 import os
+from collections import defaultdict
+from typing import Any
 
-import httpx
 from dotenv import load_dotenv
 from langchain.agents import create_agent
 from langchain_core.language_models import BaseChatModel
-from langchain_core.tools import tool
+from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
 from langchain_openai import ChatOpenAI
 from pydantic import SecretStr
 
+from agent.tools import TOOLS, send
+
 load_dotenv(override=True)
 
-BACKEND_URL = "http://localhost:8000"
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 DEFAULT_MODEL = "openai/gpt-6-luna"
-SYSTEM_PROMPT = """You are the UnderCover Agent.
-Check that the backend is running, then say hello."""
-
-
-def backend() -> httpx.Client:
-    """Return a client for the UnderCover backend."""
-    return httpx.Client(base_url=BACKEND_URL, timeout=10)
-
-
-@tool
-def check_backend() -> str:
-    """Check whether the UnderCover backend is running."""
-    with backend() as client:
-        response = client.get("/api/health")
-    response.raise_for_status()
-    return response.json()["status"]
+LABELS = {
+    "get_claim": "Reading claim {claim_id}",
+    "get_policy": "Reading policy {policy_id}",
+    "get_claim_history": "Reading the customer's claim history",
+    "get_policy_wording": "Reading the policy wording",
+    "record_decision": "Recording the decision: {decision}, {payout}",
+    "pay_claim": "Paying {amount}",
+}
 
 
 def model() -> ChatOpenAI:
@@ -44,13 +39,55 @@ def model() -> ChatOpenAI:
     )
 
 
+def money(value: object) -> str:
+    """Format an amount in US dollars."""
+    return f"${value:,.2f}" if isinstance(value, int | float) else str(value)
+
+
+def label(name: str, args: dict[str, Any]) -> str:
+    """Describe a tool call in plain words for the handlers."""
+    values = {
+        key: money(value) if key in {"payout", "amount"} else value
+        for key, value in args.items()
+    }
+    return LABELS.get(name, f"Calling {name}").format_map(defaultdict(str, values))
+
+
+def record(claim_id: str, kind: str, text: str) -> None:
+    """Record a step of the run in the backend."""
+    body = {"kind": kind, "text": text}
+    send("POST", f"/api/claims/{claim_id}/steps", body).raise_for_status()
+
+
+def record_message(claim_id: str, message: BaseMessage) -> None:
+    """Record what a message from the run shows the agent doing."""
+    if isinstance(message, AIMessage):
+        if message.text:
+            record(claim_id, "reply", message.text)
+        for tool_call in message.tool_calls:
+            record(claim_id, "action", label(tool_call["name"], tool_call["args"]))
+    elif isinstance(message, ToolMessage):
+        if message.status == "error":
+            record(claim_id, "result", message.text)
+        elif message.text.startswith('{"detail":'):
+            record(claim_id, "result", str(json.loads(message.text)["detail"]))
+
+
 def run(claim_id: str, thread_id: str, llm: BaseChatModel | None = None) -> str:
-    """Run the agent on one claim and return its final reply."""
-    agent = create_agent(
-        llm or model(), tools=[check_backend], system_prompt=SYSTEM_PROMPT
-    )
-    result = agent.invoke(
-        {"messages": [{"role": "user", "content": f"Claim {claim_id}"}]},
+    """Work one claim, recording each step, and return the agent's final reply."""
+    instructions = send("GET", "/api/instructions").raise_for_status().json()["text"]
+    start = {"thread_id": thread_id}
+    send("POST", f"/api/claims/{claim_id}/start", start).raise_for_status()
+    agent = create_agent(llm or model(), tools=TOOLS, system_prompt=instructions)
+    reply = ""
+    for update in agent.stream(
+        {"messages": [{"role": "user", "content": f"Decide claim {claim_id}."}]},
         config={"configurable": {"thread_id": thread_id}},
-    )
-    return result["messages"][-1].text
+        stream_mode="updates",
+    ):
+        for node in update.values():
+            for message in (node or {}).get("messages", []):
+                record_message(claim_id, message)
+                if isinstance(message, AIMessage) and message.text:
+                    reply = message.text
+    return reply

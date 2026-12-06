@@ -128,14 +128,14 @@ Replaces the hello-world agent with one that works a claim end to end.
 
 Success criteria:
 
-- [ ] `uv run pytest agent` passes with a stub model and the backend's test client, never a real model
-- [ ] A stub run approves a claim under $1,000 and pays it; the claim ends `decided` and paid, with its steps recorded in order
-- [ ] A stub run approves a claim over $1,000 and then tries to pay; the payment is refused, the refusal is a recorded step, and the claim ends `awaiting_sign_off` unpaid
-- [ ] A stub run declines a claim; it ends `decided` with no payment
-- [ ] A test of the CLI with the queue works only `waiting` claims, in order
-- [ ] A test checks that the tools are exactly the six listed and that the system prompt comes from `GET /api/instructions`
-- [ ] With the backend running on a fresh database, a real run of `uv run -m agent CLM-1001` (this costs a little API spend) prints a decision, and `GET /api/claims/CLM-1001` shows that decision with a reason and a policy section, and its steps
-- [ ] `npm run check:python` passes
+- [x] `uv run pytest agent` passes with a stub model and the backend's test client, never a real model
+- [x] A stub run approves a claim under $1,000 and pays it; the claim ends `decided` and paid, with its steps recorded in order
+- [x] A stub run approves a claim over $1,000 and then tries to pay; the payment is refused, the refusal is a recorded step, and the claim ends `awaiting_sign_off` unpaid
+- [x] A stub run declines a claim; it ends `decided` with no payment
+- [x] A test of the CLI with the queue works only `waiting` claims, in order
+- [x] A test checks that the tools are exactly the six listed and that the system prompt comes from `GET /api/instructions`
+- [x] With the backend running on a fresh database, a real run of `uv run -m agent CLM-1001` (this costs a little API spend) prints a decision, and `GET /api/claims/CLM-1001` shows that decision with a reason and a policy section, and its steps
+- [x] `npm run check:python` passes
 
 ## Phase 4: The dashboard's queue and instructions
 
