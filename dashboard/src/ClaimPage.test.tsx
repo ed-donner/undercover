@@ -209,9 +209,9 @@ it("says when a sign-off is refused", async () => {
     ),
   });
   render(<ClaimPage claimId="CLM-1003" />);
-  fireEvent.change(await screen.findByLabelText("Signing off as"), {
-    target: { value: "HND-01" },
-  });
+  const handler = await screen.findByLabelText("Signing off as");
+  await screen.findByRole("option", { name: "Dana Whitfield" });
+  fireEvent.change(handler, { target: { value: "HND-01" } });
   fireEvent.click(screen.getByRole("button", { name: /Sign off/ }));
   expect((await screen.findByRole("alert")).textContent).toBe(
     "Claim CLM-1003 is decided, so there is nothing to sign off.",

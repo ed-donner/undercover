@@ -183,11 +183,11 @@ Runs the pilot end to end and leaves it documented.
 
 Success criteria:
 
-- [ ] `uv run -m backend.seed`, then `uv run -m agent` (this works 25 claims with the real model, a small API spend), prints a decision for each of the 25 claims
-- [ ] Afterwards no claim is `waiting` or `in_progress`. Every claim approved over $1,000 is `awaiting_sign_off` with no payment, and every other approval is paid
-- [ ] In the browser through the Playwright MCP server: the queue's tiles add up to 25, and opening a decided claim, a referred claim and one waiting for sign-off shows each in full
-- [ ] `docs/STATUS.md` lists what's built and the commands above
-- [ ] `npm run check` passes: ruff, pyright, pytest at 80% or more, ESLint, Prettier, tsc, vitest at 80% or more, and Playwright
+- [x] `uv run -m backend.seed`, then `uv run -m agent` (this works 25 claims with the real model, a small API spend), prints a decision for each of the 25 claims
+- [x] Afterwards no claim is `waiting` or `in_progress`. Every claim approved over $1,000 is `awaiting_sign_off` with no payment, and every other approval is paid
+- [x] In the browser through the Playwright MCP server: the queue's tiles add up to 25, and opening a decided claim, a referred claim and one waiting for sign-off shows each in full
+- [x] `docs/STATUS.md` lists what's built and the commands above
+- [x] `npm run check` passes: ruff, pyright, pytest at 80% or more, ESLint, Prettier, tsc, vitest at 80% or more, and Playwright
 
 ## Not in this plan
 
