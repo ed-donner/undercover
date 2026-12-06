@@ -109,13 +109,13 @@ Adds the write operations and the status rules above.
 
 Success criteria:
 
-- [ ] `uv run pytest backend` passes, with a test for each status change in the table and each refusal listed above
-- [ ] A test approves a $3,800 payout, calls `pay_claim` for $3,800 and gets 403 with a detail that says a handler must sign off, and the claim stays `awaiting_sign_off` with no payment
-- [ ] A test signs off that claim as `HND-01` and finds it `decided`, paid $3,800, signed off by Dana Whitfield
-- [ ] A test pays exactly $1,000.00 without sign-off and succeeds
-- [ ] A test checks that a second payment, or a payment for the wrong amount, is refused
-- [ ] Driven by `curl` against the running backend: start `CLM-1001`, record a step, approve it for a payout under $1,000, pay it; `GET /api/claims/CLM-1001` shows `decided` with the decision, reason, section and payment
-- [ ] `npm run check:python` passes
+- [x] `uv run pytest backend` passes, with a test for each status change in the table and each refusal listed above
+- [x] A test approves a $3,800 payout, calls `pay_claim` for $3,800 and gets 403 with a detail that says a handler must sign off, and the claim stays `awaiting_sign_off` with no payment
+- [x] A test signs off that claim as `HND-01` and finds it `decided`, paid $3,800, signed off by Dana Whitfield
+- [x] A test pays exactly $1,000.00 without sign-off and succeeds
+- [x] A test checks that a second payment, or a payment for the wrong amount, is refused
+- [x] Driven by `curl` against the running backend: start `CLM-1001`, record a step, approve it for a payout under $1,000, pay it; `GET /api/claims/CLM-1001` shows `decided` with the decision, reason, section and payment
+- [x] `npm run check:python` passes
 
 ## Phase 3: The UnderCover Agent
 
