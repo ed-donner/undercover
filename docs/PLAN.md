@@ -75,6 +75,8 @@ The database is `undercover.db` at the repo root, or the path in `UNDERCOVER_DB`
 
 ---
 
+> Browser checks: the Playwright MCP server needs Google Chrome, which isn't installed on this machine, so the browser checks run with the project's own Playwright and Chromium instead (screenshots, fonts, colors and console errors).
+
 ## Phase 1: The backend's records and read API
 
 Builds the database, seeds it from `data/` and serves everything the agent and the dashboard read.
@@ -150,10 +152,10 @@ Replaces the health page with the dashboard's frame, the queue and the instructi
 
 Success criteria:
 
-- [ ] Vitest tests, with a stubbed `fetch`, cover the queue (rows, counts, pills, money format), the instructions page and the routes
-- [ ] An e2e test opens the queue, sees 25 claims starting with `CLM-1001` and 25 Waiting, and opens the instructions page
-- [ ] In the browser through the Playwright MCP server, at `http://localhost:5173`: the queue shows all 25 claims with Cerulean "Waiting" pills, the brand fonts are used, and a screenshot in light mode and one in dark mode both match the brand
-- [ ] `npm run check:ts` and `npm run e2e` pass
+- [x] Vitest tests, with a stubbed `fetch`, cover the queue (rows, counts, pills, money format), the instructions page and the routes
+- [x] An e2e test opens the queue, sees 25 claims starting with `CLM-1001` and 25 Waiting, and opens the instructions page
+- [x] In the browser through the Playwright MCP server, at `http://localhost:5173`: the queue shows all 25 claims with Cerulean "Waiting" pills, the brand fonts are used, and a screenshot in light mode and one in dark mode both match the brand
+- [x] `npm run check:ts` and `npm run e2e` pass
 
 ## Phase 5: A claim in full, live steps and sign-off
 
