@@ -127,13 +127,13 @@ Files: `dashboard/src/` split into small components (`QueuePage`, `ClaimPage`, `
 
 Success criteria:
 
-- [ ] Vitest tests, with `fetch` stubbed, cover the queue table and counts, the claim page with and without a decision, the not-found page, the status badges and the money format (`1150` shows as `$1,150.00`).
-- [ ] `npm run check:ts` passes: Prettier, ESLint, tsc in strict mode with no `any`, and coverage at 80% or more.
-- [ ] With `npm run dev`, checked with the Playwright MCP server: the queue at `http://localhost:5173` shows 25 claims; clicking CLM-1001 opens its page with the story, items, documents, policy and history.
-- [ ] Browser, `/claims/CLM-9999` shows "Claim not found".
-- [ ] Browser, with `browser_evaluate`: body text uses Instrument Sans, ids and amounts use JetBrains Mono, and the page background is `#F0F4F5` in light mode and `#04232E` after `browser_emulate_media` switches to dark.
-- [ ] Browser: screenshots in light and dark mode show rounded panels with no outlines, no one-edge borders and no gradients.
-- [ ] Browser: `browser_console_messages` shows no errors on any page, apart from the 404 behind the not-found page.
+- [x] Vitest tests, with `fetch` stubbed, cover the queue table and counts, the claim page with and without a decision, the not-found page, the status badges and the money format (`1150` shows as `$1,150.00`).
+- [x] `npm run check:ts` passes: Prettier, ESLint, tsc in strict mode with no `any`, and coverage at 80% or more.
+- [x] With `npm run dev`, checked with the Playwright MCP server: the queue at `http://localhost:5173` shows 25 claims; clicking CLM-1001 opens its page with the story, items, documents, policy and history.
+- [x] Browser, `/claims/CLM-9999` shows "Claim not found".
+- [x] Browser, with `browser_evaluate`: body text uses Instrument Sans, ids and amounts use JetBrains Mono, and the page background is `#F0F4F5` in light mode and `#04232E` after `browser_emulate_media` switches to dark.
+- [x] Browser: screenshots in light and dark mode show rounded panels with no outlines, no one-edge borders and no gradients.
+- [x] Browser: `browser_console_messages` shows no errors on any page, apart from the 404 behind the not-found page.
 
 ## Phase 5: Dashboard, live steps, sign-off and instructions
 
