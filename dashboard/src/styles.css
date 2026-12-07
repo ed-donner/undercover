@@ -232,8 +232,150 @@ tbody tr:nth-child(odd) {
   margin: 0;
 }
 
+.claim-heading {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin: 1rem 0 1.25rem;
+}
+
+.claim-heading h1 {
+  margin: 0;
+}
+
+.claim-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+
+h3 {
+  font-size: 1rem;
+  margin-top: 1.25rem;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.4rem 1rem;
+  margin: 0;
+}
+
+.facts dt {
+  color: var(--muted);
+}
+
+.facts dd {
+  margin: 0;
+}
+
+.story {
+  line-height: 1.6;
+}
+
+tfoot th,
+tfoot td {
+  font-weight: 600;
+  color: var(--ink);
+  padding-top: 0.75rem;
+}
+
+.documents,
+.history,
+.steps {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.documents li,
+.history li,
+.steps li {
+  margin-bottom: 0.9rem;
+}
+
+.documents p {
+  margin: 0.25rem 0 0;
+  line-height: 1.5;
+}
+
+.step-time {
+  display: block;
+  font-size: 0.8rem;
+}
+
+.detail {
+  white-space: pre-wrap;
+  word-break: break-word;
+  background: var(--panel-alt);
+  border-radius: 8px;
+  padding: 0.5rem 0.75rem;
+  margin: 0.4rem 0 0;
+  max-height: 16rem;
+  overflow: auto;
+}
+
+details summary {
+  cursor: pointer;
+}
+
+.decision-line {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.payout {
+  font-size: 1.5rem;
+  font-weight: 500;
+}
+
+.sign-off {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+select,
+button {
+  font: inherit;
+  border-radius: 10px;
+  padding: 0.45rem 0.8rem;
+}
+
+select {
+  border: 0;
+  background: var(--panel-alt);
+  color: var(--ink);
+}
+
+button {
+  border: 0;
+  background: var(--sea-green);
+  color: var(--midnight);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.sign-off .alert {
+  flex-basis: 100%;
+  margin: 0;
+}
+
 @media (max-width: 800px) {
   .counts {
     grid-template-columns: repeat(2, 1fr);
+  }
+
+  .claim-grid {
+    grid-template-columns: 1fr;
   }
 }

@@ -202,12 +202,12 @@ Builds the claim page, with these parts:
 - the sign-off form, for a claim waiting for sign-off
 - the agent's steps, refreshed every 2 seconds. Steps are numbered, tool calls show their inputs, results stay folded away until opened, and errors show in Raspberry
 
-- [ ] vitest: each part of the page renders from mocked data. Signing off sends the chosen handler and refreshes the page. A refusal from the backend is shown. A claim with no steps says the agent hasn't worked it yet, and an unknown claim says so
-- [ ] Playwright: CLM-1001 shows its story, 3 items totaling $420.00, 4 documents, policy POL-2001 on the Premium plan, and the earlier claim CLM-0412
-- [ ] Playwright: with the page open, steps that the test adds through the API appear in order without a reload
-- [ ] Playwright: the test approves CLM-1003 at $1,500.00 and tries to pay it through the API (403). The page shows "Waiting for sign-off" and that the payment is blocked. Choosing Dana Whitfield and clicking "Sign off and pay" makes the claim Decided, paid $1,500.00 and signed off by Dana Whitfield
-- [ ] In the browser, through the Playwright MCP server: with CLM-1002's page open, `uv run -m agent CLM-1002` on the real model shows the claim In progress, then steps arriving as the agent works, then the decision
-- [ ] `npm run check` passes
+- [x] vitest: each part of the page renders from mocked data. Signing off sends the chosen handler and refreshes the page. A refusal from the backend is shown. A claim with no steps says the agent hasn't worked it yet, and an unknown claim says so
+- [x] Playwright: CLM-1001 shows its story, 3 items totaling $420.00, 4 documents, policy POL-2001 on the Premium plan, and the earlier claim CLM-0412
+- [x] Playwright: with the page open, steps that the test adds through the API appear in order without a reload
+- [x] Playwright: the test approves CLM-1003 at $1,500.00 and tries to pay it through the API (403). The page shows "Waiting for sign-off" and that the payment is blocked. Choosing Dana Whitfield and clicking "Sign off and pay" makes the claim Decided, paid $1,500.00 and signed off by Dana Whitfield
+- [x] In the browser, through the Playwright MCP server: with CLM-1002's page open, `uv run -m agent CLM-1002` on the real model shows the claim In progress, then steps arriving as the agent works, then the decision
+- [x] `npm run check` passes
 
 ## Phase 6: End to end
 

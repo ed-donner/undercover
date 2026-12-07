@@ -2,6 +2,10 @@ import { useCallback, useEffect, useState } from "react";
 
 export const POLL_MS = 2000;
 
+export function errorMessage(failure: unknown): string {
+  return failure instanceof Error ? failure.message : String(failure);
+}
+
 interface Loaded<T> {
   data: T | undefined;
   error: string | undefined;
@@ -28,7 +32,7 @@ export function useApi<T>(
           }
         },
         (failure: unknown) => {
-          if (active) setError(String(failure));
+          if (active) setError(errorMessage(failure));
         },
       );
     };
