@@ -86,11 +86,11 @@ Build:
 - Vitest component tests with a mocked `fetch`.
 
 Success criteria:
-- [ ] `npm run check:ts` passes: Prettier, ESLint, `tsc`, and vitest with coverage at least 80%.
-- [ ] Tests: the queue renders every state, the claim page shows reasons and steps, polling stops once the claim is no longer in progress, the sign-off button calls sign-off then pay.
-- [ ] Checked in the browser with the Playwright MCP server on `npm run dev`: queue shows 25 rows, all Waiting; a claim page opens; the instructions page loads and has no edit control; light and dark mode both look right (screenshots taken).
-- [ ] Checked in the browser: after `uv run -m agent CLM-1001` the queue and the claim page show the decision, and steps appeared while it ran.
-- [ ] No borders on one edge, no thin lines across the top, no gradient fills, no exclamation marks, no emojis in the UI.
+- [x] `npm run check:ts` passes: Prettier, ESLint, `tsc`, and vitest with coverage at least 80%.
+- [x] Tests: the queue renders every state, the claim page shows reasons and steps, polling stops once the claim is no longer in progress, the sign-off button calls sign-off then pay.
+- [x] Checked in the browser with the Playwright MCP server on `npm run dev`: queue shows 25 rows, all Waiting; a claim page opens; the instructions page loads and has no edit control; light and dark mode both look right (screenshots taken).
+- [x] Checked in the browser: after `uv run -m agent CLM-1001` the queue and the claim page show the decision, and steps appeared while it ran.
+- [x] No borders on one edge, no thin lines across the top, no gradient fills, no exclamation marks, no emojis in the UI.
 
 ## Phase 5: End-to-end tests, README and status
 

@@ -1,0 +1,233 @@
+:root {
+  --sea-green: #06d6a0;
+  --marigold: #ffc145;
+  --coral: #f78c6b;
+  --cerulean: #118ab2;
+  --raspberry: #ef476f;
+  --midnight: #073b4c;
+  --sea-mist: #cdd8db;
+  --page: #f0f4f5;
+  --panel: #fff;
+  --ink: var(--midnight);
+  --muted: #4d6b76;
+  --link: #0b6f8f;
+  --row: #f0f4f5;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #04232e;
+    --panel: #000;
+    --ink: var(--sea-mist);
+    --muted: #93a9b0;
+    --link: #5fc7e6;
+    --row: #0b1a20;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+  font-family: "Instrument Sans", system-ui, sans-serif;
+  line-height: 1.5;
+}
+
+header {
+  display: flex;
+  align-items: baseline;
+  gap: 1rem;
+  padding: 1rem 2rem;
+  background: var(--panel);
+}
+
+.brand {
+  font-size: 1.4rem;
+  font-weight: 700;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.tagline {
+  font-family: "Instrument Serif", serif;
+  font-size: 1.2rem;
+  color: var(--muted);
+}
+
+nav {
+  margin-left: auto;
+  display: flex;
+  gap: 1.5rem;
+}
+
+a {
+  color: var(--link);
+}
+
+main {
+  max-width: 64rem;
+  margin: 1.5rem auto;
+  padding: 0 1rem;
+  display: grid;
+  gap: 1rem;
+}
+
+h1 {
+  margin: 0 0 0.5rem;
+  font-size: 1.6rem;
+}
+
+h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.2rem;
+}
+
+h3 {
+  margin: 1rem 0 0.25rem;
+  font-size: 1rem;
+}
+
+.panel {
+  background: var(--panel);
+  border-radius: 1rem;
+  padding: 1.25rem 1.5rem;
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.heading h1 {
+  margin: 0;
+}
+
+.mono {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 0.9rem;
+}
+
+.big {
+  font-size: 1.3rem;
+  margin: 0 0 0.5rem;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  text-align: left;
+  padding: 0.5rem 0.75rem;
+}
+
+thead th {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+tbody tr:nth-child(even) {
+  background: var(--row);
+}
+
+.num {
+  text-align: right;
+}
+
+.pill {
+  display: inline-block;
+  padding: 0.1rem 0.7rem;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: var(--midnight);
+  white-space: nowrap;
+}
+
+.pill-waiting {
+  background: var(--sea-green);
+}
+
+.pill-in_progress {
+  background: var(--marigold);
+}
+
+.pill-awaiting_sign_off {
+  background: var(--coral);
+}
+
+.pill-decided {
+  background: var(--cerulean);
+  color: #fff;
+}
+
+.steps {
+  margin: 0;
+  padding-left: 1.5rem;
+}
+
+.steps li {
+  margin-bottom: 0.4rem;
+  overflow-wrap: anywhere;
+}
+
+.reply {
+  font-family: "Instrument Serif", serif;
+  font-size: 1.1rem;
+}
+
+.signoff {
+  margin-top: 1rem;
+  padding: 1rem;
+  border-radius: 0.75rem;
+  background: var(--row);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: center;
+}
+
+.signoff p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+button {
+  background: var(--sea-green);
+  color: var(--midnight);
+  font: inherit;
+  font-weight: 600;
+  border: 0;
+  border-radius: 0.5rem;
+  padding: 0.5rem 1rem;
+  cursor: pointer;
+}
+
+select {
+  font: inherit;
+  padding: 0.35rem;
+  border-radius: 0.5rem;
+}
+
+.text {
+  white-space: pre-wrap;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 0.9rem;
+  margin: 0;
+}
+
+details {
+  margin: 0.25rem 0;
+}
