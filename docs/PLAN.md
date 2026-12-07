@@ -77,15 +77,15 @@ Builds the operations that change a claim, with the sign-off rule enforced in on
 
 Success criteria:
 
-- [ ] `uv run pytest backend -q` passes, with tests for each rule below
-- [ ] `start_claim` moves `waiting` to `in_progress`; steps added then come back in order from `list_steps`
-- [ ] Approving with payout $420.00 leaves the claim `decided`; `pay_claim` with 420.00 succeeds and `get_claim` shows the payment
-- [ ] Approving with payout $1,250.00 moves the claim to `awaiting_signoff`; `pay_claim` with 1250.00 returns 409 and no payment is recorded
-- [ ] `sign_off_claim` with `HND-01` on that claim records the sign-off, records a $1,250.00 payment and moves it to `decided`
-- [ ] `pay_claim` returns 409 for a declined claim, a referred claim, a wrong amount and a second payment
-- [ ] `record_decision` returns 422 for an unknown decision, and for a decline or refer with a payout above 0
-- [ ] `sign_off_claim` returns 409 on a claim that isn't `awaiting_signoff`, and 404 for an unknown handler
-- [ ] `npm run check:python` passes with coverage of at least 80%
+- [x] `uv run pytest backend -q` passes, with tests for each rule below
+- [x] `start_claim` moves `waiting` to `in_progress`; steps added then come back in order from `list_steps`
+- [x] Approving with payout $420.00 leaves the claim `decided`; `pay_claim` with 420.00 succeeds and `get_claim` shows the payment
+- [x] Approving with payout $1,250.00 moves the claim to `awaiting_signoff`; `pay_claim` with 1250.00 returns 409 and no payment is recorded
+- [x] `sign_off_claim` with `HND-01` on that claim records the sign-off, records a $1,250.00 payment and moves it to `decided`
+- [x] `pay_claim` returns 409 for a declined claim, a referred claim, a wrong amount and a second payment
+- [x] `record_decision` returns 422 for an unknown decision, and for a decline or refer with a payout above 0
+- [x] `sign_off_claim` returns 409 on a claim that isn't `awaiting_signoff`, and 404 for an unknown handler
+- [x] `npm run check:python` passes with coverage of at least 80%
 
 ## Phase 3: The UnderCover Agent
 

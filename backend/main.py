@@ -9,8 +9,18 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from backend import claims, records
+from backend.claims import ClaimRuleError
 from backend.db import connect, get_db
-from backend.models import Claim, ClaimSummary, Text
+from backend.models import (
+    Claim,
+    ClaimSummary,
+    NewDecision,
+    NewStep,
+    Payment,
+    SignOff,
+    Step,
+    Text,
+)
 from backend.records import NotFoundError
 from backend.seed import seed_if_empty
 
@@ -32,6 +42,12 @@ Db = Annotated[sqlite3.Connection, Depends(get_db)]
 def not_found(_: Request, error: NotFoundError) -> JSONResponse:
     """Answer a missing record with 404."""
     return JSONResponse({"detail": str(error)}, status_code=404)
+
+
+@app.exception_handler(ClaimRuleError)
+def rule_broken(_: Request, error: ClaimRuleError) -> JSONResponse:
+    """Answer a request that breaks a claims rule with 409."""
+    return JSONResponse({"detail": str(error)}, status_code=409)
 
 
 @app.get("/api/health", operation_id="health")
@@ -80,3 +96,39 @@ def get_instructions() -> Text:
 def list_handlers(db: Db) -> list[dict[str, Any]]:
     """List the claims handlers."""
     return records.list_records(db, "handler")
+
+
+@app.post("/api/claims/{claim_id}/start", operation_id="start_claim")
+def start_claim(claim_id: str, db: Db) -> Claim:
+    """Start work on a waiting claim."""
+    return claims.start_claim(db, claim_id)
+
+
+@app.post("/api/claims/{claim_id}/steps", operation_id="add_step")
+def add_step(claim_id: str, step: NewStep, db: Db) -> Step:
+    """Record one step the agent took on a claim."""
+    return claims.add_step(db, claim_id, step)
+
+
+@app.get("/api/claims/{claim_id}/steps", operation_id="list_steps")
+def list_steps(claim_id: str, db: Db) -> list[Step]:
+    """List the agent's steps on a claim, in order."""
+    return claims.list_steps(db, claim_id)
+
+
+@app.post("/api/claims/{claim_id}/decision", operation_id="record_decision")
+def record_decision(claim_id: str, decision: NewDecision, db: Db) -> Claim:
+    """Record the decision on a claim in progress."""
+    return claims.record_decision(db, claim_id, decision)
+
+
+@app.post("/api/claims/{claim_id}/pay", operation_id="pay_claim")
+def pay_claim(claim_id: str, payment: Payment, db: Db) -> Claim:
+    """Pay an approved claim its approved payout."""
+    return claims.pay_claim(db, claim_id, payment)
+
+
+@app.post("/api/claims/{claim_id}/sign-off", operation_id="sign_off_claim")
+def sign_off_claim(claim_id: str, sign_off: SignOff, db: Db) -> Claim:
+    """Sign off an approval over the limit and release its payment."""
+    return claims.sign_off_claim(db, claim_id, sign_off)

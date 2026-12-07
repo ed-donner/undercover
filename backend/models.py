@@ -1,8 +1,8 @@
 """The shapes the API takes and returns."""
 
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 Status = Literal["waiting", "in_progress", "awaiting_signoff", "decided"]
 Decision = Literal["approve", "decline", "refer"]
@@ -69,6 +69,13 @@ class NewDecision(BaseModel):
     payout: float = Field(ge=0)
     reason: str
     policy_section: str
+
+    @model_validator(mode="after")
+    def no_payout_unless_approved(self) -> Self:
+        """Only an approval carries a payout."""
+        if self.decision != "approve" and self.payout > 0:
+            raise ValueError(f"A {self.decision} has no payout")
+        return self
 
 
 class Payment(BaseModel):
