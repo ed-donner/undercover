@@ -172,3 +172,8 @@ def test_model_name(monkeypatch):
 def test_the_model_waits_out_rate_limits(monkeypatch):
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
     assert main.model().max_retries == 10
+
+
+def test_the_model_caps_its_replies_so_a_low_balance_still_works(monkeypatch):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    assert main.model().max_tokens == 4096

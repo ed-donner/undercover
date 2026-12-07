@@ -20,6 +20,9 @@ DEFAULT_MODEL = "openai/gpt-6-luna"
 # OpenRouter limits some accounts and models to 20 requests a minute; ten retries
 # with backoff wait out the rest of the minute instead of failing the run.
 MODEL_RETRIES = 10
+# OpenRouter reserves credit for the longest reply a request could return, which is
+# 65,536 tokens uncapped. A decision needs far less, even with low reasoning.
+MODEL_MAX_TOKENS = 4096
 
 
 def model() -> ChatOpenAI:
@@ -31,6 +34,7 @@ def model() -> ChatOpenAI:
         api_key=SecretStr(os.environ["OPENROUTER_API_KEY"]),
         reasoning_effort=None if name else "low",
         max_retries=MODEL_RETRIES,
+        max_completion_tokens=MODEL_MAX_TOKENS,
     )
 
 
