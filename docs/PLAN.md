@@ -137,11 +137,11 @@ Builds the page a handler uses to read a claim and act on it.
 
 Success criteria:
 
-- [ ] `vitest` tests for the claim page cover a waiting claim, a decided claim, a claim waiting for sign-off and the sign-off action
-- [ ] In the browser, `/claims/CLM-1001` shows the story, items, documents, policy and history
-- [ ] While `uv run -m agent CLM-1002` runs, its claim page shows steps appearing one by one, then the decision
-- [ ] A claim set to approve over $1,000 shows Waiting for sign-off and no payment; signing off as Dana Whitfield shows the payment and moves it to Decided on the page and in the queue
-- [ ] `npm run check:ts` passes
+- [x] `vitest` tests for the claim page cover a waiting claim, a decided claim, a claim waiting for sign-off and the sign-off action
+- [x] In the browser, `/claims/CLM-1001` shows the story, items, documents, policy and history
+- [x] While `uv run -m agent CLM-1002` runs, its claim page shows steps appearing one by one, then the decision
+- [x] A claim set to approve over $1,000 shows Waiting for sign-off and no payment; signing off as Dana Whitfield shows the payment and moves it to Decided on the page and in the queue
+- [x] `npm run check:ts` passes
 
 ## Phase 6: End-to-end tests and handover
 

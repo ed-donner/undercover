@@ -200,3 +200,114 @@ tbody tr:nth-child(odd) {
 .count.count-decided {
   color: #ffffff;
 }
+
+h1 .mono {
+  font-size: inherit;
+}
+
+h1 .badge {
+  vertical-align: middle;
+}
+
+h3 {
+  font-size: 0.95rem;
+  margin: 0 0 0.25rem;
+}
+
+.claim-layout {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.decision {
+  font-size: 1.4rem;
+  font-weight: 600;
+  margin: 0 0 0.5rem;
+}
+
+.decision .mono {
+  font-size: 1.2rem;
+}
+
+.sign-off {
+  background: color-mix(in srgb, var(--coral) 25%, transparent);
+  border-radius: 12px;
+  padding: 0.75rem 1rem;
+}
+
+.sign-off p {
+  margin-top: 0;
+}
+
+.sign-off select,
+.sign-off button {
+  font: inherit;
+  padding: 0.35rem 0.75rem;
+  border-radius: 999px;
+  border: none;
+  margin-right: 0.5rem;
+}
+
+.sign-off button {
+  background: var(--sea-green);
+  color: var(--midnight);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.steps {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.step {
+  display: grid;
+  grid-template-columns: 4.5rem 1fr;
+  gap: 0.75rem;
+}
+
+.step-kind {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.step-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.78rem;
+}
+
+.document {
+  margin-bottom: 1rem;
+}
+
+.document p {
+  margin: 0;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: 7rem 1fr;
+  gap: 0.35rem 1rem;
+  margin: 0;
+}
+
+.facts dt {
+  color: var(--ink-soft);
+}
+
+.facts dd {
+  margin: 0;
+}
+
+.history {
+  padding-left: 1.1rem;
+  margin: 0;
+}

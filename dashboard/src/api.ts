@@ -105,3 +105,4 @@ export async function postJson<T>(path: string, body: object): Promise<T> {
 
 export const loadClaims = () => getJson<ClaimSummary[]>("/api/claims");
 export const loadInstructions = () => getJson<Text>("/api/instructions");
+export const loadHandlers = () => getJson<Handler[]>("/api/handlers");
