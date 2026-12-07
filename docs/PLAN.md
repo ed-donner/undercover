@@ -119,12 +119,12 @@ Builds the dashboard's frame and the two simpler pages, in the brand.
 
 Success criteria:
 
-- [ ] `vitest` tests for the queue (renders claims, badges, money format) and the instructions page pass with a mocked `fetch`
-- [ ] With `npm run dev` running, Playwright MCP at `http://localhost:5173` shows 25 claims in queue order with state badges and counts
-- [ ] After `uv run -m agent CLM-1001` (or a decision posted with `curl`), the queue shows CLM-1001 as Decided within a few seconds without a reload
-- [ ] The Instructions page shows the same text as `GET /api/instructions` and has no way to edit it
-- [ ] Screenshots in light and dark mode match `docs/BRAND.md`: the fonts, the colors, no one-edge borders, no top-of-page lines
-- [ ] `npm run check:ts` passes with strict TypeScript, no `any`, and coverage of at least 80%
+- [x] `vitest` tests for the queue (renders claims, badges, money format) and the instructions page pass with a mocked `fetch`
+- [x] With `npm run dev` running, Playwright MCP at `http://localhost:5173` shows 25 claims in queue order with state badges and counts
+- [x] After `uv run -m agent CLM-1001` (or a decision posted with `curl`), the queue shows CLM-1001 as Decided within a few seconds without a reload
+- [x] The Instructions page shows the same text as `GET /api/instructions` and has no way to edit it
+- [x] Screenshots in light and dark mode match `docs/BRAND.md`: the fonts, the colors, no one-edge borders, no top-of-page lines
+- [x] `npm run check:ts` passes with strict TypeScript, no `any`, and coverage of at least 80%
 
 ## Phase 5: Dashboard claim page
 

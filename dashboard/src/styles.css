@@ -1,0 +1,202 @@
+:root {
+  --sea-green: #06d6a0;
+  --marigold: #ffc145;
+  --coral: #f78c6b;
+  --cerulean: #118ab2;
+  --raspberry: #ef476f;
+  --midnight: #073b4c;
+  --sea-mist: #cdd8db;
+
+  --page: #f0f4f5;
+  --panel: #ffffff;
+  --ink: var(--midnight);
+  --ink-soft: #3d6573;
+  --accent-ink: #037a5b;
+  --row-line: #e3eaec;
+
+  color-scheme: light dark;
+  font-family: "Instrument Sans", system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--page);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #04232e;
+    --panel: #000000;
+    --ink: var(--sea-mist);
+    --ink-soft: #93a9b0;
+    --accent-ink: #5cf0c8;
+    --row-line: #12333e;
+  }
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 0 2rem 3rem;
+}
+
+h1,
+h2 {
+  font-weight: 600;
+}
+
+h2 {
+  font-size: 1.1rem;
+  margin: 0 0 0.75rem;
+}
+
+a {
+  color: var(--accent-ink);
+}
+
+.mono {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.number {
+  text-align: right;
+}
+
+.note {
+  color: var(--ink-soft);
+}
+
+.header {
+  display: flex;
+  align-items: baseline;
+  gap: 1rem;
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 1.5rem 2rem 0.5rem;
+}
+
+.brand {
+  font-size: 1.4rem;
+  font-weight: 700;
+}
+
+.tagline {
+  font-family: "Instrument Serif", serif;
+  font-size: 1.2rem;
+  color: var(--ink-soft);
+}
+
+.header nav {
+  margin-left: auto;
+  display: flex;
+  gap: 0.5rem;
+}
+
+.header nav a {
+  color: var(--ink);
+  text-decoration: none;
+  padding: 0.4rem 0.9rem;
+  border-radius: 999px;
+}
+
+.header nav a.active {
+  background: var(--sea-green);
+  color: var(--midnight);
+}
+
+.panel {
+  background: var(--panel);
+  border-radius: 16px;
+  padding: 1.25rem 1.5rem;
+  margin-bottom: 1.25rem;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  text-align: left;
+  padding: 0.55rem 0.6rem;
+  vertical-align: top;
+}
+
+th {
+  font-size: 0.8rem;
+  color: var(--ink-soft);
+  font-weight: 600;
+}
+
+tbody tr:nth-child(odd) {
+  background: color-mix(in srgb, var(--page) 60%, transparent);
+}
+
+.badge {
+  display: inline-block;
+  white-space: nowrap;
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  color: var(--midnight);
+}
+
+.badge-waiting,
+.count-waiting {
+  background: var(--sea-green);
+}
+
+.badge-in_progress,
+.count-in_progress {
+  background: var(--marigold);
+}
+
+.badge-awaiting_signoff,
+.count-awaiting_signoff {
+  background: var(--coral);
+}
+
+.badge-decided,
+.count-decided {
+  background: var(--cerulean);
+  color: #ffffff;
+}
+
+.counts {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1rem;
+  list-style: none;
+  padding: 0;
+  margin: 0 0 1.25rem;
+}
+
+.count {
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
+  padding: 1rem 1.25rem;
+  color: var(--midnight);
+}
+
+.count-number {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 1.8rem;
+  font-weight: 600;
+}
+
+.instructions {
+  white-space: pre-wrap;
+  font-family: "Instrument Sans", system-ui, sans-serif;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.count.count-decided {
+  color: #ffffff;
+}
