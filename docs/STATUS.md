@@ -1,21 +1,28 @@
 # Status
 
-Pilot, phase 4 of 5 done.
+The pilot is built: a backend, a dashboard for the handlers and a first UnderCover Agent.
 
-## Built
+## What is built
 
-- `backend/`: FastAPI and SQLite, seeded from `data/` on first start (not `data/evals/` or `data/security/`). Read operations for claims, policies, customers, plans, handlers, settings, the policy wording and the agent's instructions (`backend/instructions.md`). The database is `backend/undercover.db`, or the file in `UNDERCOVER_DB`.
-- Write operations: start a claim, record a decision, record steps, sign off and pay. A payout over $1,000 cannot be paid until a handler signs off.
-- `agent/`: the UnderCover Agent. Tools call the backend API only, tool errors go back to the model, each tool call is posted to the claim as a step. A claim left `in_progress` by a crashed run stays that way until the database is reset.
-- `dashboard/`: the queue, the claim page (decision, reasons, live steps, sign-off and pay, documents, policy and customer) and the read-only instructions page, in light and dark mode. Pages use the address hash: `#/`, `#/claims/CLM-1001`, `#/instructions`.
+- `backend/`: FastAPI and SQLite, seeded from `data/` on first start (never `data/evals/` or `data/security/`). Every operation has an `operation_id`, a one-line docstring and no optional inputs.
+  - Reads: claims, policies, customers, plans, handlers, settings, the policy wording and the agent's instructions (`backend/instructions.md`).
+  - Writes: start a claim, record a decision, record a step, sign off, pay.
+  - A claim is `waiting`, `in_progress`, `awaiting_sign_off` or `decided`. A referral is `decided` with the outcome refer.
+  - A payout over $1,000 cannot be paid until a handler signs off. `pay_claim` returns 409 until then, whoever calls it. The payment must equal the payout and happens once. No real money moves: a payment is a row in the database.
+  - The database is `backend/undercover.db`, or the file named in `UNDERCOVER_DB`. Delete it to start over.
+- `agent/`: the UnderCover Agent, LangChain `create_agent` on OpenRouter (`openai/gpt-6-luna` at low effort, or `MODEL_NAME`). Its tools call the backend API only. Tool errors go back to the model. Each tool call is posted to the claim as a step. The agent works from the policy wording alone.
+- `dashboard/`: the queue, the claim page (decision, reasons, live steps, documents, policy, customer history, sign-off and pay) and the read-only instructions page, in light and dark mode. Pages use the address hash: `#/`, `#/claims/CLM-1001`, `#/instructions`.
+- `e2e/`: Playwright tests on their own backend (port 8100) and database, so `npm run dev` data is untouched.
 
 ## Run
 
-- `npm run dev`: backend on port 8000 and dashboard on port 5173
-- `uv run -m agent`: the agent works every waiting claim in queue order (needs the backend running and `OPENROUTER_API_KEY` in `.env`)
+- `npm run dev`: backend on port 8000, dashboard on port 5173
+- `uv run -m agent`: the agent works every waiting claim in queue order (backend running, `OPENROUTER_API_KEY` in `.env`)
 - `uv run -m agent CLM-1001`: the agent works one claim
 - `npm run check`: every check
 
-## Not built yet
+## Known limits
 
-End-to-end tests (the old health test in `e2e/` is out of date).
+- A claim left `in_progress` by a crashed agent run stays that way until the database is deleted.
+- The agent has not been scored against the handlers' decisions in `data/evals/`.
+- Not built, as the spec says: the claims manual, sign-in, real payments, messages to customers.

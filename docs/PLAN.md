@@ -99,13 +99,13 @@ Locks the whole flow in with Playwright and brings the docs up to date.
 Build:
 - Playwright runs the backend on its own database through `UNDERCOVER_DB` and starts it fresh, with `reuseExistingServer` off for the backend so the tests do not touch the developer's database. Tests seed state through the API (a stub decision, not a model).
 - Tests: the queue lists 25 waiting claims; a claim opens in full; a claim seeded as a $1,250 approval shows awaiting sign-off, rejects payment through the API, and after the handler signs off in the UI shows decided and paid; the instructions page is read only.
-- Short `README.md` section on running the product. `docs/STATUS.md` rewritten: what is built, how to run it (`npm run dev`, `uv run -m agent`, `uv run -m agent CLM-1001`, `npm run check`), and what is not built.
+- Run instructions live in `docs/STATUS.md`; the root `README.md` is the course README and is left alone. `docs/STATUS.md` rewritten: what is built, how to run it (`npm run dev`, `uv run -m agent`, `uv run -m agent CLM-1001`, `npm run check`), and what is not built.
 
 Success criteria:
-- [ ] `npm run e2e` passes and leaves `backend/undercover.db` untouched.
-- [ ] `npm run check` passes: ruff, pyright, pytest at 80% coverage, ESLint, Prettier, tsc, vitest at 80% coverage, Playwright.
-- [ ] `docs/STATUS.md` lists every command and what is built; the README is short and has no emojis.
-- [ ] `git status` is clean and each phase is its own commit, with the pre-commit hook run each time and never skipped.
+- [x] `npm run e2e` passes and leaves `backend/undercover.db` untouched.
+- [x] `npm run check` passes: ruff, pyright, pytest at 80% coverage, ESLint, Prettier, tsc, vitest at 80% coverage, Playwright.
+- [x] `docs/STATUS.md` lists every command and what is built; the run instructions are in place.
+- [x] `git status` is clean and each phase is its own commit, with the pre-commit hook run each time and never skipped.
 
 ## Out of scope
 
