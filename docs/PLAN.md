@@ -65,13 +65,13 @@ Build:
 - Remove `check_backend` and its test.
 
 Success criteria:
-- [ ] Tests with a stub model: scripted run on a claim records a decision, a step per tool call, and ends `decided`.
-- [ ] Test: a stub model that approves $1,250 and then calls the payment tool gets a 409 result, and the claim ends `awaiting_sign_off` with no payment.
-- [ ] Test: the CLI with no argument processes only `waiting` claims in id order; with an id it processes that one claim.
-- [ ] Test: tool functions use only `/api/` routes (the backend is injected as a `TestClient`), and no agent module opens files under `data/`.
-- [ ] Test: `model()` still picks `MODEL_NAME` when set and `openai/gpt-6-luna` at low reasoning effort otherwise.
-- [ ] With `OPENROUTER_API_KEY` set and the backend running, `uv run -m agent CLM-1001` completes, prints a decision, and `curl /api/claims/CLM-1001` shows the decision, the explanation and the steps. This is the only check that calls a model.
-- [ ] Python checks pass and coverage is at least 80%.
+- [x] Tests with a stub model: scripted run on a claim records a decision, a step per tool call, and ends `decided`.
+- [x] Test: a stub model that approves $1,250 and then calls the payment tool gets a 409 result, and the claim ends `awaiting_sign_off` with no payment.
+- [x] Test: the CLI with no argument processes only `waiting` claims in id order; with an id it processes that one claim.
+- [x] Test: tool functions use only `/api/` routes (the backend is injected as a `TestClient`), and no agent module opens files under `data/`.
+- [x] Test: `model()` still picks `MODEL_NAME` when set and `openai/gpt-6-luna` at low reasoning effort otherwise.
+- [x] With `OPENROUTER_API_KEY` set and the backend running, `uv run -m agent CLM-1001` completes, prints a decision, and `curl /api/claims/CLM-1001` shows the decision, the explanation and the steps. This is the only check that calls a model.
+- [x] Python checks pass and coverage is at least 80%.
 
 ## Phase 4: Dashboard
 
