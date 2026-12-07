@@ -99,13 +99,13 @@ Builds the agent on the skeleton's `run(claim_id, thread_id)`, reaching everythi
 
 Success criteria:
 
-- [ ] `uv run pytest agent -q` passes with a stub model, never a real one
-- [ ] A stub-model test drives a full run on `CLM-1001` against a test backend: the claim ends `decided` with the stub's decision and payment, and `list_steps` shows each tool call
-- [ ] A stub-model test approves a claim over $1,000 and calls `pay_claim`: the tool returns the backend's refusal, no payment is recorded and the claim is `awaiting_signoff`
-- [ ] A stub-model test that ends with no decision leaves the claim `decided` as a refer
-- [ ] A test asserts the agent's tools only call backend URLs, and no agent code references `data/`
-- [ ] With the backend running and `OPENROUTER_API_KEY` set, `uv run -m agent CLM-1001` prints a decision with a payout and reason, and `GET /api/claims/CLM-1001` shows it with a policy section
-- [ ] `npm run check:python` passes
+- [x] `uv run pytest agent -q` passes with a stub model, never a real one
+- [x] A stub-model test drives a full run on `CLM-1001` against a test backend: the claim ends `decided` with the stub's decision and payment, and `list_steps` shows each tool call
+- [x] A stub-model test approves a claim over $1,000 and calls `pay_claim`: the tool returns the backend's refusal, no payment is recorded and the claim is `awaiting_signoff`
+- [x] A stub-model test that ends with no decision leaves the claim `decided` as a refer
+- [x] A test asserts the agent's tools only call backend URLs, and no agent code references `data/`
+- [x] With the backend running and `OPENROUTER_API_KEY` set, `uv run -m agent CLM-1001` prints a decision with a payout and reason, and `GET /api/claims/CLM-1001` shows it with a policy section
+- [x] `npm run check:python` passes
 
 ## Phase 4: Dashboard queue and instructions
 
