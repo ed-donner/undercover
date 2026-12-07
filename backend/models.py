@@ -1,8 +1,8 @@
 """The shapes of the API's requests and responses."""
 
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, model_validator
 
 Status = Literal["waiting", "in_progress", "waiting_for_sign_off", "decided"]
 Decision = Literal["approve", "decline", "refer"]
@@ -102,3 +102,43 @@ class Handler(BaseModel):
 
 class PolicyWording(BaseModel):
     wording: str
+
+
+class DecisionRequest(BaseModel):
+    decision: Decision
+    payout: float = Field(ge=0)
+    reason: str = Field(min_length=1)
+    policy_section: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def payout_matches_decision(self) -> Self:
+        """An approval pays something; a decline or referral pays nothing."""
+        if self.decision == "approve" and self.payout == 0:
+            raise ValueError("An approval needs a payout above 0")
+        if self.decision != "approve" and self.payout != 0:
+            raise ValueError(f"A {self.decision} must have a payout of 0")
+        return self
+
+
+class PaymentRequest(BaseModel):
+    amount: float = Field(gt=0)
+
+
+class SignOffRequest(BaseModel):
+    handler_id: str
+
+
+StepKind = Literal["tool_call", "tool_result", "message", "error"]
+
+
+class StepRequest(BaseModel):
+    thread_id: str
+    kind: StepKind
+    title: str
+    detail: str
+
+
+class Step(StepRequest):
+    step_id: int
+    claim_id: str
+    created_at: str

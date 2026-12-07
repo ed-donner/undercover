@@ -146,17 +146,17 @@ Builds the database, the seed and the operations that read records: `backend/db.
 
 Builds the operations that change a claim (`start_claim`, `record_decision`, `pay_claim` and `sign_off_claim`), the single payment function behind them, and the steps (`add_step` and `list_steps`).
 
-- [ ] `start_claim` moves a waiting claim to `in_progress`, accepts a claim already in progress (to run it again), and returns 409 for a decided claim
-- [ ] `record_decision` returns 409 for a claim that hasn't been started or already has a decision
-- [ ] A decline with a payout of 0 is `decided`. A decline with a payout of 50 returns 422
-- [ ] An approval of $420.00 is `decided`, and `pay_claim` with 420.00 records the payment and when it was made
-- [ ] An approval of $1,500.00 is `waiting_for_sign_off`. `pay_claim` with 1500.00 returns 403 with the sign-off message, and the claim is unchanged, with no payment
-- [ ] An approval of exactly $1,000.00 is `decided` and can be paid
-- [ ] `pay_claim` returns 409 for an amount other than the payout (so $1,500.00 can't go out as two payments of $750.00), for a second payment, and for a declined, referred or unstarted claim
-- [ ] Signing off a $1,500.00 approval as HND-01 makes the claim `decided`, records Dana Whitfield's sign-off and pays $1,500.00. An unknown handler returns 404, and a claim that isn't waiting for sign-off returns 409
-- [ ] Steps come back in the order they were added, each with its thread id, kind, title, detail and time, and `get_claim` contains no steps
-- [ ] Against the running backend, API calls take CLM-1002 through an approval of $1,150.00, a blocked payment (403), a sign-off and a payment. Then `uv run -m backend.seed` puts it back to `waiting`
-- [ ] `npm run check` passes, with coverage at 80% or more
+- [x] `start_claim` moves a waiting claim to `in_progress`, accepts a claim already in progress (to run it again), and returns 409 for a decided claim
+- [x] `record_decision` returns 409 for a claim that hasn't been started or already has a decision
+- [x] A decline with a payout of 0 is `decided`. A decline with a payout of 50 returns 422
+- [x] An approval of $420.00 is `decided`, and `pay_claim` with 420.00 records the payment and when it was made
+- [x] An approval of $1,500.00 is `waiting_for_sign_off`. `pay_claim` with 1500.00 returns 403 with the sign-off message, and the claim is unchanged, with no payment
+- [x] An approval of exactly $1,000.00 is `decided` and can be paid
+- [x] `pay_claim` returns 409 for an amount other than the payout (so $1,500.00 can't go out as two payments of $750.00), for a second payment, and for a declined, referred or unstarted claim
+- [x] Signing off a $1,500.00 approval as HND-01 makes the claim `decided`, records Dana Whitfield's sign-off and pays $1,500.00. An unknown handler returns 404, and a claim that isn't waiting for sign-off returns 409
+- [x] Steps come back in the order they were added, each with its thread id, kind, title, detail and time, and `get_claim` contains no steps
+- [x] Against the running backend, API calls take CLM-1002 through an approval of $1,150.00, a blocked payment (403), a sign-off and a payment. Then `uv run -m backend.seed` puts it back to `waiting`
+- [x] `npm run check` passes, with coverage at 80% or more
 
 ## Phase 3: The UnderCover Agent
 

@@ -1,21 +1,25 @@
 """The UnderCover backend."""
 
-import json
 import sqlite3
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import Annotated, Any, Literal
+from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI
 
-from backend import db
+from backend import db, store
 from backend.models import (
     Claim,
     ClaimHistory,
     ClaimSummary,
+    DecisionRequest,
     Handler,
+    PaymentRequest,
     Policy,
     PolicyWording,
+    SignOffRequest,
+    Step,
+    StepRequest,
 )
 from backend.seed import DATA, seed
 
@@ -31,43 +35,6 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(title="UnderCover", lifespan=lifespan)
 
 Db = Annotated[sqlite3.Connection, Depends(db.database, scope="function")]
-
-
-def find_claim(connection: sqlite3.Connection, claim_id: str) -> sqlite3.Row:
-    """Return a claim's row, or raise 404 if there's no such claim."""
-    row = connection.execute(
-        "SELECT * FROM claims WHERE claim_id = ?", (claim_id,)
-    ).fetchone()
-    if row is None:
-        raise HTTPException(404, f"No claim {claim_id}")
-    return row
-
-
-RECORD_QUERIES = {
-    "policy": "SELECT record FROM policies WHERE policy_id = ?",
-    "customer": "SELECT record FROM customers WHERE customer_id = ?",
-    "handler": "SELECT record FROM handlers WHERE handler_id = ?",
-}
-
-
-def find_record(
-    connection: sqlite3.Connection,
-    kind: Literal["policy", "customer", "handler"],
-    record_id: str,
-) -> dict[str, Any]:
-    """Return a policy, customer or handler record, or raise 404."""
-    row = connection.execute(RECORD_QUERIES[kind], (record_id,)).fetchone()
-    if row is None:
-        raise HTTPException(404, f"No {kind} {record_id}")
-    return json.loads(row["record"])
-
-
-def to_claim(row: sqlite3.Row) -> Claim:
-    """Turn a claims row into a Claim."""
-    return Claim.model_validate(
-        dict(row)
-        | {"items": json.loads(row["items"]), "documents": json.loads(row["documents"])}
-    )
 
 
 @app.get("/api/health", operation_id="health")
@@ -89,19 +56,20 @@ def list_claims(connection: Db) -> list[ClaimSummary]:
 @app.get("/api/claims/{claim_id}", operation_id="get_claim")
 def get_claim(claim_id: str, connection: Db) -> Claim:
     """Get a claim in full: the story, items, documents and any decision."""
-    return to_claim(find_claim(connection, claim_id))
+    return store.read_claim(connection, claim_id)
 
 
 @app.get("/api/policies/{policy_id}", operation_id="get_policy")
 def get_policy(policy_id: str, connection: Db) -> Policy:
     """Get a policy: its plan, add-ons, trip and travelers."""
-    return Policy.model_validate(find_record(connection, "policy", policy_id))
+    return Policy.model_validate(store.find_record(connection, "policy", policy_id))
 
 
 @app.get("/api/customers/{customer_id}/claim-history", operation_id="get_claim_history")
 def get_claim_history(customer_id: str, connection: Db) -> ClaimHistory:
     """Get a customer's name and earlier claims, without their contact details."""
-    return ClaimHistory.model_validate(find_record(connection, "customer", customer_id))
+    record = store.find_record(connection, "customer", customer_id)
+    return ClaimHistory.model_validate(record)
 
 
 @app.get("/api/policy-wording", operation_id="get_policy_wording")
@@ -119,3 +87,43 @@ def list_handlers(connection: Db) -> list[Handler]:
         "SELECT record FROM handlers ORDER BY handler_id"
     ).fetchall()
     return [Handler.model_validate_json(row["record"]) for row in rows]
+
+
+@app.post("/api/claims/{claim_id}/start", operation_id="start_claim")
+def start_claim(claim_id: str, connection: Db) -> Claim:
+    """Mark a claim as in progress before the agent works it."""
+    store.start(connection, claim_id)
+    return store.read_claim(connection, claim_id)
+
+
+@app.post("/api/claims/{claim_id}/decision", operation_id="record_decision")
+def record_decision(claim_id: str, request: DecisionRequest, connection: Db) -> Claim:
+    """Record a decision on a claim in progress: approve, decline or refer."""
+    store.decide(connection, claim_id, request)
+    return store.read_claim(connection, claim_id)
+
+
+@app.post("/api/claims/{claim_id}/payment", operation_id="pay_claim")
+def pay_claim(claim_id: str, request: PaymentRequest, connection: Db) -> Claim:
+    """Pay an approved claim its payout; over $1,000 needs a handler's sign-off."""
+    store.pay(connection, claim_id, request.amount)
+    return store.read_claim(connection, claim_id)
+
+
+@app.post("/api/claims/{claim_id}/sign-off", operation_id="sign_off_claim")
+def sign_off_claim(claim_id: str, request: SignOffRequest, connection: Db) -> Claim:
+    """Sign off a payout over $1,000 as a handler, which pays it."""
+    store.sign_off(connection, claim_id, request.handler_id)
+    return store.read_claim(connection, claim_id)
+
+
+@app.get("/api/claims/{claim_id}/steps", operation_id="list_steps")
+def list_steps(claim_id: str, connection: Db) -> list[Step]:
+    """List the agent's steps on a claim, in order."""
+    return store.list_steps(connection, claim_id)
+
+
+@app.post("/api/claims/{claim_id}/steps", operation_id="add_step")
+def add_step(claim_id: str, request: StepRequest, connection: Db) -> Step:
+    """Record one step of the agent's work on a claim."""
+    return store.add_step(connection, claim_id, request)
