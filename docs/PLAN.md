@@ -153,8 +153,8 @@ Locks the whole flow in with Playwright tests and brings the docs up to date.
 
 Success criteria:
 
-- [ ] `npm run e2e` passes, and the old health test is updated or replaced
-- [ ] `npm run check` passes in full
-- [ ] `uv run -m backend.seed` then `uv run -m agent` works every claim: none is left `waiting` or `in_progress`, and the dashboard shows each decision with a reason and policy section
-- [ ] Every claim with an approved payout over $1,000 is `awaiting_signoff` with no payment
-- [ ] `docs/STATUS.md` lists what is built and how to run it
+- [x] `npm run e2e` passes, and the old health test is updated or replaced
+- [x] `npm run check` passes in full
+- [x] `uv run -m backend.seed` then `uv run -m agent` works every claim: none is left `waiting` or `in_progress`, and the dashboard shows each decision with a reason and policy section
+- [x] Every claim with an approved payout over $1,000 is `awaiting_signoff` with no payment
+- [x] `docs/STATUS.md` lists what is built and how to run it
