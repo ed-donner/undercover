@@ -142,3 +142,7 @@ class Step(StepRequest):
     step_id: int
     claim_id: str
     created_at: str
+
+
+class Instructions(BaseModel):
+    instructions: str

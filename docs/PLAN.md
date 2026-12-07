@@ -162,15 +162,15 @@ Builds the operations that change a claim (`start_claim`, `record_decision`, `pa
 
 Builds the agent's instructions (`backend/instructions.md` and `get_instructions`), its tools (`agent/tools.py`), the run (`agent/main.py`) and the command line (`agent/__main__.py`). Adds the agent commands to `docs/STATUS.md`.
 
-- [ ] A stub-model test works a $420.00 claim through the six tools. The claim is decided and paid, the steps are recorded in order (each tool call, its result, then the final message), and `run` returns the final reply
-- [ ] A stub-model test approves $1,500.00 and then calls `pay_claim` anyway. The model gets the 403 refusal as the tool's result, the run finishes without an error, and the claim is waiting for sign-off, with no payment
-- [ ] A stub-model test fails partway through. An `error` step is recorded, the error is raised, the claim stays in progress, and a second run works it
-- [ ] A test confirms the agent's system prompt is exactly what `GET /api/instructions` returns
-- [ ] Tests of the command line: with no argument, it works the waiting claims in queue order and skips the rest. With a claim id, it works that claim
-- [ ] Outside its tests, `agent/` doesn't import `backend` or `sqlite3` and doesn't read `data/`
-- [ ] With the backend running, `uv run -m agent CLM-1001` finishes on the real model, and the claim shows a decision, a payout, a reason of two or three sentences, a policy section and its steps. I'll report what the agent decided. By my reading of section 3 it should approve $420.00, but one claim's result doesn't pass or fail the build
-- [ ] `uv run -m backend.seed` resets the queue afterwards
-- [ ] `npm run check` passes
+- [x] A stub-model test works a $420.00 claim through the six tools. The claim is decided and paid, the steps are recorded in order (each tool call, its result, then the final message), and `run` returns the final reply
+- [x] A stub-model test approves $1,500.00 and then calls `pay_claim` anyway. The model gets the 403 refusal as the tool's result, the run finishes without an error, and the claim is waiting for sign-off, with no payment
+- [x] A stub-model test fails partway through. An `error` step is recorded, the error is raised, the claim stays in progress, and a second run works it
+- [x] A test confirms the agent's system prompt is exactly what `GET /api/instructions` returns
+- [x] Tests of the command line: with no argument, it works the waiting claims in queue order and skips the rest. With a claim id, it works that claim
+- [x] Outside its tests, `agent/` doesn't import `backend` or `sqlite3` and doesn't read `data/`
+- [x] With the backend running, `uv run -m agent CLM-1001` finishes on the real model, and the claim shows a decision, a payout, a reason of two or three sentences, a policy section and its steps. I'll report what the agent decided. By my reading of section 3 it should approve $420.00, but one claim's result doesn't pass or fail the build
+- [x] `uv run -m backend.seed` resets the queue afterwards
+- [x] `npm run check` passes
 
 ## Phase 4: The dashboard and the queue
 

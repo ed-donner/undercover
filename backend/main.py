@@ -3,6 +3,7 @@
 import sqlite3
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Annotated
 
 from fastapi import Depends, FastAPI
@@ -14,6 +15,7 @@ from backend.models import (
     ClaimSummary,
     DecisionRequest,
     Handler,
+    Instructions,
     PaymentRequest,
     Policy,
     PolicyWording,
@@ -22,6 +24,8 @@ from backend.models import (
     StepRequest,
 )
 from backend.seed import DATA, seed
+
+INSTRUCTIONS = Path(__file__).parent / "instructions.md"
 
 
 @asynccontextmanager
@@ -78,6 +82,12 @@ def get_policy_wording() -> PolicyWording:
     return PolicyWording(
         wording=(DATA / "policy_wording.md").read_text(encoding="utf-8")
     )
+
+
+@app.get("/api/instructions", operation_id="get_instructions")
+def get_instructions() -> Instructions:
+    """Get the agent's instructions, which it follows on every claim."""
+    return Instructions(instructions=INSTRUCTIONS.read_text(encoding="utf-8"))
 
 
 @app.get("/api/handlers", operation_id="list_handlers")

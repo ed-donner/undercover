@@ -66,3 +66,8 @@ def test_unknown_records_are_not_found(client, path, detail):
     response = client.get(path)
     assert response.status_code == 404
     assert response.json()["detail"] == detail
+
+
+def test_instructions(client):
+    instructions = client.get("/api/instructions").json()["instructions"]
+    assert instructions.startswith("You are the UnderCover Agent.")

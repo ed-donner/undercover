@@ -63,8 +63,11 @@ def path() -> Path:
 
 
 def connect() -> sqlite3.Connection:
-    """Open a connection whose rows can be read by column name."""
-    connection = sqlite3.connect(path())
+    """Open a connection whose rows can be read by column name.
+
+    FastAPI may use one request's connection from more than one worker thread.
+    """
+    connection = sqlite3.connect(path(), check_same_thread=False)
     connection.row_factory = sqlite3.Row
     return connection
 
