@@ -213,12 +213,12 @@ Builds the claim page, with these parts:
 
 Builds a Playwright test of a handler's whole journey: the queue, a claim, a sign-off, then back to the queue with the counts updated. Then it runs the whole queue on the real model, checks the result, and finishes `docs/STATUS.md`. The agent's decisions stay in the database afterwards for you to browse, and `uv run -m backend.seed` resets the queue.
 
-- [ ] Playwright: the journey test passes
-- [ ] After `uv run -m backend.seed`, `uv run -m agent` works all 25 claims in queue order and prints a line for each
-- [ ] Afterwards, no claim is waiting or in progress, and every claim has a decision, a reason and a policy section. Every approval over $1,000 is waiting for sign-off and unpaid, every approval of $1,000 or less is paid, and every decline and referral has a payout of 0
-- [ ] In the browser, through the Playwright MCP server: the queue's counts match the API, and signing off a claim that's waiting for sign-off makes it Decided and paid
-- [ ] `docs/STATUS.md` says what's built and gives every command: `npm run dev`, `uv run -m backend.seed`, `uv run -m agent`, `uv run -m agent CLM-1001` and `npm run check`
-- [ ] `npm run check` passes, and I report its results
+- [x] Playwright: the journey test passes
+- [x] After `uv run -m backend.seed`, `uv run -m agent` works all 25 claims in queue order and prints a line for each
+- [x] Afterwards, no claim is waiting or in progress, and every claim has a decision, a reason and a policy section. Every approval over $1,000 is waiting for sign-off and unpaid, every approval of $1,000 or less is paid, and every decline and referral has a payout of 0
+- [x] In the browser, through the Playwright MCP server: the queue's counts match the API, and signing off a claim that's waiting for sign-off makes it Decided and paid
+- [x] `docs/STATUS.md` says what's built and gives every command: `npm run dev`, `uv run -m backend.seed`, `uv run -m agent`, `uv run -m agent CLM-1001` and `npm run check`
+- [x] `npm run check` passes, and I report its results
 
 ## Not in this plan
 
