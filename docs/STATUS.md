@@ -16,7 +16,7 @@ The pilot is built: a backend, a dashboard for the handlers and a first UnderCov
 
 ## Run
 
-- `npm run dev`: backend on port 8000, dashboard on port 5173
+- `npm run dev`: backend on port 8001, dashboard on port 5173
 - `uv run -m agent`: the agent works every waiting claim in queue order (backend running, `OPENROUTER_API_KEY` in `.env`)
 - `uv run -m agent CLM-1001`: the agent works one claim
 - `npm run check`: every check
