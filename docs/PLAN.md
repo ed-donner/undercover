@@ -182,14 +182,14 @@ Builds the dashboard's foundation:
 
 It also gives the end-to-end tests their own servers: the dashboard's API proxy reads `BACKEND_URL`, and `playwright.config.ts` starts a freshly seeded backend on port 8001 and a dashboard on port 5174. New queue tests replace the health test.
 
-- [ ] vitest: the queue lists claims in order with their status, decision and payout (such as $1,150.00), shows how many claims are in each status, and fetches again after 2 seconds
-- [ ] vitest: clicking a claim goes to its page, and the back button returns to the queue
-- [ ] Playwright: the queue shows 25 claims, from CLM-1001 to CLM-1025, and "Waiting 25"
-- [ ] Playwright: when the test starts a claim through the API, its row changes to "In progress" without a reload
-- [ ] Playwright: the instructions page shows the text that `GET /api/instructions` returns, with no control on the page to change it
-- [ ] `npm run e2e` passes while `npm run dev` is running, and the claims on port 8000 are unchanged afterwards
-- [ ] In the browser, through the Playwright MCP server: in light mode the queue has the `#F0F4F5` background, Instrument Sans and the brand's status colors, and in dark mode the background is `#04232E`. No panel has an outline or a border on one edge
-- [ ] `npm run check` passes
+- [x] vitest: the queue lists claims in order with their status, decision and payout (such as $1,150.00), shows how many claims are in each status, and fetches again after 2 seconds
+- [x] vitest: clicking a claim goes to its page, and the back button returns to the queue
+- [x] Playwright: the queue shows 25 claims, from CLM-1001 to CLM-1025, and "Waiting 25"
+- [x] Playwright: when the test starts a claim through the API, its row changes to "In progress" without a reload
+- [x] Playwright: the instructions page shows the text that `GET /api/instructions` returns, with no control on the page to change it
+- [x] `npm run e2e` passes while `npm run dev` is running, and the claims on port 8000 are unchanged afterwards
+- [x] In the browser, through the Playwright MCP server: in light mode the queue has the `#F0F4F5` background, Instrument Sans and the brand's status colors, and in dark mode the background is `#04232E`. No panel has an outline or a border on one edge
+- [x] `npm run check` passes
 
 ## Phase 5: The claim page
 
