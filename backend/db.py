@@ -42,7 +42,9 @@ def load(name: str) -> Any:
 
 def connect() -> sqlite3.Connection:
     """Open the database named by UNDERCOVER_DB and seed it when it is empty."""
-    conn = sqlite3.connect(os.environ.get("UNDERCOVER_DB", str(DEFAULT_DB)))
+    conn = sqlite3.connect(
+        os.environ.get("UNDERCOVER_DB", str(DEFAULT_DB)), check_same_thread=False
+    )
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA)
     if not conn.execute("SELECT 1 FROM claims").fetchone():

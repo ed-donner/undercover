@@ -45,14 +45,14 @@ Build:
 - A refer or decline has payout 0.00.
 
 Success criteria:
-- [ ] Tests: approve at $420 ends `decided`; approve at $1,250 ends `awaiting_sign_off`; decline and refer end `decided` with payout 0.
-- [ ] Test: `pay_claim` on a $1,250 approval before sign-off returns 409 and creates no payment row.
-- [ ] Test: after `sign_off_claim` by a real handler, `pay_claim` with the exact amount succeeds, and a second payment returns 409.
-- [ ] Test: `pay_claim` with an amount different from the payout returns 409; with an unknown handler, `sign_off_claim` returns 404.
-- [ ] Test: a $1,000.00 approval is paid without sign-off (the limit is "over $1,000").
-- [ ] Test: steps come back in order on `get_claim`.
-- [ ] Manual API run against a started server: record a $1,250 approval on CLM-1001, try to pay (409), sign off, pay (200).
-- [ ] Python checks pass and backend coverage is at least 80%.
+- [x] Tests: approve at $420 ends `decided`; approve at $1,250 ends `awaiting_sign_off`; decline and refer end `decided` with payout 0.
+- [x] Test: `pay_claim` on a $1,250 approval before sign-off returns 409 and creates no payment row.
+- [x] Test: after `sign_off_claim` by a real handler, `pay_claim` with the exact amount succeeds, and a second payment returns 409.
+- [x] Test: `pay_claim` with an amount different from the payout returns 409; with an unknown handler, `sign_off_claim` returns 404.
+- [x] Test: a $1,000.00 approval is paid without sign-off (the limit is "over $1,000").
+- [x] Test: steps come back in order on `get_claim`.
+- [x] Manual API run against a started server: record a $1,250 approval on CLM-1001, try to pay (409), sign off, pay (200).
+- [x] Python checks pass and backend coverage is at least 80%.
 
 ## Phase 3: The agent
 

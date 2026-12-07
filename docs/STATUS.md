@@ -1,10 +1,11 @@
 # Status
 
-Pilot, phase 1 of 5 done.
+Pilot, phase 2 of 5 done.
 
 ## Built
 
 - `backend/`: FastAPI and SQLite, seeded from `data/` on first start (not `data/evals/` or `data/security/`). Read operations for claims, policies, customers, plans, handlers, settings, the policy wording and the agent's instructions (`backend/instructions.md`). The database is `backend/undercover.db`, or the file in `UNDERCOVER_DB`.
+- Write operations: start a claim, record a decision, record steps, sign off and pay. A payout over $1,000 cannot be paid until a handler signs off.
 - `agent/`: still the hello-world agent.
 - `dashboard/`: still the health page.
 
@@ -15,4 +16,4 @@ Pilot, phase 1 of 5 done.
 
 ## Not built yet
 
-Decisions, sign-off and payments, the real agent, the dashboard screens.
+The real agent, the dashboard screens.
