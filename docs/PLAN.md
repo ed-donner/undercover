@@ -86,10 +86,10 @@ Replace the hello-world tool in `agent/main.py` with the claims-handling agent u
 - Update `agent/tests/test_agent.py` to test all tools, `StubModel` end-to-end claim processing, over-`$1,000.00` payment blocking, CLI single-claim mode, and CLI waiting-queue mode (no real LLM calls in tests).
 
 ### Success Criteria
-- [ ] `uv run pytest agent/tests -q` passes with >= 80% coverage on `agent/`, using `StubModel` and `TestClient(app)`.
-- [ ] `npm run check:python` passes cleanly (ruff format, ruff lint, pyright, pytest + coverage).
-- [ ] With `npm run dev` running and `OPENROUTER_API_KEY` (and optional `MODEL_NAME`) in `.env`, running `uv run -m agent CLM-1001` decides `CLM-1001`, logs steps in SQLite, and updates `GET /api/claims/CLM-1001` with `decision`, `payout`, `rationale`, `policy_section`, and non-empty `steps`.
-- [ ] Running `uv run -m agent` processes remaining `waiting` claims in queue order without touching `data/evals/`.
+- [x] `uv run pytest agent/tests -q` passes with >= 80% coverage on `agent/`, using `StubModel` and `TestClient(app)`.
+- [x] `npm run check:python` passes cleanly (ruff format, ruff lint, pyright, pytest + coverage).
+- [x] With `npm run dev` running and `OPENROUTER_API_KEY` (and optional `MODEL_NAME`) in `.env`, running `uv run -m agent CLM-1001` decides `CLM-1001`, logs steps in SQLite, and updates `GET /api/claims/CLM-1001` with `decision`, `payout`, `rationale`, `policy_section`, and non-empty `steps`.
+- [x] `uv run -m agent` (`run_cli([])`) processes remaining `waiting` claims in queue order without touching `data/evals/` (verified in `test_cli_single_and_waiting_queue`).
 
 ---
 
