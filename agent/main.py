@@ -1,9 +1,16 @@
-"""The UnderCover Agent."""
+"""The claim agent: works one claim from a clean start."""
 
 import os
+from typing import Any
 
 from dotenv import load_dotenv
 from langchain.agents import create_agent
+from langchain.agents.middleware import (
+    AgentMiddleware,
+    ModelCallLimitMiddleware,
+    ModelRetryMiddleware,
+    ToolRetryMiddleware,
+)
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, AnyMessage, ToolMessage
 from langchain_openai import ChatOpenAI
@@ -16,18 +23,16 @@ from agent.tools import TOOLS
 load_dotenv(override=True)
 
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
-DEFAULT_MODEL = "openai/gpt-6-luna"
+DEFAULT_MODEL = "deepseek/deepseek-v4.1-flash"
 RESULT_PREVIEW = 300
-NO_DECISION = {
-    "decision": "refer",
-    "payout": 0,
-    "reason": "The agent did not reach a decision.",
-    "policy_section": "None",
-}
+RETRIES = 2
+RETRY_DELAY = 1.0
+MODEL_CALL_LIMIT = 30
+DOCUMENT_TITLES = {"policy_wording": "Policy wording", "claims_manual": "Claims manual"}
 
 
 def model() -> ChatOpenAI:
-    """Return the model named in MODEL_NAME, or GPT-6 Luna by default."""
+    """Return the model named in MODEL_NAME, or DeepSeek V4.1 Flash by default."""
     name = os.getenv("MODEL_NAME")
     return ChatOpenAI(
         model=name or DEFAULT_MODEL,
@@ -37,10 +42,32 @@ def model() -> ChatOpenAI:
     )
 
 
+def resilience() -> list[AgentMiddleware[Any, None, Any]]:
+    """Retry failed model and tool calls, then raise; stop a runaway agent."""
+    return [
+        ModelRetryMiddleware(
+            max_retries=RETRIES, initial_delay=RETRY_DELAY, on_failure="error"
+        ),
+        ToolRetryMiddleware(
+            max_retries=RETRIES, initial_delay=RETRY_DELAY, on_failure="error"
+        ),
+        ModelCallLimitMiddleware(run_limit=MODEL_CALL_LIMIT, exit_behavior="error"),
+    ]
+
+
+def describe_result(message: ToolMessage) -> tuple[str, str]:
+    """Describe a tool result: a section read, or the start of the result."""
+    section = message.artifact
+    if message.name == "read_section" and section:
+        title = DOCUMENT_TITLES[section["document"]]
+        return ("read", f"{title}: {section['number']}. {section['title']}")
+    return ("tool_result", f"{message.name}: {message.text[:RESULT_PREVIEW]}")
+
+
 def describe(message: AnyMessage) -> list[tuple[str, str]]:
     """Turn one message into the steps the dashboard shows."""
     if isinstance(message, ToolMessage):
-        return [("tool_result", f"{message.name}: {message.text[:RESULT_PREVIEW]}")]
+        return [describe_result(message)]
     steps: list[tuple[str, str]] = []
     if isinstance(message, AIMessage):
         if message.text:
@@ -67,6 +94,7 @@ def run(
         llm or model(),
         tools=TOOLS,
         system_prompt=instructions,
+        middleware=resilience(),
         checkpointer=InMemorySaver(),
     )
     reply = ""
@@ -79,6 +107,4 @@ def run(
             for message in (update or {}).get("messages", []):
                 report(claim_id, message)
                 reply = message.text
-    if api.get(f"/api/claims/{claim_id}")["status"] == "in_progress":
-        api.post(f"/api/claims/{claim_id}/decision", NO_DECISION)
     return reply

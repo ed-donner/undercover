@@ -1,5 +1,7 @@
 """The agent's tools. Each one calls a single backend operation."""
 
+import json
+
 from langchain_core.tools import tool
 
 from agent import api
@@ -24,9 +26,19 @@ def get_customer(customer_id: str) -> str:
 
 
 @tool
-def get_policy_wording() -> str:
-    """Get the policy wording, which every decision follows."""
-    return api.get("/api/policy-wording")["text"]
+def list_sections(document: str) -> str:
+    """List the numbered sections of `policy_wording` or `claims_manual`."""
+    return api.get_reply(f"/api/documents/{document}/sections")
+
+
+@tool(response_format="content_and_artifact")
+def read_section(document: str, number: str) -> tuple[str, dict[str, str] | None]:
+    """Read one numbered section of `policy_wording` or `claims_manual`."""
+    reply = api.get_reply(f"/api/documents/{document}/sections/{number}")
+    section = json.loads(reply)
+    if "text" not in section:
+        return reply, None
+    return section["text"], {**section, "document": document}
 
 
 @tool
@@ -53,7 +65,8 @@ TOOLS = [
     get_claim,
     get_policy,
     get_customer,
-    get_policy_wording,
+    list_sections,
+    read_section,
     record_decision,
     pay_claim,
 ]

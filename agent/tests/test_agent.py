@@ -3,35 +3,7 @@ from pathlib import Path
 from langchain_core.messages import AIMessage
 
 from agent import api, main
-from agent.__main__ import main as cli
-from agent.tests.conftest import StubModel
-
-
-def call(name, args, call_id="1"):
-    return AIMessage(
-        content="", tool_calls=[{"name": name, "args": args, "id": call_id}]
-    )
-
-
-def decision(payout, verdict="approve"):
-    return call(
-        "record_decision",
-        {
-            "claim_id": "CLM-1001",
-            "decision": verdict,
-            "payout": payout,
-            "reason": "Covered delay with receipts.",
-            "policy_section": "3. Trip Delay",
-        },
-    )
-
-
-def new_run():
-    return api.post("/api/runs", {"cap": 25})["run_id"]
-
-
-def stub(*replies):
-    return StubModel(messages=iter(replies))
+from agent.tests.conftest import call, decision, new_run, stub
 
 
 def test_full_run_records_decision_and_payment():
@@ -39,7 +11,7 @@ def test_full_run_records_decision_and_payment():
         call("get_claim", {"claim_id": "CLM-1001"}),
         call("get_policy", {"policy_id": "POL-2001"}),
         call("get_customer", {"customer_id": "CUS-3001"}),
-        call("get_policy_wording", {}),
+        call("read_section", {"document": "claims_manual", "number": "9"}),
         decision(420.0),
         call("pay_claim", {"claim_id": "CLM-1001", "amount": 420.0}),
         AIMessage(content="Approved and paid $420.00."),
@@ -56,6 +28,8 @@ def test_full_run_records_decision_and_payment():
     assert calls[0] == "get_claim(claim_id=CLM-1001)"
     assert len(calls) == 6
     assert steps[-1]["kind"] == "thinking"
+    reads = [s["text"] for s in steps if s["kind"] == "read"]
+    assert reads == ["Claims manual: 9. Repeat claims"]
 
 
 def test_payment_over_limit_is_refused():
@@ -72,32 +46,6 @@ def test_payment_over_limit_is_refused():
     assert any("sign-off" in text for text in results)
 
 
-def test_no_decision_becomes_a_referral():
-    main.run(
-        "CLM-1001", "thread-3", new_run(), stub(AIMessage(content="I am not sure."))
-    )
-    claim = api.get("/api/claims/CLM-1001")
-    assert claim["status"] == "decided"
-    assert claim["decision"] == "refer"
-    assert claim["reason"] == "The agent did not reach a decision."
-
-
-def test_cli_works_waiting_claims_in_order(monkeypatch, capsys):
-    worked: list[str] = []
-
-    def fake_run(claim_id, thread_id, run_id):
-        worked.append(claim_id)
-        api.post(f"/api/claims/{claim_id}/start", {"run_id": run_id})
-        api.post(f"/api/claims/{claim_id}/decision", main.NO_DECISION)
-
-    monkeypatch.setattr("agent.__main__.run", fake_run)
-    cli(["CLM-1002"])
-    assert "CLM-1002: refer $0.00 (decided)" in capsys.readouterr().out
-    cli([])
-    assert worked[:3] == ["CLM-1002", "CLM-1001", "CLM-1003"]
-    assert len(worked) == 25
-
-
 def test_agent_reaches_only_the_backend(monkeypatch):
     monkeypatch.undo()
     assert str(api.backend().base_url) == "http://localhost:8000"
@@ -108,7 +56,7 @@ def test_agent_reaches_only_the_backend(monkeypatch):
 def test_model_name(monkeypatch):
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
     monkeypatch.delenv("MODEL_NAME", raising=False)
-    assert main.model().model_name == "openai/gpt-6-luna"
+    assert main.model().model_name == "deepseek/deepseek-v4.1-flash"
     monkeypatch.setenv("MODEL_NAME", "openrouter/free")
     assert main.model().model_name == "openrouter/free"
 
@@ -121,3 +69,17 @@ def test_wrong_id_goes_back_to_the_model():
     main.run("CLM-1001", "thread-4", new_run(), llm)
     results = [s["text"] for s in api.get("/api/claims/CLM-1001/steps")]
     assert "get_customer: " + '{"detail":"No customer CLM-1001"}' in results
+
+
+def test_sections_a_model_can_look_up():
+    llm = stub(
+        call("list_sections", {"document": "policy_wording"}),
+        call("read_section", {"document": "claims_manual", "number": "99"}),
+        AIMessage(content="Done."),
+    )
+    main.run("CLM-1001", "thread-5", new_run(), llm)
+    steps = api.get("/api/claims/CLM-1001/steps")
+    results = [s["text"] for s in steps if s["kind"] == "tool_result"]
+    assert results[0].startswith('list_sections: [{"number":"1","title":"Your plan"}')
+    assert results[1] == 'read_section: {"detail":"No section 99 in claims_manual"}'
+    assert not [s for s in steps if s["kind"] == "read"]

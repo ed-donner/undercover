@@ -119,19 +119,20 @@ Brings the pilot's agent up to the new work: sections in place of whole document
 - `agent/attempt.py`: `attempt_claim(claim_id, run_id, llm)` runs the claim agent in a fresh thread; on an exception or no decision it calls `record_failure`; it returns the one-line result.
 - `backend/instructions/claim.md` rewritten from the wording and the manual: work a claim in the manual's order (section 4), look up the sections each step needs, check documents (5), the payout method (6 and wording 10), interpretation notes (7), story and documents that disagree (8), repeat claims (9) and meals without receipts (10). It names sections to look in; it does not copy them.
 - Default model `deepseek/deepseek-v4.1-flash` with low reasoning effort.
-- The single-claim command `uv run -m agent CLM-1001` uses `attempt_claim`, trying once more if the first attempt fails.
+- The single-claim command `uv run -m agent CLM-1001` uses `attempt_claim`, trying once more if the first attempt fails. Until phase 4 the whole-queue command does the same for each claim.
+- Built as: the section read is carried in the `read_section` tool's artifact, so the step names the document and section without parsing text.
 
 Success criteria:
 
-- [ ] `uv run pytest agent -q` passes with a stub model, never a real one
-- [ ] A stub-model run that calls `read_section("claims_manual", "9")` posts a `read` step naming the section, and the claim ends `decided`
-- [ ] A stub model that raises on its first call: the claim goes back to `waiting` with an `error` step, and `attempt_claim` returns a "back in the queue" line
-- [ ] The same failure twice leaves the claim `decided` as a refer, and the line says "left for a handler"
-- [ ] A stub run that ends with no decision counts as a failure, not a referral
-- [ ] A test asserts no agent code references `data/` and the tools only call the backend
-- [ ] `test_model_name`: default `deepseek/deepseek-v4.1-flash`, `MODEL_NAME` overrides it
-- [ ] With the backend running after a reseed, `uv run -m agent CLM-1001` on the real model prints a decision, and its steps show `read` steps for the sections it used
-- [ ] `npm run check:python` passes
+- [x] `uv run pytest agent -q` passes with a stub model, never a real one
+- [x] A stub-model run that calls `read_section("claims_manual", "9")` posts a `read` step naming the section, and the claim ends `decided`
+- [x] A stub model that raises on its first call: the claim goes back to `waiting` with an `error` step, and `attempt_claim` returns a "back in the queue" line
+- [x] The same failure twice leaves the claim `decided` as a refer, and the line says "left for a handler"
+- [x] A stub run that ends with no decision counts as a failure, not a referral
+- [x] A test asserts no agent code references `data/` and the tools only call the backend
+- [x] `test_model_name`: default `deepseek/deepseek-v4.1-flash`, `MODEL_NAME` overrides it
+- [x] With the backend running after a reseed, `uv run -m agent CLM-1001` on the real model prints a decision, and its steps show `read` steps for the sections it used (run against a freshly seeded scratch backend: approve $420.00 under 3. Trip Delay, 10 sections read)
+- [x] `npm run check:python` passes
 
 ## Phase 4: The queue agent
 

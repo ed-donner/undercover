@@ -1,10 +1,11 @@
-"""Run the UnderCover Agent: on every waiting claim, or on the claim named."""
+"""Run the UnderCover Agent: on every waiting claim, or on the claims named."""
 
 import sys
-import uuid
 
 from agent import api
-from agent.main import run
+from agent.attempt import attempt_claim
+
+TRIES = 2
 
 
 def waiting_claims() -> list[str]:
@@ -13,12 +14,11 @@ def waiting_claims() -> list[str]:
 
 
 def work(claim_id: str, run_id: int) -> None:
-    """Run the agent on one claim and print its decision."""
-    run(claim_id, str(uuid.uuid4()), run_id)
-    claim = api.get(f"/api/claims/{claim_id}")
-    print(
-        f"{claim_id}: {claim['decision']} ${claim['payout']:,.2f} ({claim['status']})"
-    )
+    """Work one claim, trying again if it comes back to the queue."""
+    for _ in range(TRIES):
+        print(attempt_claim(claim_id, run_id))
+        if api.get(f"/api/claims/{claim_id}")["status"] != "waiting":
+            return
 
 
 def main(claim_ids: list[str]) -> None:
