@@ -22,6 +22,6 @@ Each call to `write_todos` replaces the whole list, so always send every item. W
 Finish with a short summary for the claims handlers, in plain sentences and plain text, without Markdown:
 
 - how many claims you worked, and how many were approved, declined and referred
-- the total paid
+- the total paid now, not counting approved payouts that are waiting for sign-off
 - the claims waiting for a handler's sign-off, with their payouts
 - the claims left for a handler, and why
