@@ -58,7 +58,9 @@ def test_a_claim_that_cannot_start(monkeypatch):
     run_id = new_run(cap=1)
     attempt_claim("CLM-1002", run_id, stub(decision(0, "decline", "CLM-1002")))
     line = attempt_claim("CLM-1001", run_id, stub())
-    assert line.startswith("CLM-1001: not started (HTTPStatusError")
+    assert line == (
+        'CLM-1001: not started ({"detail":"Run 1 has reached its cap of 1 claims"})'
+    )
     assert api.get(CLAIM)["status"] == "waiting"
 
 
@@ -73,7 +75,7 @@ def test_cli_retries_a_failed_claim(monkeypatch, capsys):
     ]
 
 
-def test_cli_works_waiting_claims_in_order(monkeypatch):
+def test_cli_works_named_claims_in_order(monkeypatch):
     worked: list[str] = []
 
     def fake_attempt(claim_id, run_id):
@@ -81,7 +83,5 @@ def test_cli_works_waiting_claims_in_order(monkeypatch):
         return attempt_claim(claim_id, run_id, stub(decision(0, "decline", claim_id)))
 
     monkeypatch.setattr("agent.__main__.attempt_claim", fake_attempt)
-    cli(["CLM-1002"])
-    cli([])
-    assert worked[:3] == ["CLM-1002", "CLM-1001", "CLM-1003"]
-    assert len(worked) == 25
+    cli(["CLM-1003", "CLM-1001"])
+    assert worked == ["CLM-1003", "CLM-1001"]

@@ -27,15 +27,17 @@ def record_failure(claim_id: str, error: str) -> str:
 
 
 def attempt_claim(claim_id: str, run_id: int, llm: BaseChatModel | None = None) -> str:
-    """Run the claim agent once on a claim and return the result in one line."""
+    """Start a claim, run the claim agent on it once, and return the result."""
+    start = {"run_id": run_id}
+    refusal = api.post_or_refusal(f"/api/claims/{claim_id}/start", start)
+    if refusal:
+        return f"{claim_id}: not started ({refusal})"
     try:
-        run(claim_id, f"run-{run_id}-{claim_id}-{uuid.uuid4()}", run_id, llm)
+        run(claim_id, f"run-{run_id}-{claim_id}-{uuid.uuid4()}", llm)
         error = "The agent finished without recording a decision"
     except Exception as exception:
         error = f"{type(exception).__name__}: {exception}"[:ERROR_LENGTH]
     claim = api.get(f"/api/claims/{claim_id}")
     if claim["status"] == "in_progress":
         return record_failure(claim_id, error)
-    if claim["decision"] is None:
-        return f"{claim_id}: not started ({error})"
     return outcome(claim)

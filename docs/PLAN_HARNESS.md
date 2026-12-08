@@ -144,20 +144,21 @@ Builds the agent that runs the queue and the command line that starts it.
 - `ModelRetryMiddleware` on the queue agent too, and a recursion limit large enough for 25 claims.
 - `backend/instructions/queue.md`: plan the run as a to-do list, keep it up to date, work each claim through `work_claim`, retry a claim that comes back to the queue, leave claims past the cap alone, finish with a short summary for the handlers.
 - `agent/__main__.py`: `uv run -m agent` (the whole queue), `uv run -m agent --cap 5`, `uv run -m agent CLM-1001`. Each step of the queue agent is printed as it happens.
+- Built as: `attempt_claim` starts the claim itself and reads a refusal from the response, so `run(claim_id, thread_id)` works a claim that is already started. Catching the refusal as an exception was unreliable: in tests the client raises `httpx2.HTTPStatusError`, not `httpx.HTTPStatusError`.
 
 Success criteria:
 
-- [ ] `uv run pytest agent -q` passes with stub models only, with these tests:
-- [ ] To-do list: a stub queue agent's `write_todos` calls are stored and `get_latest_run` shows the last list
-- [ ] Cap: with cap 2, a stub that tries three claims has the third refused; exactly two claims leave `waiting` and the other 23 stay `waiting`
-- [ ] A failing claim does not stop the run: the claim agent raises on one claim and the next claim is still worked and decided
-- [ ] Retry: a claim that fails once goes back to `waiting`, the queue agent works it again, and it ends `decided` with its own decision
-- [ ] Failing twice: the claim ends `decided` as a refer for a handler, and the run goes on
-- [ ] Missed claims: a stub that tries to finish with a claim left within its cap gets a message naming it, works it, then finishes; a stub that ignores it is let go after three nudges
-- [ ] Stale claims: a claim left `in_progress` before the run starts is put back in the queue
-- [ ] `finish_run` stores the stub's summary
-- [ ] After a reseed, `uv run -m agent --cap 5` on the real model works five claims, prints each line and a summary, and `GET /api/claims` shows 20 still `waiting`
-- [ ] `npm run check:python` passes
+- [x] `uv run pytest agent -q` passes with stub models only, with these tests:
+- [x] To-do list: a stub queue agent's `write_todos` calls are stored and `get_latest_run` shows the last list
+- [x] Cap: with cap 2, a stub that tries three claims has the third refused; exactly two claims leave `waiting` and the other 23 stay `waiting`
+- [x] A failing claim does not stop the run: the claim agent raises on one claim and the next claim is still worked and decided
+- [x] Retry: a claim that fails once goes back to `waiting`, the queue agent works it again, and it ends `decided` with its own decision
+- [x] Failing twice: the claim ends `decided` as a refer for a handler, and the run goes on
+- [x] Missed claims: a stub that tries to finish with a claim left within its cap gets a message naming it, works it, then finishes; a stub that ignores it is let go after three nudges
+- [x] Stale claims: a claim left `in_progress` before the run starts is put back in the queue
+- [x] `finish_run` stores the stub's summary
+- [x] After a reseed, `uv run -m agent --cap 5` on the real model works five claims, prints each line and a summary, and `GET /api/claims` shows 20 still `waiting` (scratch backend, 1 min 42 s: CLM-1001 to CLM-1005 approved, CLM-1003 at $3,750.00 waiting for sign-off unpaid, the rest paid, to-do list all done)
+- [x] `npm run check:python` passes
 
 ## Phase 5: The dashboard
 

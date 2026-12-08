@@ -6,6 +6,11 @@ from agent import api, main
 from agent.tests.conftest import call, decision, new_run, stub
 
 
+def started():
+    api.post("/api/claims/CLM-1001/start", {"run_id": new_run()})
+    return "CLM-1001"
+
+
 def test_full_run_records_decision_and_payment():
     llm = stub(
         call("get_claim", {"claim_id": "CLM-1001"}),
@@ -16,9 +21,7 @@ def test_full_run_records_decision_and_payment():
         call("pay_claim", {"claim_id": "CLM-1001", "amount": 420.0}),
         AIMessage(content="Approved and paid $420.00."),
     )
-    assert (
-        main.run("CLM-1001", "thread-1", new_run(), llm) == "Approved and paid $420.00."
-    )
+    assert main.run(started(), "thread-1", llm) == "Approved and paid $420.00."
     claim = api.get("/api/claims/CLM-1001")
     assert claim["status"] == "decided"
     assert claim["decision"] == "approve"
@@ -38,7 +41,7 @@ def test_payment_over_limit_is_refused():
         call("pay_claim", {"claim_id": "CLM-1001", "amount": 1250.0}),
         AIMessage(content="Approved; waiting for sign-off."),
     )
-    main.run("CLM-1001", "thread-2", new_run(), llm)
+    main.run(started(), "thread-2", llm)
     claim = api.get("/api/claims/CLM-1001")
     assert claim["status"] == "awaiting_signoff"
     assert claim["paid_amount"] is None
@@ -66,7 +69,7 @@ def test_wrong_id_goes_back_to_the_model():
         call("get_customer", {"customer_id": "CLM-1001"}),
         AIMessage(content="That id was wrong."),
     )
-    main.run("CLM-1001", "thread-4", new_run(), llm)
+    main.run(started(), "thread-4", llm)
     results = [s["text"] for s in api.get("/api/claims/CLM-1001/steps")]
     assert "get_customer: " + '{"detail":"No customer CLM-1001"}' in results
 
@@ -77,7 +80,7 @@ def test_sections_a_model_can_look_up():
         call("read_section", {"document": "claims_manual", "number": "99"}),
         AIMessage(content="Done."),
     )
-    main.run("CLM-1001", "thread-5", new_run(), llm)
+    main.run(started(), "thread-5", llm)
     steps = api.get("/api/claims/CLM-1001/steps")
     results = [s["text"] for s in steps if s["kind"] == "tool_result"]
     assert results[0].startswith('list_sections: [{"number":"1","title":"Your plan"}')

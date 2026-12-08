@@ -38,3 +38,10 @@ def post_reply(path: str, body: dict[str, Any]) -> str:
     """POST to a backend path and return its reply as text, even a refusal."""
     with backend() as client:
         return client.post(path, json=body).text
+
+
+def post_or_refusal(path: str, body: dict[str, Any]) -> str | None:
+    """POST to a backend path; return the refusal as text, or None on success."""
+    with backend() as client:
+        response = client.post(path, json=body)
+    return None if response.is_success else response.text
