@@ -189,9 +189,9 @@ Locks the new screens in, proves the whole thing on the real model, and brings t
 
 Success criteria:
 
-- [ ] `npm run e2e` passes
-- [ ] `npm run check` passes in full
-- [ ] After `uv run -m backend.seed`, `uv run -m agent --cap 5` on the default model works five claims on its own; in Playwright MCP the queue page shows the to-do list filling in and being ticked off, then the summary
-- [ ] Each of the five claim pages shows its steps and the sections the agent read; the other 20 claims stay `waiting`, and none is left `in_progress`
-- [ ] No claim has two payments, and every approval over $1,000 is `awaiting_signoff` with no payment
-- [ ] `docs/SPEC.md`, `docs/TECH_STACK.md` and `docs/STATUS.md` describe the product as it now is
+- [x] `npm run e2e` passes
+- [x] `npm run check` passes in full
+- [x] After `uv run -m backend.seed`, `uv run -m agent --cap 5` on the default model works five claims on its own; in Playwright MCP the queue page shows the to-do list filling in and being ticked off, then the summary (watched with the project's Playwright Chromium on a scratch backend: planned at 6 s, one claim ticked off every 15 to 18 s, summary at 86 s)
+- [x] Each of the five claim pages shows its steps and the sections the agent read; the other 20 claims stay `waiting`, and none is left `in_progress`
+- [x] No claim has two payments, and every approval over $1,000 is `awaiting_signoff` with no payment
+- [x] `docs/SPEC.md`, `docs/TECH_STACK.md` and `docs/STATUS.md` describe the product as it now is
