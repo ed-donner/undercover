@@ -55,13 +55,13 @@ Add the write APIs that record agent progress step by step, store claim decision
 - Expand `backend/tests/` to cover every transition and failure mode.
 
 ### Success Criteria
-- [ ] `uv run pytest backend/tests -q` passes with >= 80% coverage, including tests for:
+- [x] `uv run pytest backend/tests -q` passes with >= 80% coverage, including tests for:
   - `start_claim` -> `record_step` -> `decide_claim` (`approve` <= `$1,000.00` -> `decided`) -> `pay_claim` (`200`, `paid=True`).
   - `decide_claim` (`approve` with `payout=1250.00`) -> status becomes `waiting_for_sign_off`.
   - `pay_claim` (`amount=1250.00`) before sign-off -> returns `403` and `paid` remains `False`.
   - `sign_off_claim` (`handler_id="HND-01"`) -> status becomes `decided`; subsequent `pay_claim` (`amount=1250.00`) -> returns `200` and `paid=True`.
   - `pay_claim` on a `decline` or `refer` claim -> returns `409`.
-- [ ] `npm run check:python` passes with all rules green.
+- [x] `npm run check:python` passes with all rules green.
 
 ---
 

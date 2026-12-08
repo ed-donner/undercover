@@ -6,6 +6,13 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from backend.db import get_conn
+from backend.mutations import (
+    append_step,
+    approve_sign_off,
+    begin_claim,
+    save_decision,
+    settle_payment,
+)
 from backend.queries import (
     fetch_agent_instructions,
     fetch_claim,
@@ -18,11 +25,16 @@ from backend.queries import (
 from backend.schemas import (
     AgentInstructionsResponse,
     ClaimDetail,
+    ClaimStep,
     ClaimSummary,
     CustomerRecord,
+    DecisionCreate,
     HandlerRecord,
+    PayRequest,
     PolicyRecord,
     PolicyWordingResponse,
+    SignOffRequest,
+    StepCreate,
 )
 from backend.seed import ensure_database
 
@@ -90,3 +102,38 @@ def list_handlers() -> list[HandlerRecord]:
     """List all claims handlers."""
     with get_conn() as conn:
         return fetch_handlers(conn)
+
+
+@app.post("/api/claims/{claim_id}/start", operation_id="start_claim")
+def start_claim(claim_id: str) -> ClaimDetail:
+    """Start processing a claim and mark it in progress."""
+    with get_conn() as conn:
+        return begin_claim(conn, claim_id)
+
+
+@app.post("/api/claims/{claim_id}/steps", operation_id="record_step")
+def record_step(claim_id: str, payload: StepCreate) -> ClaimStep:
+    """Record one step taken by the agent on a claim."""
+    with get_conn() as conn:
+        return append_step(conn, claim_id, payload)
+
+
+@app.post("/api/claims/{claim_id}/decide", operation_id="decide_claim")
+def decide_claim(claim_id: str, payload: DecisionCreate) -> ClaimDetail:
+    """Save the agent decision and payout for a claim."""
+    with get_conn() as conn:
+        return save_decision(conn, claim_id, payload)
+
+
+@app.post("/api/claims/{claim_id}/pay", operation_id="pay_claim")
+def pay_claim(claim_id: str, payload: PayRequest) -> ClaimDetail:
+    """Pay an approved claim when sign-off requirements are met."""
+    with get_conn() as conn:
+        return settle_payment(conn, claim_id, payload)
+
+
+@app.post("/api/claims/{claim_id}/sign-off", operation_id="sign_off_claim")
+def sign_off_claim(claim_id: str, payload: SignOffRequest) -> ClaimDetail:
+    """Sign off on a claim waiting for handler approval."""
+    with get_conn() as conn:
+        return approve_sign_off(conn, claim_id, payload)

@@ -171,3 +171,32 @@ class AgentInstructionsResponse(BaseModel):
     instructions: str
     model: str
     payout_approval_limit: float
+
+
+class StepCreate(BaseModel):
+    """Payload to record one agent step."""
+
+    step_type: str
+    summary: str
+    detail: str
+
+
+class DecisionCreate(BaseModel):
+    """Payload to record a claim decision."""
+
+    decision: DecisionType
+    payout: float
+    rationale: str
+    policy_section: str
+
+
+class PayRequest(BaseModel):
+    """Payload to pay an approved claim."""
+
+    amount: float
+
+
+class SignOffRequest(BaseModel):
+    """Payload for a handler to sign off on a high-value payout."""
+
+    handler_id: str

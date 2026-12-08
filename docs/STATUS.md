@@ -1,8 +1,8 @@
 # Status
 
-Phase 1 of the pilot is complete:
+Phases 1 and 2 of the pilot are complete:
 
-- `backend/`: SQLite schema and automatic seeding from `data/` (excluding `data/evals/` and `data/security/`), plus read APIs for `/api/health`, `/api/claims`, `/api/claims/{claim_id}`, `/api/policies/{policy_id}`, `/api/customers/{customer_id}`, `/api/policy-wording`, `/api/agent/instructions`, and `/api/handlers`
+- `backend/`: SQLite store, seed loader, read APIs, claim lifecycle (`start`, `steps`, `decide`, `sign-off`), and separate `pay` endpoint blocking payouts over $1,000.00 until handler sign-off
 - `agent/`: starter entry point `run(claim_id, thread_id)`
 - `dashboard/`: starter page checking `/api/health`
 - `e2e/`: health check test

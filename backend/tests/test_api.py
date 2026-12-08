@@ -62,3 +62,139 @@ def test_policy_wording_instructions_and_handlers():
     assert handlers.status_code == 200
     assert len(handlers.json()) == 3
     assert handlers.json()[0]["handler_id"] == "HND-01"
+
+
+def test_claim_lifecycle_and_payment_under_limit():
+    started = client.post("/api/claims/CLM-1001/start")
+    assert started.status_code == 200
+    assert started.json()["status"] == "in_progress"
+
+    step = client.post(
+        "/api/claims/CLM-1001/steps",
+        json={
+            "step_type": "tool",
+            "summary": "Checked policy",
+            "detail": "POL-2001 is Premium with $800 trip delay max.",
+        },
+    )
+    assert step.status_code == 200
+    assert step.json()["claim_id"] == "CLM-1001"
+
+    decided = client.post(
+        "/api/claims/CLM-1001/decide",
+        json={
+            "decision": "approve",
+            "payout": 420.0,
+            "rationale": "Crew delay exceeded 6 hours. Reasonable costs total $420.",
+            "policy_section": "Section 3",
+        },
+    )
+    assert decided.status_code == 200
+    assert decided.json()["status"] == "decided"
+    assert decided.json()["sign_off_required"] is False
+    assert len(decided.json()["steps"]) == 1
+
+    paid = client.post("/api/claims/CLM-1001/pay", json={"amount": 420.0})
+    assert paid.status_code == 200
+    assert paid.json()["paid"] is True
+    assert paid.json()["paid_amount"] == 420.0
+
+
+def test_payout_over_limit_blocked_until_handler_sign_off():
+    client.post("/api/claims/CLM-1003/start")
+    decided = client.post(
+        "/api/claims/CLM-1003/decide",
+        json={
+            "decision": "approve",
+            "payout": 1250.0,
+            "rationale": "Emergency medical visit covered after $50 deductible.",
+            "policy_section": "Section 7",
+        },
+    )
+    assert decided.status_code == 200
+    assert decided.json()["status"] == "waiting_for_sign_off"
+    assert decided.json()["sign_off_required"] is True
+
+    blocked = client.post("/api/claims/CLM-1003/pay", json={"amount": 1250.0})
+    assert blocked.status_code == 403
+    assert client.get("/api/claims/CLM-1003").json()["paid"] is False
+
+    signed = client.post("/api/claims/CLM-1003/sign-off", json={"handler_id": "HND-01"})
+    assert signed.status_code == 200
+    assert signed.json()["status"] == "decided"
+    assert signed.json()["signed_off"] is True
+    assert signed.json()["signed_off_by"] == "HND-01"
+
+    paid = client.post("/api/claims/CLM-1003/pay", json={"amount": 1250.0})
+    assert paid.status_code == 200
+    assert paid.json()["paid"] is True
+
+
+def test_decision_and_payment_validation_errors():
+    neg = client.post(
+        "/api/claims/CLM-1002/decide",
+        json={
+            "decision": "approve",
+            "payout": -10.0,
+            "rationale": "Invalid.",
+            "policy_section": "Section 5",
+        },
+    )
+    assert neg.status_code == 422
+
+    nonzero_decline = client.post(
+        "/api/claims/CLM-1002/decide",
+        json={
+            "decision": "decline",
+            "payout": 50.0,
+            "rationale": "Not covered.",
+            "policy_section": "Section 9",
+        },
+    )
+    assert nonzero_decline.status_code == 422
+
+    declined = client.post(
+        "/api/claims/CLM-1002/decide",
+        json={
+            "decision": "decline",
+            "payout": 0.0,
+            "rationale": "Not covered.",
+            "policy_section": "Section 9",
+        },
+    )
+    assert declined.status_code == 200
+    assert declined.json()["status"] == "decided"
+
+    pay_declined = client.post("/api/claims/CLM-1002/pay", json={"amount": 0.0})
+    assert pay_declined.status_code == 409
+
+    bad_sign_off = client.post(
+        "/api/claims/CLM-1002/sign-off", json={"handler_id": "HND-01"}
+    )
+    assert bad_sign_off.status_code == 409
+
+    missing_handler = client.post(
+        "/api/claims/CLM-1002/sign-off", json={"handler_id": "HND-99"}
+    )
+    assert missing_handler.status_code == 404
+
+    client.post(
+        "/api/claims/CLM-1004/decide",
+        json={
+            "decision": "approve",
+            "payout": 100.0,
+            "rationale": "Covered.",
+            "policy_section": "Section 4",
+        },
+    )
+    mismatch = client.post("/api/claims/CLM-1004/pay", json={"amount": 200.0})
+    assert mismatch.status_code == 409
+    assert (
+        client.post("/api/claims/CLM-1004/pay", json={"amount": 100.0}).status_code
+        == 200
+    )
+    assert (
+        client.post("/api/claims/CLM-1004/pay", json={"amount": 100.0}).status_code
+        == 409
+    )
+    assert client.post("/api/claims/CLM-9999/start").status_code == 404
