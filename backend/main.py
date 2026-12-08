@@ -8,21 +8,27 @@ from typing import Annotated, Any
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from backend import claims, documents, records
+from backend import claims, documents, records, runs
 from backend.claims import ClaimRuleError
 from backend.db import connect, get_db
 from backend.models import (
     Claim,
     ClaimSummary,
+    Failure,
+    Finish,
     Instructions,
     NewDecision,
+    NewRun,
     NewStep,
     Payment,
+    Run,
     Section,
     SectionSummary,
     SignOff,
+    StartClaim,
     Step,
     Text,
+    Todos,
 )
 from backend.records import NotFoundError
 from backend.seed import seed_if_empty
@@ -116,9 +122,15 @@ def list_handlers(db: Db) -> list[dict[str, Any]]:
 
 
 @app.post("/api/claims/{claim_id}/start", operation_id="start_claim")
-def start_claim(claim_id: str, db: Db) -> Claim:
-    """Start work on a waiting claim."""
-    return claims.start_claim(db, claim_id)
+def start_claim(claim_id: str, start: StartClaim, db: Db) -> Claim:
+    """Start work on a waiting claim as part of a run, within the run's cap."""
+    return runs.start_claim(db, start.run_id, claim_id)
+
+
+@app.post("/api/claims/{claim_id}/failure", operation_id="record_failure")
+def record_failure(claim_id: str, failure: Failure, db: Db) -> Claim:
+    """Record a failed try: back to the queue, or after two left for a handler."""
+    return claims.record_failure(db, claim_id, failure)
 
 
 @app.post("/api/claims/{claim_id}/steps", operation_id="add_step")
@@ -149,3 +161,33 @@ def pay_claim(claim_id: str, payment: Payment, db: Db) -> Claim:
 def sign_off_claim(claim_id: str, sign_off: SignOff, db: Db) -> Claim:
     """Sign off an approval over the limit and release its payment."""
     return claims.sign_off_claim(db, claim_id, sign_off)
+
+
+@app.post("/api/runs", operation_id="start_run")
+def start_run(new_run: NewRun, db: Db) -> Run:
+    """Start a run of the agent that may work up to `cap` claims."""
+    return runs.start_run(db, new_run.cap)
+
+
+@app.get("/api/runs/latest", operation_id="get_latest_run")
+def get_latest_run(db: Db) -> Run | None:
+    """Get the latest run with its to-do list, or null before the first run."""
+    return runs.get_latest_run(db)
+
+
+@app.post("/api/runs/{run_id}/todos", operation_id="set_todos")
+def set_todos(run_id: int, todos: Todos, db: Db) -> Run:
+    """Replace a run's to-do list."""
+    return runs.set_todos(db, run_id, todos.todos)
+
+
+@app.post("/api/runs/{run_id}/finish", operation_id="finish_run")
+def finish_run(run_id: int, finish: Finish, db: Db) -> Run:
+    """Record a run's summary and finish it."""
+    return runs.finish_run(db, run_id, finish.summary)
+
+
+@app.get("/api/runs/{run_id}/remaining", operation_id="list_remaining")
+def list_remaining(run_id: int, db: Db) -> list[ClaimSummary]:
+    """List the waiting claims a run should still work within its cap."""
+    return runs.list_remaining(db, run_id)

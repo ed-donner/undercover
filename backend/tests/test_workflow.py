@@ -3,8 +3,13 @@ import pytest
 CLAIM = "/api/claims/CLM-1001"
 
 
+def start(client):
+    run_id = client.post("/api/runs", json={"cap": 25}).json()["run_id"]
+    return client.post(f"{CLAIM}/start", json={"run_id": run_id})
+
+
 def decide(client, decision="approve", payout=420.0):
-    client.post(f"{CLAIM}/start")
+    start(client)
     return client.post(
         f"{CLAIM}/decision",
         json={
@@ -17,7 +22,7 @@ def decide(client, decision="approve", payout=420.0):
 
 
 def test_start_and_steps(client):
-    assert client.post(f"{CLAIM}/start").json()["status"] == "in_progress"
+    assert start(client).json()["status"] == "in_progress"
     client.post(f"{CLAIM}/steps", json={"kind": "tool", "text": "get_claim"})
     client.post(f"{CLAIM}/steps", json={"kind": "model", "text": "Reading"})
     steps = client.get(f"{CLAIM}/steps").json()
@@ -25,8 +30,8 @@ def test_start_and_steps(client):
 
 
 def test_start_only_a_waiting_claim(client):
-    client.post(f"{CLAIM}/start")
-    assert client.post(f"{CLAIM}/start").status_code == 409
+    start(client)
+    assert start(client).status_code == 409
 
 
 def test_steps_for_unknown_claim(client):

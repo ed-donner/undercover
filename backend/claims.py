@@ -8,6 +8,7 @@ from typing import Any
 from backend.models import (
     Claim,
     ClaimSummary,
+    Failure,
     NewDecision,
     NewStep,
     Payment,
@@ -59,9 +60,8 @@ def require_status(claim: Claim, status: Status) -> None:
 
 
 def start_claim(connection: sqlite3.Connection, claim_id: str) -> Claim:
-    """Move a waiting claim to in_progress and clear any earlier steps."""
+    """Move a waiting claim to in_progress, keeping the steps of earlier tries."""
     require_status(get_claim(connection, claim_id), "waiting")
-    connection.execute("DELETE FROM steps WHERE claim_id = ?", (claim_id,))
     connection.execute(
         "UPDATE claims SET status = 'in_progress' WHERE claim_id = ?", (claim_id,)
     )
@@ -154,4 +154,32 @@ def sign_off_claim(
         (sign_off.handler_id, now(), claim_id),
     )
     save_payment(connection, claim_id, claim.payout or 0)
+    return get_claim(connection, claim_id)
+
+
+MAX_ATTEMPTS = 2
+
+
+def record_failure(
+    connection: sqlite3.Connection, claim_id: str, failure: Failure
+) -> Claim:
+    """Put a failed claim back in the queue, or after two tries refer it."""
+    claim = get_claim(connection, claim_id)
+    require_status(claim, "in_progress")
+    add_step(connection, claim_id, NewStep(kind="error", text=failure.error))
+    attempts = claim.attempts + 1
+    connection.execute(
+        "UPDATE claims SET status = 'waiting', attempts = ? WHERE claim_id = ?",
+        (attempts, claim_id),
+    )
+    if attempts >= MAX_ATTEMPTS:
+        reason = (
+            f"The agent could not finish this claim after {attempts} tries:"
+            f" {failure.error}. A handler should decide it."
+        )
+        connection.execute(
+            "UPDATE claims SET status = 'decided', decision = 'refer', payout = 0,"
+            " reason = ?, policy_section = 'None', decided_at = ? WHERE claim_id = ?",
+            (reason, now(), claim_id),
+        )
     return get_claim(connection, claim_id)

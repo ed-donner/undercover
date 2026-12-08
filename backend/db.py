@@ -20,7 +20,8 @@ CREATE TABLE IF NOT EXISTS claims (
     signed_off_by TEXT,
     signed_off_at TEXT,
     paid_amount REAL,
-    paid_at TEXT
+    paid_at TEXT,
+    attempts INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS steps (
     step_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -28,6 +29,19 @@ CREATE TABLE IF NOT EXISTS steps (
     kind TEXT NOT NULL,
     text TEXT NOT NULL,
     created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS runs (
+    run_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    cap INTEGER NOT NULL,
+    started_at TEXT NOT NULL,
+    finished_at TEXT,
+    summary TEXT,
+    todos TEXT NOT NULL DEFAULT '[]'
+);
+CREATE TABLE IF NOT EXISTS run_claims (
+    run_id INTEGER NOT NULL,
+    claim_id TEXT NOT NULL,
+    PRIMARY KEY (run_id, claim_id)
 );
 CREATE TABLE IF NOT EXISTS records (
     kind TEXT NOT NULL,
@@ -41,6 +55,9 @@ CREATE TABLE IF NOT EXISTS records (
 def db_path() -> str:
     """Return the database file path from UNDERCOVER_DB, or the default."""
     return os.getenv("UNDERCOVER_DB", DEFAULT_DB_PATH)
+
+
+TABLES = ["claims", "steps", "runs", "run_claims", "records"]
 
 
 def connect() -> sqlite3.Connection:

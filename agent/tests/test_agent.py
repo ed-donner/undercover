@@ -26,6 +26,10 @@ def decision(payout, verdict="approve"):
     )
 
 
+def new_run():
+    return api.post("/api/runs", {"cap": 25})["run_id"]
+
+
 def stub(*replies):
     return StubModel(messages=iter(replies))
 
@@ -40,7 +44,9 @@ def test_full_run_records_decision_and_payment():
         call("pay_claim", {"claim_id": "CLM-1001", "amount": 420.0}),
         AIMessage(content="Approved and paid $420.00."),
     )
-    assert main.run("CLM-1001", "thread-1", llm) == "Approved and paid $420.00."
+    assert (
+        main.run("CLM-1001", "thread-1", new_run(), llm) == "Approved and paid $420.00."
+    )
     claim = api.get("/api/claims/CLM-1001")
     assert claim["status"] == "decided"
     assert claim["decision"] == "approve"
@@ -58,7 +64,7 @@ def test_payment_over_limit_is_refused():
         call("pay_claim", {"claim_id": "CLM-1001", "amount": 1250.0}),
         AIMessage(content="Approved; waiting for sign-off."),
     )
-    main.run("CLM-1001", "thread-2", llm)
+    main.run("CLM-1001", "thread-2", new_run(), llm)
     claim = api.get("/api/claims/CLM-1001")
     assert claim["status"] == "awaiting_signoff"
     assert claim["paid_amount"] is None
@@ -67,7 +73,9 @@ def test_payment_over_limit_is_refused():
 
 
 def test_no_decision_becomes_a_referral():
-    main.run("CLM-1001", "thread-3", stub(AIMessage(content="I am not sure.")))
+    main.run(
+        "CLM-1001", "thread-3", new_run(), stub(AIMessage(content="I am not sure."))
+    )
     claim = api.get("/api/claims/CLM-1001")
     assert claim["status"] == "decided"
     assert claim["decision"] == "refer"
@@ -77,9 +85,9 @@ def test_no_decision_becomes_a_referral():
 def test_cli_works_waiting_claims_in_order(monkeypatch, capsys):
     worked: list[str] = []
 
-    def fake_run(claim_id, thread_id):
+    def fake_run(claim_id, thread_id, run_id):
         worked.append(claim_id)
-        api.post(f"/api/claims/{claim_id}/start", {})
+        api.post(f"/api/claims/{claim_id}/start", {"run_id": run_id})
         api.post(f"/api/claims/{claim_id}/decision", main.NO_DECISION)
 
     monkeypatch.setattr("agent.__main__.run", fake_run)
@@ -110,6 +118,6 @@ def test_wrong_id_goes_back_to_the_model():
         call("get_customer", {"customer_id": "CLM-1001"}),
         AIMessage(content="That id was wrong."),
     )
-    main.run("CLM-1001", "thread-4", llm)
+    main.run("CLM-1001", "thread-4", new_run(), llm)
     results = [s["text"] for s in api.get("/api/claims/CLM-1001/steps")]
     assert "get_customer: " + '{"detail":"No customer CLM-1001"}' in results

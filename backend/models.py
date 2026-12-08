@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field, model_validator
 
 Status = Literal["waiting", "in_progress", "awaiting_signoff", "decided"]
 Decision = Literal["approve", "decline", "refer"]
+TodoStatus = Literal["to_do", "in_progress", "done", "handler"]
 
 
 class Item(BaseModel):
@@ -47,6 +48,7 @@ class Claim(ClaimSummary):
     signed_off_at: str | None
     paid_amount: float | None
     paid_at: str | None
+    attempts: int
 
 
 class Text(BaseModel):
@@ -98,3 +100,38 @@ class Payment(BaseModel):
 
 class SignOff(BaseModel):
     handler_id: str
+
+
+class StartClaim(BaseModel):
+    run_id: int
+
+
+class Failure(BaseModel):
+    error: str
+
+
+class Todo(BaseModel):
+    claim_id: str
+    text: str
+    status: TodoStatus
+
+
+class Todos(BaseModel):
+    todos: list[Todo]
+
+
+class NewRun(BaseModel):
+    cap: int = Field(ge=1)
+
+
+class Finish(BaseModel):
+    summary: str
+
+
+class Run(BaseModel):
+    run_id: int
+    cap: int
+    started_at: str
+    finished_at: str | None
+    summary: str | None
+    todos: list[Todo]

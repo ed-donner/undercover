@@ -5,7 +5,7 @@ This plan builds the brief in `docs/HARNESS.md` on top of the pilot in `docs/STA
 ## Approach
 
 - **Two agents, one harness, all built on `create_agent`.** The *queue agent* runs the queue. The *claim agent* is the pilot's `run(claim_id, thread_id)`, now used as a subagent: the queue agent calls it through a `work_claim` tool, it starts from a clean context on one claim, and the tool returns one line. Each claim's context stays small, so later claims cost no more than earlier ones. No new agent framework: the pieces are our own tools plus LangChain's own middleware (`ModelRetryMiddleware`, `ToolRetryMiddleware`, `ModelCallLimitMiddleware` and one small middleware of our own).
-- **Rules that must hold live in code, not in the prompt.** The model chooses the order and writes the to-do list, but code enforces the cap, the retry rule and "never decided or paid twice". The backend keeps the failure rule (back to the queue once, then left for a handler) in one operation, the same way it keeps the $1,000 rule in `pay_claim`.
+- **Rules that must hold live in code, not in the prompt.** The model chooses the order and writes the to-do list, but the backend enforces the cap, the retry rule and "never decided or paid twice". The backend keeps the failure rule (back to the queue once, then left for a handler) in one operation, the same way it keeps the $1,000 rule in `pay_claim`.
 - **Our own to-do tool, not `TodoListMiddleware`.** LangChain's to-do middleware keeps the list in the agent's memory with the states pending, in progress and completed. We need the list in the backend, where the dashboard can see it, and a fourth state, left for a handler. A `write_todos` tool that posts the list to the backend does both in a few lines.
 - **Documents read by section.** The backend splits the policy wording and the claims manual on their `## ` headings. The claim agent gets two tools, `list_sections` and `read_section`, in place of `get_policy_wording`. Each section read is posted as a step of kind `read`, which the claim page lists as "What the agent read".
 - **A failure is anything that stops the claim agent before a decision**: an exception that survives the retries (provider error, timeout, too many model calls) or a run that ends with no decision. The pilot turned "no decision" into a referral; now it counts as a failure, so it gets a second try.
@@ -43,16 +43,16 @@ Every operation keeps an `operation_id`, a one-line docstring and no optional in
 
 `start_claim` stops clearing steps. `record_failure` is refused with 409 unless the claim is `in_progress`, so a decided claim can never be put back in the queue and decided again.
 
-The run tracks which claims it started in a `run_claims` table (`run_id`, `claim_id`), written by `start_claim` through a new required `run_id` in its body. That lets `list_remaining` and the cap work from the backend's records rather than the agent's memory.
+The run tracks which claims it started in a `run_claims` table (`run_id`, `claim_id`), written by `start_claim` through a new required `run_id` in its body. Every claim is started as part of a run. `start_claim` refuses (409) a new claim once the run has started `cap` different claims, so the cap holds whatever the agent does. That lets `list_remaining` and the cap work from the backend's records rather than the agent's memory.
 
 ### How a run goes
 
 1. `uv run -m agent --cap 5` calls `start_run`, and first puts any claim left `in_progress` by an earlier crashed run through `record_failure` ("The run stopped while working this claim").
 2. The queue agent calls `list_waiting_claims`, writes its to-do list with `write_todos`, and calls `work_claim` for each claim, updating the list as it goes.
-3. `work_claim` refuses a new claim once the cap is reached. Otherwise it runs the claim agent and returns a line such as `CLM-1004: approve $215.00 (decided)`, `CLM-1007: failed (timeout), back in the queue` or `CLM-1007: failed twice, left for a handler`.
+3. `work_claim` runs the claim agent; once the cap is reached the backend refuses a new claim and `work_claim` passes that refusal back. Otherwise it runs the claim agent and returns a line such as `CLM-1004: approve $215.00 (decided)`, `CLM-1007: failed (timeout), back in the queue` or `CLM-1007: failed twice, left for a handler`.
 4. When the agent answers without calling a tool, the missed-claims check runs. When nothing remains, its final answer goes to `finish_run` as the summary and is printed.
 
-`uv run -m agent CLM-1001` works one claim with the claim agent, with the same failure handling and one retry, and no run.
+`uv run -m agent CLM-1001` works one claim with the claim agent, with the same failure handling and one retry, in a run capped at one claim.
 
 ## Working through the phases
 
@@ -94,20 +94,21 @@ Success criteria:
 Builds the records and rules a long run needs, before any agent uses them.
 
 - Tables `runs` and `run_claims`; column `attempts` on `claims`.
-- `start_claim` takes a `run_id` (the single-claim command passes `none`), records it in `run_claims`, and keeps earlier steps.
-- `record_failure`: adds an `error` step; first failure back to `waiting`, second `decided` as a refer with the reason "The agent could not finish this claim after two tries: <error>. A handler should decide it." and policy section "None".
+- `start_claim` takes a `run_id`, refuses a new claim past the run's cap, records the claim in `run_claims`, and keeps earlier steps. The pilot's command line starts a run so it keeps working.
+- `record_failure`: adds an `error` step; first failure back to `waiting`, second `decided` as a refer with the reason "The agent could not finish this claim after 2 tries: <error>. A handler should decide it." and policy section "None".
 - Routes `start_run`, `get_latest_run`, `set_todos`, `finish_run`, `list_remaining`.
 
 Success criteria:
 
-- [ ] `uv run pytest backend -q` passes, with tests for each rule below
-- [ ] `set_todos` then `get_latest_run` returns the list as stored; a status outside the four is refused with 422
-- [ ] `record_failure` on an `in_progress` claim moves it to `waiting` with `attempts` 1 and an `error` step; started again, its earlier steps are still there
-- [ ] A second `record_failure` leaves it `decided` as a refer with payout 0 and the reason above
-- [ ] `record_failure` on a waiting or decided claim returns 409, and its decision is unchanged
-- [ ] For a run with cap 2 that started one claim, `list_remaining` returns every waiting claim; after a second claim starts, only waiting claims the run started (none until one fails)
-- [ ] `/openapi.json` still shows an `operation_id` and summary on every operation and no optional inputs
-- [ ] `npm run check:python` passes with coverage of at least 80%
+- [x] `uv run pytest backend -q` passes, with tests for each rule below
+- [x] A run with cap 1 refuses a second claim with 409 and leaves it `waiting`; a retry of its first claim is allowed
+- [x] `set_todos` then `get_latest_run` returns the list as stored; a status outside the four is refused with 422
+- [x] `record_failure` on an `in_progress` claim moves it to `waiting` with `attempts` 1 and an `error` step; started again, its earlier steps are still there
+- [x] A second `record_failure` leaves it `decided` as a refer with payout 0 and the reason above
+- [x] `record_failure` on a waiting or decided claim returns 409, and its decision is unchanged
+- [x] For a run with cap 2 that started one claim, `list_remaining` returns every waiting claim; after a second claim starts, only waiting claims the run started (none until one fails)
+- [x] `/openapi.json` still shows an `operation_id` and summary on every operation and no optional inputs
+- [x] `npm run check:python` passes with coverage of at least 80%
 
 ## Phase 3: The claim agent as a subagent
 
@@ -137,7 +138,7 @@ Success criteria:
 Builds the agent that runs the queue and the command line that starts it.
 
 - `agent/queue_agent.py`: `work_queue(cap, llm, claim_llm)` starts a run, recovers stale `in_progress` claims, runs the queue agent and posts its summary with `finish_run`.
-- `agent/queue_tools.py`, built for one run: `list_waiting_claims`, `write_todos(todos)`, `work_claim(claim_id)` (refuses past the cap, calls `attempt_claim`).
+- `agent/queue_tools.py`, built for one run: `list_waiting_claims`, `write_todos(todos)`, `work_claim(claim_id)` (calls `attempt_claim`; past the cap it returns the backend's refusal).
 - `agent/middleware.py`: the missed-claims check, an `after_model` hook that jumps back to the model with the claims `list_remaining` returns, at most three times.
 - `ModelRetryMiddleware` on the queue agent too, and a recursion limit large enough for 25 claims.
 - `backend/instructions/queue.md`: plan the run as a to-do list, keep it up to date, work each claim through `work_claim`, retry a claim that comes back to the queue, leave claims past the cap alone, finish with a short summary for the handlers.

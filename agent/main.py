@@ -57,9 +57,11 @@ def report(claim_id: str, message: AnyMessage) -> None:
         api.post(f"/api/claims/{claim_id}/steps", {"kind": kind, "text": text})
 
 
-def run(claim_id: str, thread_id: str, llm: BaseChatModel | None = None) -> str:
-    """Work one claim, reporting each step, and return the agent's final reply."""
-    api.post(f"/api/claims/{claim_id}/start", {})
+def run(
+    claim_id: str, thread_id: str, run_id: int, llm: BaseChatModel | None = None
+) -> str:
+    """Work one claim in a run, reporting each step, and return the final reply."""
+    api.post(f"/api/claims/{claim_id}/start", {"run_id": run_id})
     instructions = api.get("/api/instructions")["claim"]
     agent = create_agent(
         llm or model(),

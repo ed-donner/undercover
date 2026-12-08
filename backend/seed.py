@@ -9,7 +9,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-from backend.db import connect
+from backend.db import SCHEMA, TABLES, connect
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 SEED_FILES = [
@@ -43,7 +43,7 @@ def save_record(
 def seed(connection: sqlite3.Connection) -> None:
     """Replace everything in the database with the records in data/."""
     connection.executescript(
-        "DELETE FROM claims; DELETE FROM steps; DELETE FROM records;"
+        "".join(f"DROP TABLE IF EXISTS {table};" for table in TABLES) + SCHEMA
     )
     for position, claim in enumerate(read_data("claims.json")):
         connection.execute(
