@@ -10,7 +10,7 @@ import {
 } from "../api";
 import { ClaimStory, HistoryPanel, PolicyPanel } from "../claim/ClaimDetails";
 import { DecisionPanel } from "../claim/DecisionPanel";
-import { StepsPanel } from "../claim/StepsPanel";
+import { ReadPanel, StepsPanel } from "../claim/StepsPanel";
 import { StatusBadge } from "../StatusBadge";
 import { usePolling } from "../usePolling";
 
@@ -65,6 +65,7 @@ export function ClaimPage() {
             handlers={handlers ?? []}
             onSignedOff={refresh}
           />
+          <ReadPanel steps={steps ?? []} />
           <StepsPanel steps={steps ?? []} />
           <PolicyAndHistory claim={claim} />
         </div>

@@ -1,6 +1,12 @@
 import { Link } from "react-router";
-import { loadClaims, type ClaimSummary, type Status } from "../api";
+import {
+  loadClaims,
+  loadLatestRun,
+  type ClaimSummary,
+  type Status,
+} from "../api";
 import { money, sentenceCase, statusLabels } from "../format";
+import { RunPanel } from "../run/RunPanel";
 import { StatusBadge } from "../StatusBadge";
 import { usePolling } from "../usePolling";
 
@@ -50,11 +56,13 @@ function ClaimRow({ claim }: Readonly<{ claim: ClaimSummary }>) {
 
 export function QueuePage() {
   const { data: claims } = usePolling(loadClaims);
+  const { data: run } = usePolling(loadLatestRun);
   if (!claims) return <p>Loading the queue</p>;
   return (
     <>
       <h1>Claims queue</h1>
       <StateCounts claims={claims} />
+      <RunPanel run={run} />
       <section className="panel">
         <table>
           <thead>

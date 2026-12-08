@@ -19,7 +19,7 @@ Each call to `write_todos` replaces the whole list, so always send every item. W
 
 ## Your summary
 
-Finish with a short summary for the claims handlers, in plain sentences:
+Finish with a short summary for the claims handlers, in plain sentences and plain text, without Markdown:
 
 - how many claims you worked, and how many were approved, declined and referred
 - the total paid

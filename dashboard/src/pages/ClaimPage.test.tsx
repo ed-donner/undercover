@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 import type { Claim } from "../api";
@@ -107,6 +113,29 @@ it("shows a decision, its reason and the agent's steps", async () => {
   expect(screen.getByText(/^Paid/)).toBeDefined();
   expect(await screen.findByText("get_claim(claim_id=CLM-1001)")).toBeDefined();
   expect(screen.getByText("Calls")).toBeDefined();
+});
+
+it("lists the sections the agent read and labels errors", async () => {
+  showClaim(fullClaim, [
+    { kind: "read", text: "Claims manual: 9. Repeat claims", created_at: "" },
+    { kind: "error", text: "RuntimeError: Provider error", created_at: "" },
+  ]);
+  const panel = (
+    await screen.findByRole("heading", { name: "What the agent read" })
+  ).closest("section");
+  if (!panel) throw new Error("no panel");
+  expect(
+    within(panel).getByText("Claims manual: 9. Repeat claims"),
+  ).toBeDefined();
+  expect(screen.getByText("Error")).toBeDefined();
+  expect(screen.getByText("RuntimeError: Provider error")).toBeDefined();
+});
+
+it("says when the agent has read nothing", async () => {
+  showClaim(fullClaim, []);
+  expect(
+    await screen.findByText("The agent has not read any sections yet."),
+  ).toBeDefined();
 });
 
 it("signs off a payout over the limit", async () => {

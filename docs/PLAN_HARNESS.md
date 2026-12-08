@@ -167,15 +167,16 @@ Shows the run, what the agent read and both sets of instructions.
 - Queue page: a "Current run" panel above the table with the to-do list (To do in Sea Green, In progress in Marigold, Done in Cerulean, Left for a handler in Coral, with readable text in light and dark), the cap, the start time and, when finished, the summary. "No run yet" when there is none. Polls every two seconds with the queue.
 - Claim page: a "What the agent read" panel listing the `read` steps; the steps list labels `read` and `error` steps.
 - Instructions page: two sections, "Running the queue" and "Working a claim", read only.
+- Built as: the instructions page was done in phase 1. The browser checks ran through the project's own Playwright Chromium against a scratch backend (port 8002) and dashboard (port 5175), because the Playwright MCP browser was held by another session. The queue instructions now ask for a plain-text summary, since the panel shows it as written.
 
 Success criteria:
 
-- [ ] `vitest` tests cover the run panel (empty, in progress, finished with summary), the read panel and both instructions sections, with a mocked `fetch`
-- [ ] With `npm run dev` and a run started through the API, Playwright MCP shows the to-do list on the queue page update without a reload when `set_todos` changes it
-- [ ] A claim page with `read` steps lists the sections read
-- [ ] The instructions page shows both texts from `GET /api/instructions` and no way to edit them
-- [ ] Screenshots in light and dark mode match `docs/BRAND.md`
-- [ ] `npm run check:ts` passes with strict TypeScript, no `any`, and coverage of at least 80%
+- [x] `vitest` tests cover the run panel (empty, in progress, finished with summary), the read panel and both instructions sections, with a mocked `fetch`
+- [x] With `npm run dev` and a run started through the API, Playwright MCP shows the to-do list on the queue page update without a reload when `set_todos` changes it
+- [x] A claim page with `read` steps lists the sections read
+- [x] The instructions page shows both texts from `GET /api/instructions` and no way to edit them
+- [x] Screenshots in light and dark mode match `docs/BRAND.md`
+- [x] `npm run check:ts` passes with strict TypeScript, no `any`, and coverage of at least 80%
 
 ## Phase 6: End-to-end tests, a live run and handover
 

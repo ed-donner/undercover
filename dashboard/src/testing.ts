@@ -3,7 +3,9 @@ import type { Claim, ClaimSummary } from "./api";
 
 export function mockBackend(routes: Record<string, unknown>) {
   const fetchMock = vi.fn((path: string) =>
-    Promise.resolve(new Response(JSON.stringify(routes[path] ?? {}))),
+    Promise.resolve(
+      new Response(JSON.stringify(path in routes ? routes[path] : {})),
+    ),
   );
   vi.stubGlobal("fetch", fetchMock);
   return fetchMock;

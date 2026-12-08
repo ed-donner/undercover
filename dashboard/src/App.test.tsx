@@ -27,7 +27,10 @@ const decidedClaim = {
 };
 
 it("shows the queue with states, counts and money", async () => {
-  mockBackend({ "/api/claims": [waitingClaim, decidedClaim] });
+  mockBackend({
+    "/api/claims": [waitingClaim, decidedClaim],
+    "/api/runs/latest": null,
+  });
   renderAt("/");
   const row = (await screen.findByText("CLM-1002")).closest("tr");
   if (!row) throw new Error("no row");
@@ -44,7 +47,10 @@ it("shows the queue with states, counts and money", async () => {
 
 it("polls the queue for changes", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
-  const fetchMock = mockBackend({ "/api/claims": [waitingClaim] });
+  const fetchMock = mockBackend({
+    "/api/claims": [waitingClaim],
+    "/api/runs/latest": null,
+  });
   renderAt("/");
   await screen.findByText("CLM-1001");
   const before = fetchMock.mock.calls.length;

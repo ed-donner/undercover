@@ -1,5 +1,6 @@
 export type Status = "waiting" | "in_progress" | "awaiting_signoff" | "decided";
 export type Decision = "approve" | "decline" | "refer";
+export type TodoStatus = "to_do" | "in_progress" | "done" | "handler";
 
 export interface ClaimSummary {
   claim_id: string;
@@ -46,6 +47,21 @@ export interface Step {
   kind: string;
   text: string;
   created_at: string;
+}
+
+export interface Todo {
+  claim_id: string;
+  text: string;
+  status: TodoStatus;
+}
+
+export interface Run {
+  run_id: number;
+  cap: number;
+  started_at: string;
+  finished_at: string | null;
+  summary: string | null;
+  todos: Todo[];
 }
 
 export interface Instructions {
@@ -108,3 +124,4 @@ export const loadClaims = () => getJson<ClaimSummary[]>("/api/claims");
 export const loadInstructions = () =>
   getJson<Instructions>("/api/instructions");
 export const loadHandlers = () => getJson<Handler[]>("/api/handlers");
+export const loadLatestRun = () => getJson<Run | null>("/api/runs/latest");
