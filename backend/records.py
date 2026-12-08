@@ -5,7 +5,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-INSTRUCTIONS_PATH = Path(__file__).resolve().parent / "instructions.md"
+INSTRUCTIONS_DIR = Path(__file__).resolve().parent / "instructions"
 
 
 class NotFoundError(Exception):
@@ -49,6 +49,6 @@ def approval_limit(connection: sqlite3.Connection) -> float:
     return get_record(connection, "company", "company")["payout_approval_limit"]
 
 
-def instructions() -> str:
-    """Return the agent's instructions."""
-    return INSTRUCTIONS_PATH.read_text(encoding="utf-8")
+def instructions(name: str) -> str:
+    """Return one set of the agent's instructions: queue or claim."""
+    return (INSTRUCTIONS_DIR / f"{name}.md").read_text(encoding="utf-8")

@@ -48,8 +48,9 @@ export interface Step {
   created_at: string;
 }
 
-export interface Text {
-  text: string;
+export interface Instructions {
+  queue: string;
+  claim: string;
 }
 
 export interface Handler {
@@ -104,5 +105,6 @@ export async function postJson<T>(path: string, body: object): Promise<T> {
 }
 
 export const loadClaims = () => getJson<ClaimSummary[]>("/api/claims");
-export const loadInstructions = () => getJson<Text>("/api/instructions");
+export const loadInstructions = () =>
+  getJson<Instructions>("/api/instructions");
 export const loadHandlers = () => getJson<Handler[]>("/api/handlers");

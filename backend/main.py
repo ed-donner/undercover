@@ -8,15 +8,18 @@ from typing import Annotated, Any
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from backend import claims, records
+from backend import claims, documents, records
 from backend.claims import ClaimRuleError
 from backend.db import connect, get_db
 from backend.models import (
     Claim,
     ClaimSummary,
+    Instructions,
     NewDecision,
     NewStep,
     Payment,
+    Section,
+    SectionSummary,
     SignOff,
     Step,
     Text,
@@ -86,10 +89,24 @@ def get_policy_wording(db: Db) -> Text:
     return Text(text=records.get_record(db, "text", "policy_wording"))
 
 
+@app.get("/api/documents/{document}/sections", operation_id="list_sections")
+def list_sections(document: str, db: Db) -> list[SectionSummary]:
+    """List the numbered sections of the policy wording or the claims manual."""
+    return documents.list_sections(db, document)
+
+
+@app.get("/api/documents/{document}/sections/{number}", operation_id="read_section")
+def read_section(document: str, number: str, db: Db) -> Section:
+    """Read one section of the policy wording or the claims manual."""
+    return documents.read_section(db, document, number)
+
+
 @app.get("/api/instructions", operation_id="get_instructions")
-def get_instructions() -> Text:
-    """Get the agent's instructions."""
-    return Text(text=records.instructions())
+def get_instructions() -> Instructions:
+    """Get the agent's instructions for running the queue and working a claim."""
+    return Instructions(
+        queue=records.instructions("queue"), claim=records.instructions("claim")
+    )
 
 
 @app.get("/api/handlers", operation_id="list_handlers")

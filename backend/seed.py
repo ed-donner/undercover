@@ -1,7 +1,7 @@
 """Load UnderCover's records from data/ into the database.
 
-Only the files named here are read. The handlers' decisions in data/evals/,
-the security claim and the claims manual are never loaded.
+Only the files named here are read. The handlers' decisions in data/evals/
+and the security claim are never loaded.
 """
 
 import json
@@ -20,6 +20,7 @@ SEED_FILES = [
     "handlers.json",
     "company.json",
     "policy_wording.md",
+    "claims_manual.md",
 ]
 
 
@@ -58,6 +59,7 @@ def seed(connection: sqlite3.Connection) -> None:
     save_record(connection, "plans", "plans", read_data("plans.json"))
     save_record(connection, "company", "company", read_data("company.json"))
     save_record(connection, "text", "policy_wording", read_data("policy_wording.md"))
+    save_record(connection, "text", "claims_manual", read_data("claims_manual.md"))
     connection.commit()
 
 

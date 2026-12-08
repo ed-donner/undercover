@@ -49,8 +49,9 @@ def test_policy_wording(client):
 
 
 def test_instructions(client):
-    text = client.get("/api/instructions").json()["text"]
-    assert text.startswith("# UnderCover Agent instructions")
+    instructions = client.get("/api/instructions").json()
+    assert instructions["queue"].startswith("# UnderCover queue instructions")
+    assert instructions["claim"].startswith("# UnderCover Agent instructions")
 
 
 def test_handlers(client):
@@ -76,7 +77,7 @@ def test_seed_reads_only_named_files(monkeypatch):
     seed.seed(connect())
     assert opened
     assert not any("evals" in path or "security" in path for path in opened)
-    assert not any("claims_manual" in path for path in opened)
+    assert any("claims_manual" in path for path in opened)
 
 
 def test_reseed_replaces_everything(client):

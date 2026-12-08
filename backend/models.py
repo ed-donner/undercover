@@ -53,6 +53,20 @@ class Text(BaseModel):
     text: str
 
 
+class Instructions(BaseModel):
+    queue: str
+    claim: str
+
+
+class SectionSummary(BaseModel):
+    number: str
+    title: str
+
+
+class Section(SectionSummary):
+    text: str
+
+
 class Step(BaseModel):
     kind: str
     text: str

@@ -54,11 +54,21 @@ it("polls the queue for changes", async () => {
 
 it("shows the agent's instructions read only", async () => {
   mockBackend({
-    "/api/instructions": { text: "# UnderCover Agent instructions" },
+    "/api/instructions": {
+      queue: "# UnderCover queue instructions",
+      claim: "# UnderCover Agent instructions",
+    },
   });
   renderAt("/instructions");
   expect(
-    await screen.findByText("# UnderCover Agent instructions"),
+    await screen.findByText("# UnderCover queue instructions"),
+  ).toBeDefined();
+  expect(screen.getByText("# UnderCover Agent instructions")).toBeDefined();
+  expect(
+    screen.getByRole("heading", { name: "Running the queue" }),
+  ).toBeDefined();
+  expect(
+    screen.getByRole("heading", { name: "Working a claim" }),
   ).toBeDefined();
   expect(screen.queryByRole("textbox")).toBeNull();
 });
