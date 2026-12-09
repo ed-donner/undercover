@@ -109,9 +109,9 @@ Build the React + TypeScript dashboard in `dashboard/` following [BRAND.md](BRAN
 - Add Vitest + React Testing Library tests in `dashboard/src/` covering queue rendering, filtering, claim selection, live step polling, sign-off and pay action, and read-only instructions view.
 
 ### Success Criteria
-- [ ] `npm run check:ts` passes (Prettier, ESLint with zero warnings/errors, `tsc`, and `vitest run --root dashboard --coverage` with >= 80% statement coverage).
+- [x] `npm run check:ts` passes (Prettier, ESLint with zero warnings/errors, `tsc`, and `vitest run --root dashboard --coverage` with >= 80% statement coverage).
 - [ ] In the browser (verified via Playwright MCP against `http://localhost:5173`), the queue renders 25 claims with clear status badges, selecting a claim shows full details/policy/customer/documents, and the read-only instructions view displays the agent's prompt.
-- [ ] No console errors, no `any` types, US spelling, USD `$1,250.00` formatting, and no exclamation marks in UI copy.
+- [x] No console errors, no `any` types, US spelling, USD `$1,250.00` formatting, and no exclamation marks in UI copy.
 
 ---
 
