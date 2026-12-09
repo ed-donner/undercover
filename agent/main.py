@@ -21,11 +21,32 @@ BACKEND_URL = os.getenv("BACKEND_URL", "http://localhost:8000")
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 DEFAULT_MODEL = "openai/gpt-6-luna"
 MAX_DETAIL_CHARS = 500
+CLIENT_ERROR_MIN = 400
+CLIENT_ERROR_MAX = 500
 
 
 def backend() -> httpx.Client:
     """Return a client for the UnderCover backend."""
     return httpx.Client(base_url=BACKEND_URL, timeout=30)
+
+
+def _error_detail(response: httpx.Response) -> str:
+    body = response.json() if response.content else {}
+    detail = (
+        body.get("detail", response.text) if isinstance(body, dict) else response.text
+    )
+    return f"Error {response.status_code}: {detail}"
+
+
+def _api_call(
+    method: str, path: str, payload: dict[str, Any] | None = None
+) -> dict[str, Any] | str:
+    with backend() as client:
+        response = client.request(method, path, json=payload)
+    if CLIENT_ERROR_MIN <= response.status_code < CLIENT_ERROR_MAX:
+        return _error_detail(response)
+    response.raise_for_status()
+    return dict(response.json())
 
 
 def _post_step(claim_id: str, step_type: str, summary: str, detail: str) -> None:
@@ -65,37 +86,29 @@ class StepRecorder(BaseCallbackHandler):
 @tool
 def get_claim(claim_id: str) -> str:
     """Fetch a claim's story, claimed items, and attached documents."""
-    with backend() as client:
-        response = client.get(f"/api/claims/{claim_id}")
-    response.raise_for_status()
-    return json.dumps(response.json(), indent=2)
+    result = _api_call("GET", f"/api/claims/{claim_id}")
+    return result if isinstance(result, str) else json.dumps(result, indent=2)
 
 
 @tool
 def get_policy(policy_id: str) -> str:
     """Fetch a policy record, its plan limits, deductible, and add-ons."""
-    with backend() as client:
-        response = client.get(f"/api/policies/{policy_id}")
-    response.raise_for_status()
-    return json.dumps(response.json(), indent=2)
+    result = _api_call("GET", f"/api/policies/{policy_id}")
+    return result if isinstance(result, str) else json.dumps(result, indent=2)
 
 
 @tool
 def get_customer(customer_id: str) -> str:
     """Fetch a customer's profile and prior claim history."""
-    with backend() as client:
-        response = client.get(f"/api/customers/{customer_id}")
-    response.raise_for_status()
-    return json.dumps(response.json(), indent=2)
+    result = _api_call("GET", f"/api/customers/{customer_id}")
+    return result if isinstance(result, str) else json.dumps(result, indent=2)
 
 
 @tool
 def get_policy_wording() -> str:
     """Fetch the active UnderCover policy wording."""
-    with backend() as client:
-        response = client.get("/api/policy-wording")
-    response.raise_for_status()
-    return str(response.json()["content"])
+    result = _api_call("GET", "/api/policy-wording")
+    return result if isinstance(result, str) else str(result["content"])
 
 
 @tool
@@ -107,19 +120,19 @@ def record_decision(
     policy_section: str,
 ) -> str:
     """Record the claim decision, payout in USD, 2-3 sentence rationale, and section."""
-    with backend() as client:
-        response = client.post(
-            f"/api/claims/{claim_id}/decide",
-            json={
-                "decision": decision,
-                "payout": payout,
-                "rationale": rationale,
-                "policy_section": policy_section,
-            },
-        )
-    response.raise_for_status()
-    data = response.json()
-    return f"Recorded {decision} (${payout:,.2f}); status is {data['status']}."
+    result = _api_call(
+        "POST",
+        f"/api/claims/{claim_id}/decide",
+        {
+            "decision": decision,
+            "payout": payout,
+            "rationale": rationale,
+            "policy_section": policy_section,
+        },
+    )
+    if isinstance(result, str):
+        return result
+    return f"Recorded {decision} (${payout:,.2f}); status is {result['status']}."
 
 
 @tool
@@ -132,6 +145,8 @@ def pay_claim(claim_id: str, amount: float) -> str:
             "Payment blocked: payouts over $1,000.00 require handler sign-off. "
             "The claim is waiting for sign-off."
         )
+    if CLIENT_ERROR_MIN <= response.status_code < CLIENT_ERROR_MAX:
+        return _error_detail(response)
     response.raise_for_status()
     return f"Paid ${amount:,.2f} on {claim_id}."
 

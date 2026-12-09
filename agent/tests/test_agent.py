@@ -29,6 +29,9 @@ def test_read_tools():
     assert "POL-2001" in main.get_policy.invoke({"policy_id": "POL-2001"})
     assert "CUS-3001" in main.get_customer.invoke({"customer_id": "CUS-3001"})
     assert "Trip Delay" in main.get_policy_wording.invoke({})
+    missing = main.get_customer.invoke({"customer_id": "CUS-1002"})
+    assert "Error 404" in missing
+    assert "CUS-1002" in missing
 
 
 def test_run_approves_and_pays_under_limit():
