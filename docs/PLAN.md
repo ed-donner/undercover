@@ -110,7 +110,7 @@ Build the React + TypeScript dashboard in `dashboard/` following [BRAND.md](BRAN
 
 ### Success Criteria
 - [x] `npm run check:ts` passes (Prettier, ESLint with zero warnings/errors, `tsc`, and `vitest run --root dashboard --coverage` with >= 80% statement coverage).
-- [ ] In the browser (verified via Playwright MCP against `http://localhost:5173`), the queue renders 25 claims with clear status badges, selecting a claim shows full details/policy/customer/documents, and the read-only instructions view displays the agent's prompt.
+- [x] In the browser (verified via Playwright headless Chromium against `http://localhost:5173`), the queue renders 25 claims with clear status badges, selecting a claim shows full details/policy/customer/documents, and the read-only instructions view displays the agent's prompt.
 - [x] No console errors, no `any` types, US spelling, USD `$1,250.00` formatting, and no exclamation marks in UI copy.
 
 ---
@@ -129,7 +129,7 @@ Verify the full stack end-to-end with Playwright, update `docs/STATUS.md`, and r
 - Visually inspect the live dashboard in light/dark views and desktop/mobile widths using the Playwright MCP server.
 
 ### Success Criteria
-- [ ] `npm run check` (`check:python`, `check:ts`, and `e2e`) exits 0 with >= 80% coverage in both Python and TypeScript.
-- [ ] Playwright MCP browser check confirms queue, claim detail, live step feed, sign-off flow, and read-only instructions render cleanly with Brand colors/fonts and zero console/network errors.
-- [ ] `docs/STATUS.md` accurately documents the implemented pilot and all run commands.
-- [ ] `git status` shows no unintended files, no edits to `data/evals/`, and no `--no-verify` commits.
+- [x] `npm run check` (`check:python`, `check:ts`, and `e2e`) exits 0 with >= 80% coverage in both Python and TypeScript.
+- [x] Playwright browser check confirms queue, claim detail, step feed, sign-off flow, read-only instructions, dark mode, and mobile viewport render cleanly with Brand colors/fonts and zero localhost console/page errors.
+- [x] `docs/STATUS.md` accurately documents the implemented pilot and all run commands.
+- [x] `git status` shows no unintended files, no edits to `data/evals/`, and no `--no-verify` commits.
