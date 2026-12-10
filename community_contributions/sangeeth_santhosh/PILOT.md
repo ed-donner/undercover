@@ -11,6 +11,17 @@ I directed Claude Code (Opus 5.5) to plan the pilot from `docs/SPEC.md`, reviewe
 - **Dashboard (`dashboard/`):** React, Vite and strict TypeScript in UnderCover's brand, with light and dark mode. It has the queue with counts by status, and a claim page with the claim, policy, claim history, decision, payment, the agent's steps as they arrive, and a sign-off form for payouts over $1,000.
 - **Checks:** `npm run check` passes: 53 pytest tests at 99% coverage, 23 vitest tests at 100% statement coverage, and 7 Playwright tests, including a handler's whole journey from the queue through a sign-off. The Playwright tests run on their own servers and database, so they never touch the dev data.
 
+## How it fits together
+
+The pilot is an AI agent in a harness with guardrails, with a human in the loop:
+
+- **The agent** is the model, and it decides each claim. Nobody wrote a rule for any claim: it reads the claim, the policy and the policy wording in plain English, and uses judgment. That's why, as the scoring below shows, it can give a different answer on a second run, misread a line or make something up, and why the fix for most of its mistakes is something to read, the claims manual, rather than more code.
+- **The harness** is everything built around the model: its instructions, its six tools, the backend they call and the steps it posts to the dashboard.
+- **The guardrails** are the parts of the harness that block things. Whatever the agent tries, the backend refuses a payout over $1,000 without a handler's sign-off, and any amount other than the approved payout.
+- **The human in the loop** is a handler, who signs off each payout over $1,000 on the dashboard. The agent can also refer a claim that needs someone's judgment, but the pilot only records the referral: there's no screen yet for a handler to work it.
+
+The agent does most of the work, the guardrails stop the costly mistakes, and a person checks the big payouts.
+
 ## Results on the real model
 
 The agent worked all 25 claims in about 5 minutes: 15 approved, 6 declined and 4 referred. The approvals of $1,000 or less were paid, and the three over $1,000 (CLM-1003, CLM-1008 and CLM-1011) were held for a handler's sign-off.
