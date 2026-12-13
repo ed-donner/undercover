@@ -25,6 +25,14 @@ it("shows the decision, reasons, steps, documents and background", async () => {
     screen.getByText("Policy: Section 7, Emergency Medical"),
   ).toBeDefined();
   expect(screen.getByText("get_claim CLM-1003")).toBeDefined();
+  expect(screen.getByText("Sections read")).toBeDefined();
+  expect(screen.getByText("Claims manual, 9. Repeat claims")).toBeDefined();
+  expect(
+    screen.getByText("Read Claims manual, 9. Repeat claims"),
+  ).toBeDefined();
+  expect(screen.getByText("Attempt 1 failed: model timed out").className).toBe(
+    "error",
+  );
   expect(screen.getByText("Approved, payment waits.")).toBeDefined();
   expect(
     screen.getByText("Hospital bill", { selector: "summary" }),
@@ -52,6 +60,7 @@ it("shows no steps and no decision before the agent starts", async () => {
   });
   render(<ClaimPage claimId="CLM-1003" />);
   expect(await screen.findByText("No steps yet.")).toBeDefined();
+  expect(screen.queryByText("Sections read")).toBeNull();
   expect(await screen.findByText("None.")).toBeDefined();
   expect(screen.queryByText("Decision")).toBeNull();
 });

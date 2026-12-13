@@ -4,6 +4,7 @@ import {
   type Customer,
   type Handler,
   type Policy,
+  type Step,
   getClaim,
   getCustomer,
   getPolicy,
@@ -153,6 +154,28 @@ function Details({ claim }: Readonly<{ claim: Claim }>) {
   );
 }
 
+function SectionsRead({ claim }: Readonly<{ claim: Claim }>) {
+  const reads = claim.steps.filter((step) => step.kind === "read");
+  if (reads.length === 0) return null;
+  return (
+    <section className="panel">
+      <h2>Sections read</h2>
+      <ul>
+        {reads.map((step, index) => (
+          <li key={index}>{step.text}</li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+const STEP_CLASSES: Record<Step["kind"], string> = {
+  tool: "mono",
+  read: "",
+  reply: "reply",
+  error: "error",
+};
+
 function Steps({ claim }: Readonly<{ claim: Claim }>) {
   return (
     <section className="panel">
@@ -162,11 +185,8 @@ function Steps({ claim }: Readonly<{ claim: Claim }>) {
       ) : (
         <ol className="steps">
           {claim.steps.map((step, index) => (
-            <li
-              key={index}
-              className={step.kind === "reply" ? "reply" : "mono"}
-            >
-              {step.text}
+            <li key={index} className={STEP_CLASSES[step.kind]}>
+              {step.kind === "read" ? `Read ${step.text}` : step.text}
             </li>
           ))}
         </ol>
@@ -203,6 +223,7 @@ export function ClaimPage({ claimId }: Readonly<{ claimId: string }>) {
         <StatePill state={claim.state} />
       </div>
       <DecisionPanel claim={claim} onSignedOff={reload} />
+      <SectionsRead claim={claim} />
       <Steps claim={claim} />
       <Details claim={claim} />
       <Background claim={claim} />

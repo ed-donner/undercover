@@ -8,12 +8,18 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("shows the instructions with nothing to edit", async () => {
+it("shows both sets of instructions with nothing to edit", async () => {
   stubFetch({
-    "/api/instructions": () => ({ text: "Decide from the wording." }),
+    "/api/instructions": () => ({
+      queue: "Plan the run.",
+      claim: "Decide from the wording.",
+    }),
   });
   render(<Instructions />);
   expect(await screen.findByText("Decide from the wording.")).toBeDefined();
+  expect(screen.getByText("Plan the run.")).toBeDefined();
+  expect(screen.getByText("Running the queue")).toBeDefined();
+  expect(screen.getByText("Working a claim")).toBeDefined();
   expect(screen.queryByRole("textbox")).toBeNull();
   expect(screen.queryByRole("button")).toBeNull();
 });

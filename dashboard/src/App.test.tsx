@@ -19,7 +19,7 @@ it("follows the address to a claim, the instructions and back", async () => {
   stubFetch({
     "/api/claims": () => summaries,
     "/api/claims/CLM-1003": () => claim,
-    "/api/instructions": () => ({ text: "Be careful." }),
+    "/api/instructions": () => ({ queue: "Plan.", claim: "Be careful." }),
     ...background,
   });
   window.location.hash = "#/claims/CLM-1003";

@@ -1,5 +1,5 @@
 export type ClaimState =
-  "waiting" | "in_progress" | "awaiting_sign_off" | "decided";
+  "waiting" | "in_progress" | "awaiting_sign_off" | "decided" | "needs_handler";
 
 export interface Decision {
   decision: "approve" | "decline" | "refer";
@@ -32,7 +32,7 @@ export interface ClaimDocument {
 }
 
 export interface Step {
-  kind: "tool" | "reply";
+  kind: "tool" | "read" | "reply" | "error";
   text: string;
 }
 
@@ -52,6 +52,7 @@ export interface Claim {
   state: ClaimState;
   decision: Decision | null;
   signed_off_by: string | null;
+  attempts: number;
   steps: Step[];
   paid: number | null;
 }
@@ -92,6 +93,26 @@ export interface Handler {
   role: string;
 }
 
+export type TodoStatus = "to_do" | "in_progress" | "done" | "left_for_handler";
+
+export interface Todo {
+  content: string;
+  status: TodoStatus;
+}
+
+export interface Run {
+  run_id: number;
+  started_at: string;
+  cap: number;
+  todos: Todo[];
+  summary: string | null;
+}
+
+export interface AgentInstructions {
+  queue: string;
+  claim: string;
+}
+
 async function request<T>(path: string, body?: object): Promise<T> {
   const response = await fetch(
     path,
@@ -115,7 +136,15 @@ export const getCustomer = (id: string) =>
   request<Customer>(`/api/customers/${id}`);
 export const listHandlers = () => request<Handler[]>("/api/handlers");
 export const getInstructions = () =>
-  request<{ text: string }>("/api/instructions");
+  request<AgentInstructions>("/api/instructions");
+
+export async function getLatestRun(): Promise<Run | null> {
+  const response = await fetch("/api/runs/latest");
+  if (response.status === 404) return null;
+  if (!response.ok)
+    throw new Error(`/api/runs/latest failed with ${String(response.status)}`);
+  return (await response.json()) as Run;
+}
 
 export async function signOffAndPay(
   claimId: string,

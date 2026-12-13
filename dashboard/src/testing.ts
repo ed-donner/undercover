@@ -1,5 +1,5 @@
 import { vi } from "vitest";
-import type { Claim, ClaimSummary, Decision } from "./api";
+import type { Claim, ClaimSummary, Decision, Run } from "./api";
 
 const approval: Decision = {
   decision: "approve",
@@ -24,8 +24,11 @@ export const claim: Claim = {
   state: "awaiting_sign_off",
   decision: approval,
   signed_off_by: null,
+  attempts: 1,
   steps: [
+    { kind: "error", text: "Attempt 1 failed: model timed out" },
     { kind: "tool", text: "get_claim CLM-1003" },
+    { kind: "read", text: "Claims manual, 9. Repeat claims" },
     { kind: "reply", text: "Approved, payment waits." },
   ],
   paid: null,
@@ -36,6 +39,7 @@ export const summaries: ClaimSummary[] = [
   ["CLM-1002", "in_progress", null],
   ["CLM-1003", "awaiting_sign_off", approval],
   ["CLM-1004", "decided", { ...approval, decision: "decline", payout: 0 }],
+  ["CLM-1005", "needs_handler", null],
 ].map(([claim_id, state, decision]) => ({
   claim_id,
   state,
@@ -46,6 +50,19 @@ export const summaries: ClaimSummary[] = [
   submitted_on: "2026-06-24",
   amount_claimed: 420,
 })) as ClaimSummary[];
+
+export const run: Run = {
+  run_id: 1,
+  started_at: "2026-12-13T09:00:00+00:00",
+  cap: 4,
+  todos: [
+    { content: "CLM-1001 trip delay", status: "done" },
+    { content: "CLM-1002 baggage", status: "in_progress" },
+    { content: "CLM-1003 medical", status: "to_do" },
+    { content: "CLM-1004 theft", status: "left_for_handler" },
+  ],
+  summary: null,
+};
 
 type Routes = Record<string, () => unknown>;
 

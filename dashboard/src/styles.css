@@ -12,6 +12,7 @@
   --muted: #4d6b76;
   --link: #0b6f8f;
   --row: #f0f4f5;
+  --error: #b5173f;
   color-scheme: light dark;
 }
 
@@ -23,6 +24,7 @@
     --muted: #93a9b0;
     --link: #5fc7e6;
     --row: #0b1a20;
+    --error: #f7849f;
   }
 }
 
@@ -171,6 +173,50 @@ tbody tr:nth-child(even) {
 .pill-decided {
   background: var(--cerulean);
   color: #fff;
+}
+
+.pill-needs_handler,
+.pill-left_for_handler {
+  background: var(--raspberry);
+  color: #fff;
+}
+
+.pill-to_do {
+  background: var(--row);
+  color: var(--ink);
+}
+
+.pill-done {
+  background: var(--sea-green);
+}
+
+.todos {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.todos li {
+  display: flex;
+  gap: 0.75rem;
+  align-items: baseline;
+}
+
+.todos .pill {
+  min-width: 9.5rem;
+  text-align: center;
+}
+
+.summary {
+  font-family: "Instrument Serif", serif;
+  font-size: 1.15rem;
+  margin: 1rem 0 0;
+}
+
+.error {
+  color: var(--error);
 }
 
 .steps {

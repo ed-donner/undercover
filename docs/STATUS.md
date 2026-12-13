@@ -1,6 +1,6 @@
 # Status
 
-The pilot is built: a backend, a dashboard for the handlers and a first UnderCover Agent. The harness (`docs/PLAN_HARNESS.md`) is being built: phases 1 to 3 are done: the backend for runs, retries and sections, the claim agent reading the manual, and the queue agent.
+The pilot is built: a backend, a dashboard for the handlers and a first UnderCover Agent. The harness (`docs/PLAN_HARNESS.md`) is being built: phases 1 to 4 are done: the backend for runs, retries and sections, the claim agent reading the manual, the queue agent, and the dashboard.
 
 ## What is built
 
@@ -13,7 +13,7 @@ The pilot is built: a backend, a dashboard for the handlers and a first UnderCov
   - A payout over $1,000 cannot be paid until a handler signs off. `pay_claim` returns 409 until then, whoever calls it. The payment must equal the payout and happens once. No real money moves: a payment is a row in the database.
   - The database is `backend/undercover.db`, or the file named in `UNDERCOVER_DB`. Delete it to start over.
 - `agent/`: the UnderCover Agent, LangChain `create_agent` on OpenRouter (`deepseek/deepseek-v4.1-flash` at low effort, or `MODEL_NAME`). Its tools call the backend API only. Tool errors go back to the model. Each tool call is posted to the claim as a step, and each section it reads as a `read` step. It looks up sections of the policy wording and the claims manual rather than reading them whole. Failed model calls are retried twice with backoff, and a claim is stopped after 30 model calls.
-- `dashboard/`: the queue, the claim page (decision, reasons, live steps, documents, policy, customer history, sign-off and pay) and the read-only instructions page, in light and dark mode. Pages use the address hash: `#/`, `#/claims/CLM-1001`, `#/instructions`.
+- `dashboard/`: the queue with the current run's to-do list and summary, the claim page (decision, reasons, sections read, live steps, documents, policy, customer history, sign-off and pay) and the read-only instructions page for running the queue and working a claim, in light and dark mode. A claim left for a handler shows as Needs a handler. Pages use the address hash: `#/`, `#/claims/CLM-1001`, `#/instructions`.
 - `e2e/`: Playwright tests on their own backend (port 8100) and database, so `npm run dev` data is untouched.
 
 ## Run

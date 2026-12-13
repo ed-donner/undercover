@@ -101,10 +101,10 @@ Build:
 - Types in `dashboard/src/api.ts` for runs and to-do items.
 
 Success criteria:
-- [ ] `npm run check:ts` passes: Prettier, ESLint, `tsc`, and vitest with coverage at least 80%.
-- [ ] Tests: the run panel renders each to-do status and the summary; it is hidden when there is no run; the claim page lists sections read; the pill shows "Needs a handler"; the instructions page shows both headings.
-- [ ] Checked in the browser with the Playwright MCP server on `npm run dev`, with a run seeded through the API: the run panel, the sections read and the new pill look right in light and dark mode (screenshots taken).
-- [ ] No borders on one edge, no thin lines across the top, no gradient fills, no exclamation marks, no emojis.
+- [x] `npm run check:ts` passes: Prettier, ESLint, `tsc`, and vitest with coverage at least 80%.
+- [x] Tests: the run panel renders each to-do status and the summary; it is hidden when there is no run; the claim page lists sections read; the pill shows "Needs a handler"; the instructions page shows both headings.
+- [x] Checked in the browser with Playwright (the MCP server is not connected in this session, so a Playwright script took the screenshots) on `npm run dev`, with a run seeded through the API: the run panel, the sections read and the new pill look right in light and dark mode (screenshots taken).
+- [x] No borders on one edge, no thin lines across the top, no gradient fills, no exclamation marks, no emojis.
 
 ## Phase 5: End-to-end, the live run and the docs
 
