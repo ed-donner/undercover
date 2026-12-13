@@ -1,6 +1,6 @@
 # Status
 
-The pilot is built: a backend, a dashboard for the handlers and a first UnderCover Agent. The harness (`docs/PLAN_HARNESS.md`) is being built: phases 1 and 2 are done: the backend for runs, retries and sections, and the claim agent reading the manual.
+The pilot is built: a backend, a dashboard for the handlers and a first UnderCover Agent. The harness (`docs/PLAN_HARNESS.md`) is being built: phases 1 to 3 are done: the backend for runs, retries and sections, the claim agent reading the manual, and the queue agent.
 
 ## What is built
 
@@ -20,12 +20,12 @@ The pilot is built: a backend, a dashboard for the handlers and a first UnderCov
 
 - `npm run dev`: backend on port 8001, dashboard on port 5173
 - `npm run reseed`: delete the database and seed it again (needed after a schema change)
-- `uv run -m agent`: the agent works every waiting claim in queue order (backend running, `OPENROUTER_API_KEY` in `.env`)
-- `uv run -m agent CLM-1001`: the agent works one claim
+- `uv run -m agent`: one run works every waiting claim, in the order the agent chooses, and ends with a summary (backend running, `OPENROUTER_API_KEY` in `.env`)
+- `uv run -m agent --max 5`: the same, capped at five claims; the rest stay waiting
+- `uv run -m agent CLM-1001`: the agent works one claim, and tries once more if it fails
 - `npm run check`: every check
 
 ## Known limits
 
-- A claim left `in_progress` by a crashed agent run stays that way until the database is deleted.
 - The agent has not been scored against the handlers' decisions in `data/evals/`.
 - Not built, as the spec says: the claims manual, sign-in, real payments, messages to customers.

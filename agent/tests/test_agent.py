@@ -1,64 +1,7 @@
 from pathlib import Path
 
-import pytest
-from fastapi.testclient import TestClient
-from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
-from langchain_core.messages import AIMessage
-
-from agent import __main__ as cli
 from agent import main
-from backend.main import app
-
-
-class StubModel(GenericFakeChatModel):
-    """A chat model that gives scripted replies in place of a real model."""
-
-    def bind_tools(self, tools, **kwargs):
-        return self
-
-
-class FailingModel(StubModel):
-    """A stub model whose first `failures` calls raise a timeout."""
-
-    failures: int = 1
-
-    def _generate(self, *args, **kwargs):
-        if self.failures:
-            self.failures -= 1
-            raise TimeoutError("model timed out")
-        return super()._generate(*args, **kwargs)
-
-
-@pytest.fixture(autouse=True)
-def api(monkeypatch):
-    monkeypatch.setattr(main, "backend", lambda: TestClient(app))
-    monkeypatch.setattr(main, "RETRY_DELAY", 0)
-
-
-def tool_call(name, **args):
-    return AIMessage(content="", tool_calls=[{"name": name, "args": args, "id": name}])
-
-
-def script(claim_id, decision, payout, pay=True):
-    replies = [
-        tool_call("get_claim", claim_id=claim_id),
-        tool_call("read_section", document="policy-wording", section="3"),
-        tool_call(
-            "record_decision",
-            claim_id=claim_id,
-            decision=decision,
-            payout=payout,
-            explanation="Covered.",
-            policy_section="Section 3",
-        ),
-    ]
-    if pay:
-        replies.append(tool_call("pay_claim", claim_id=claim_id, amount=payout))
-    return [*replies, AIMessage(content=f"Done with {claim_id}.")]
-
-
-def claim(claim_id):
-    return TestClient(app).get(f"/api/claims/{claim_id}").json()
+from agent.tests.stubs import FailingModel, StubModel, claim, script, tool_call
 
 
 def test_run_decides_a_claim():
@@ -124,29 +67,6 @@ def test_read_tools():
     assert main.read_section.invoke(
         {"document": "claims-manual", "section": "9"}
     ).startswith("Claims manual, 9. Repeat claims")
-
-
-def test_cli_works_the_waiting_queue_in_order(capsys):
-    main.call("POST", "/api/claims/CLM-1002/start")
-    replies = script("CLM-1001", "approve", 420.0) + script(
-        "CLM-1003", "decline", 0, False
-    )
-    cli.main(["CLM-1001", "CLM-1003"], StubModel(messages=iter(replies)))
-    assert capsys.readouterr().out.splitlines() == [
-        "CLM-1001: approve $420.00 (decided)",
-        "CLM-1003: decline $0.00 (decided)",
-    ]
-
-
-def test_cli_without_arguments_skips_claims_that_are_not_waiting(monkeypatch, capsys):
-    ran = []
-    monkeypatch.setattr(cli, "run", lambda claim_id, *_: ran.append(claim_id))
-    main.call("POST", "/api/claims/CLM-1002/start")
-    cli.main([])
-    assert len(ran) == 24
-    assert ran == sorted(ran)
-    assert "CLM-1002" not in ran
-    assert "no decision" in capsys.readouterr().out
 
 
 def test_agent_reaches_data_only_through_the_api():

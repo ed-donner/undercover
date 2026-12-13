@@ -78,16 +78,16 @@ Build:
 - `agent/__main__.py`: `uv run -m agent`, `uv run -m agent --max 5`, `uv run -m agent CLM-1001`. Prints one line per claim and the summary.
 
 Success criteria (all on stub models):
-- [ ] Test: a run stores the to-do list and its updates, and `get_latest_run` shows every item `done` and the summary at the end.
-- [ ] Test: a run with cap 2 decides two claims and leaves 23 waiting; a third `work_claim` call returns that the cap is reached and starts nothing.
-- [ ] Test: a claim agent that raises does not stop the run: the next claim is still decided.
-- [ ] Test: a claim that fails once goes back to `waiting`, is worked again in the same run and ends decided.
-- [ ] Test: a claim that fails twice ends `needs_handler` and the run carries on.
-- [ ] Test: a claim agent that ends without a decision is released like a failure.
-- [ ] Test: a queue agent that stops before its cap is told which claims are still waiting, works them, and the run finishes with none missed.
-- [ ] Test: calling `work_claim` on a decided claim does not decide or pay it again.
-- [ ] Test: the CLI with `--max 5` runs a capped run; with an id it works that one claim; with neither it caps at the number of waiting claims.
-- [ ] Python checks pass with coverage at least 80%.
+- [x] Test: a run stores the to-do list and its updates, and `get_latest_run` shows every item `done` and the summary at the end.
+- [x] Test: a run with cap 2 decides two claims and leaves 23 waiting; a third `work_claim` call returns that the cap is reached and starts nothing.
+- [x] Test: a claim agent that raises does not stop the run: the next claim is still decided.
+- [x] Test: a claim that fails once goes back to `waiting`, is worked again in the same run and ends decided.
+- [x] Test: a claim that fails twice ends `needs_handler` and the run carries on.
+- [x] Test: a claim agent that ends without a decision is released like a failure.
+- [x] Test: a queue agent that stops before its cap is told which claims are still waiting, works them, and the run finishes with none missed.
+- [x] Test: calling `work_claim` on a decided claim does not decide or pay it again.
+- [x] Test: the CLI with `--max 5` runs a capped run; with an id it works that one claim; with neither it caps at the number of waiting claims.
+- [x] Python checks pass with coverage at least 80%.
 
 ## Phase 4: Dashboard
 
