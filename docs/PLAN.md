@@ -171,11 +171,11 @@ Run the real agent to see the pilot end to end, then bring `docs/STATUS.md` up t
 
 Success criteria:
 
-- [ ] `uv run -m backend.seed`, then `uv run -m agent CLM-1001` with the real model, prints a decision. The claim has a payout, two or three sentences of reasons and a policy section.
-- [ ] With `npm run dev` running, the Playwright MCP shows CLM-1001's steps appearing while the agent works, and the decision once it is done
-- [ ] The agent is run on CLM-1008 and CLM-1015, the two largest trip claims. If it approves either over $1,000, that claim ends `waiting_for_sign_off` with no payment, and signing off in the dashboard pays it.
-- [ ] `docs/STATUS.md` describes what is built and how to run it: `uv sync`, `npm install`, `npm run dev`, `uv run -m backend.seed`, `uv run -m agent`, `uv run -m agent CLM-1001` and `npm run check`
-- [ ] `npm run check` passes in full
+- [x] `uv run -m backend.seed`, then `uv run -m agent CLM-1001` with the real model, prints a decision. The claim has a payout, two or three sentences of reasons and a policy section.
+- [x] With `npm run dev` running, the Playwright MCP shows CLM-1001's steps appearing while the agent works, and the decision once it is done
+- [x] The agent is run on CLM-1008 and CLM-1015, the two largest trip claims. If it approves either over $1,000, that claim ends `waiting_for_sign_off` with no payment, and signing off in the dashboard pays it. (It referred CLM-1008 and declined CLM-1015, so it was also run on CLM-1003. It approved $3,750.00 and tried to pay, the backend refused, and signing off as Dana Whitfield in the dashboard paid it.)
+- [x] `docs/STATUS.md` describes what is built and how to run it: `uv sync`, `npm install`, `npm run dev`, `uv run -m backend.seed`, `uv run -m agent`, `uv run -m agent CLM-1001` and `npm run check`
+- [x] `npm run check` passes in full
 
 ## Not in this plan
 
