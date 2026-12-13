@@ -143,10 +143,10 @@ Brand: Instrument Sans, Instrument Serif (for the tagline) and JetBrains Mono (f
 
 Success criteria:
 
-- [ ] Vitest tests with a stubbed `fetch` cover each screen: the queue shows claims, state counts and payouts as $1,250.00; the claim shows its story, items and decision; the instructions screen shows the text with no input or button; an unknown claim shows "Claim not found"
-- [ ] `npm run check:ts` passes: Prettier, ESLint, strict `tsc` with no `any`, and Vitest coverage at or above 80%
-- [ ] With `npm run dev` running, the Playwright MCP shows the queue with 25 waiting claims in order, and CLM-1001 opens with Maya Patel's story, items and receipts and the Premium plan. The instructions screen shows the instructions.
-- [ ] Playwright MCP screenshots in light and dark mode show the brand fonts, the state colors and readable text
+- [x] Vitest tests with a stubbed `fetch` cover each screen: the queue shows claims, state counts and payouts as $1,250.00; the claim shows its story, items and decision; the instructions screen shows the text with no input or button; an unknown claim shows "Claim not found"
+- [x] `npm run check:ts` passes: Prettier, ESLint, strict `tsc` with no `any`, and Vitest coverage at or above 80%
+- [x] With `npm run dev` running, the Playwright MCP shows the queue with 25 waiting claims in order, and CLM-1001 opens with Maya Patel's story, items and receipts and the Premium plan. The instructions screen shows the instructions.
+- [x] Playwright MCP screenshots in light and dark mode show the brand fonts, the state colors and readable text
 
 ## Phase 5: Live steps, sign-off and end-to-end tests
 
