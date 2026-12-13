@@ -59,13 +59,13 @@ Build:
 - `docs/SPEC.md`: the claims manual moves out of "Not for now"; decisions follow the policy wording and the manual, with the wording first.
 
 Success criteria:
-- [ ] Test with a stub model: a scripted claim run that calls `list_sections` and `read_section` records `read` steps such as "Claims manual, 9. Repeat claims" and ends `decided`.
-- [ ] Test: no agent tool returns a whole document (the tools list has no `get_policy_wording`).
-- [ ] Test: `model()` picks `deepseek/deepseek-v4.1-flash` at low effort by default and `MODEL_NAME` when set.
-- [ ] Test: a stub model that fails once with a timeout and then succeeds still decides the claim.
-- [ ] Test: tools use only `/api/` routes and no agent module opens files under `data/`.
-- [ ] `grep -rn "evals" backend/instructions agent` finds nothing.
-- [ ] Python checks pass with coverage at least 80%.
+- [x] Test with a stub model: a scripted claim run that calls `list_sections` and `read_section` records `read` steps such as "Claims manual, 9. Repeat claims" and ends `decided`.
+- [x] Test: no agent tool returns a whole document (the tools list has no `get_policy_wording`).
+- [x] Test: `model()` picks `deepseek/deepseek-v4.1-flash` at low effort by default and `MODEL_NAME` when set.
+- [x] Test: a stub model that fails once with a timeout and then succeeds still decides the claim.
+- [x] Test: tools use only `/api/` routes and no agent module opens files under `data/`.
+- [x] `grep -rn "evals" backend/instructions agent` finds nothing but the test that guards against it.
+- [x] Python checks pass with coverage at least 80%.
 
 ## Phase 3: The queue agent
 

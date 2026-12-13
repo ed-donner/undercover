@@ -17,9 +17,22 @@ class StubModel(GenericFakeChatModel):
         return self
 
 
+class FailingModel(StubModel):
+    """A stub model whose first `failures` calls raise a timeout."""
+
+    failures: int = 1
+
+    def _generate(self, *args, **kwargs):
+        if self.failures:
+            self.failures -= 1
+            raise TimeoutError("model timed out")
+        return super()._generate(*args, **kwargs)
+
+
 @pytest.fixture(autouse=True)
 def api(monkeypatch):
     monkeypatch.setattr(main, "backend", lambda: TestClient(app))
+    monkeypatch.setattr(main, "RETRY_DELAY", 0)
 
 
 def tool_call(name, **args):
@@ -55,8 +68,36 @@ def test_run_decides_a_claim():
     assert result["state"] == "decided"
     assert result["paid"] == 420.0
     kinds = [s["kind"] for s in result["steps"]]
-    assert kinds == ["tool"] * 4 + ["reply"]
+    assert kinds == ["tool", "read", "tool", "tool", "reply"]
     assert result["steps"][0]["text"].startswith("get_claim")
+    assert result["steps"][1]["text"] == "Policy wording, 3. Trip Delay"
+
+
+def test_reading_the_manual_is_recorded():
+    replies = [
+        tool_call("list_sections", document="claims-manual"),
+        tool_call("read_section", document="claims-manual", section="9"),
+        tool_call("read_section", document="claims-manual", section="99"),
+        *script("CLM-1001", "refer", 0, pay=False),
+    ]
+    main.run("CLM-1001", "t1", StubModel(messages=iter(replies)))
+    steps = claim("CLM-1001")["steps"]
+    reads = [s["text"] for s in steps if s["kind"] == "read"]
+    assert reads == ["Claims manual, 9. Repeat claims", "Policy wording, 3. Trip Delay"]
+    assert "404: No section 99" in steps[2]["text"]
+    assert claim("CLM-1001")["state"] == "decided"
+
+
+def test_no_tool_hands_over_a_whole_document():
+    names = {t.name for t in main.TOOLS}
+    assert "get_policy_wording" not in names
+    assert {"list_sections", "read_section"} <= names
+
+
+def test_a_model_timeout_is_retried():
+    llm = FailingModel(messages=iter(script("CLM-1001", "approve", 420.0)))
+    main.run("CLM-1001", "t1", llm)
+    assert claim("CLM-1001")["state"] == "decided"
 
 
 def test_payment_is_blocked_for_a_large_approval():
@@ -82,7 +123,7 @@ def test_read_tools():
     assert main.list_sections.invoke({"document": "claims-manual"})[0]["number"] == "1"
     assert main.read_section.invoke(
         {"document": "claims-manual", "section": "9"}
-    ).startswith("9. Repeat claims")
+    ).startswith("Claims manual, 9. Repeat claims")
 
 
 def test_cli_works_the_waiting_queue_in_order(capsys):
@@ -117,7 +158,9 @@ def test_agent_reaches_data_only_through_the_api():
 def test_model_name(monkeypatch):
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
     monkeypatch.delenv("MODEL_NAME", raising=False)
-    assert main.model().model_name == "openai/gpt-6-luna"
+    default = main.model()
+    assert default.model_name == "deepseek/deepseek-v4.1-flash"
+    assert default.reasoning_effort == "low"
     monkeypatch.setenv("MODEL_NAME", "openrouter/free")
     assert main.model().model_name == "openrouter/free"
 

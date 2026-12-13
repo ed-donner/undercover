@@ -6,6 +6,11 @@ from typing import Any, Literal
 import httpx
 from dotenv import load_dotenv
 from langchain.agents import create_agent
+from langchain.agents.middleware import (
+    AgentMiddleware,
+    ModelCallLimitMiddleware,
+    ModelRetryMiddleware,
+)
 from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.language_models import BaseChatModel
 from langchain_core.tools import ToolException, tool
@@ -16,7 +21,10 @@ load_dotenv(override=True)
 
 BACKEND_URL = "http://localhost:8001"
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
-DEFAULT_MODEL = "openai/gpt-6-luna"
+DEFAULT_MODEL = "deepseek/deepseek-v4.1-flash"
+MODEL_TIMEOUT = 120
+RETRY_DELAY = 2.0
+CLAIM_MODEL_CALLS = 30
 
 
 def backend() -> httpx.Client:
@@ -69,7 +77,8 @@ def read_section(
 ) -> str:
     """Read one section, by its number, of the policy wording or claims manual."""
     found = call("GET", f"/api/documents/{document}/sections/{section}")
-    return f"{found['number']}. {found['title']}\n\n{found['text']}"
+    heading = f"{found['document']}, {found['number']}. {found['title']}"
+    return f"{heading}\n\n{found['text']}"
 
 
 @tool
@@ -127,7 +136,14 @@ class StepRecorder(BaseCallbackHandler):
     def on_tool_start(
         self, serialized: dict[str, Any], input_str: str, **kwargs: Any
     ) -> None:
-        post_step(self.claim_id, "tool", f"{serialized['name']} {input_str}"[:600])
+        if serialized["name"] != "read_section":
+            post_step(self.claim_id, "tool", f"{serialized['name']} {input_str}"[:600])
+
+    def on_tool_end(self, output: Any, **kwargs: Any) -> None:
+        if kwargs["name"] == "read_section":
+            text = str(getattr(output, "content", output))
+            kind = "tool" if getattr(output, "status", "") == "error" else "read"
+            post_step(self.claim_id, kind, text.splitlines()[0][:600])
 
 
 def post_step(claim_id: str, kind: str, text: str) -> None:
@@ -136,23 +152,36 @@ def post_step(claim_id: str, kind: str, text: str) -> None:
 
 
 def model() -> ChatOpenAI:
-    """Return the model named in MODEL_NAME, or GPT-6 Luna by default."""
+    """Return the model named in MODEL_NAME, or DeepSeek V4.1 Flash by default."""
     name = os.getenv("MODEL_NAME")
     return ChatOpenAI(
         model=name or DEFAULT_MODEL,
         base_url=OPENROUTER_BASE_URL,
         api_key=SecretStr(os.environ["OPENROUTER_API_KEY"]),
         reasoning_effort=None if name else "low",
+        timeout=MODEL_TIMEOUT,
+    )
+
+
+def retry() -> ModelRetryMiddleware:
+    """Retry failed model calls with backoff, then raise."""
+    return ModelRetryMiddleware(
+        max_retries=2, initial_delay=RETRY_DELAY, on_failure="error"
     )
 
 
 def run(claim_id: str, thread_id: str, llm: BaseChatModel | None = None) -> str:
     """Run the agent on one claim and return its final reply."""
     call("POST", f"/api/claims/{claim_id}/start")
+    middleware: list[AgentMiddleware[Any, Any, Any]] = [
+        retry(),
+        ModelCallLimitMiddleware(run_limit=CLAIM_MODEL_CALLS, exit_behavior="error"),
+    ]
     agent = create_agent(
         llm or model(),
         tools=TOOLS,
         system_prompt=call("GET", "/api/instructions")["claim"],
+        middleware=middleware,
     )
     result = agent.invoke(
         {"messages": [{"role": "user", "content": f"Work claim {claim_id}."}]},
