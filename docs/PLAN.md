@@ -122,14 +122,14 @@ Replace the hello-world agent:
 
 Success criteria:
 
-- [ ] With a stub model scripted to call the tools, `run("CLM-1001", ...)` reads the claim, policy, history and wording, approves $420.00, pays it, and the claim is `decided` (pytest against the app through `TestClient`)
-- [ ] With a stub model that approves $1,250.00 and then calls `pay_claim`, the model receives the refusal as a tool result, no payment is recorded, and the claim is `waiting_for_sign_off`
-- [ ] The steps recorded for a stubbed run are, in order, each tool call, each tool result and the final message, all under the run's thread id
-- [ ] `get_claim_history` gives the model the earlier claims and none of the customer's contact details or date of birth
-- [ ] The tools act only on their bound claim: no tool takes a claim id
-- [ ] The CLI, with a stub model, works the waiting claims in queue order and skips decided ones; given one claim id it works just that claim
-- [ ] The model is `openai/gpt-6-luna` with low reasoning effort by default, and `MODEL_NAME` when set (the existing test is kept)
-- [ ] `npm run check:python` passes
+- [x] With a stub model scripted to call the tools, `run("CLM-1001", ...)` reads the claim, policy, history and wording, approves $420.00, pays it, and the claim is `decided` (pytest against the app through `TestClient`)
+- [x] With a stub model that approves $1,250.00 and then calls `pay_claim`, the model receives the refusal as a tool result, no payment is recorded, and the claim is `waiting_for_sign_off`
+- [x] The steps recorded for a stubbed run are, in order, each tool call, each tool result and the final message, all under the run's thread id
+- [x] `get_claim_history` gives the model the earlier claims and none of the customer's contact details or date of birth
+- [x] The tools act only on their bound claim: no tool takes a claim id
+- [x] The CLI, with a stub model, works the waiting claims in queue order and skips decided ones; given one claim id it works just that claim
+- [x] The model is `openai/gpt-6-luna` with low reasoning effort by default, and `MODEL_NAME` when set (the existing test is kept)
+- [x] `npm run check:python` passes
 
 ## Phase 4: The dashboard
 

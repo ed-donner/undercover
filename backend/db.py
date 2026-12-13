@@ -3,6 +3,7 @@
 import json
 import os
 import sqlite3
+import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -23,6 +24,7 @@ SEED_FILES = {
 }
 POLICY_WORDING = DATA / "policy_wording.md"
 INSTRUCTIONS = Path(__file__).parent / "instructions.md"
+SEEDING = threading.Lock()
 
 SCHEMA = """
 CREATE TABLE claims (
@@ -116,8 +118,9 @@ def seed(db: Path) -> int:
 def transaction() -> Iterator[sqlite3.Connection]:
     """Open the database, seeding it first if it is missing, for one transaction."""
     db = path()
-    if not db.exists():
-        seed(db)
+    with SEEDING:
+        if not db.exists():
+            seed(db)
     conn = sqlite3.connect(db)
     conn.row_factory = sqlite3.Row
     try:
