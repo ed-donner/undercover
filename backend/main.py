@@ -1,25 +1,30 @@
 """The UnderCover backend."""
 
 import json
-import re
 import sqlite3
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, HTTPException
-from pydantic import BaseModel, Field
 
 from backend import db
+from backend.documents import DOCUMENTS, sections
+from backend.models import (
+    Decision,
+    Payment,
+    Release,
+    RunFinish,
+    RunStart,
+    SignOff,
+    Step,
+    Todos,
+)
 
 app = FastAPI(title="UnderCover")
 
 INSTRUCTIONS = Path(__file__).resolve().parent / "instructions"
-DOCUMENTS = {
-    "policy-wording": ("policy_wording.md", "Policy wording"),
-    "claims-manual": ("claims_manual.md", "Claims manual"),
-}
 MAX_ATTEMPTS = 2
 
 
@@ -33,65 +38,6 @@ def get_conn() -> Iterator[sqlite3.Connection]:
 
 
 Conn = Annotated[sqlite3.Connection, Depends(get_conn)]
-
-
-class Decision(BaseModel):
-    """The agent's decision on a claim."""
-
-    decision: Literal["approve", "decline", "refer"]
-    payout: float = Field(ge=0)
-    explanation: str
-    policy_section: str
-
-
-class Step(BaseModel):
-    """One thing the agent did while working a claim."""
-
-    kind: Literal["tool", "read", "reply", "error"]
-    text: str
-
-
-class Release(BaseModel):
-    """Why the agent could not finish a claim."""
-
-    reason: str
-
-
-class RunStart(BaseModel):
-    """The most claims a run may work."""
-
-    cap: int = Field(ge=1)
-
-
-class Todo(BaseModel):
-    """One item on the agent's to-do list."""
-
-    content: str
-    status: Literal["to_do", "in_progress", "done", "left_for_handler"]
-
-
-class Todos(BaseModel):
-    """The agent's whole to-do list."""
-
-    todos: list[Todo]
-
-
-class RunFinish(BaseModel):
-    """The agent's summary of a run for the handlers."""
-
-    summary: str
-
-
-class SignOff(BaseModel):
-    """A handler's sign-off of a payout over the approval limit."""
-
-    handler_id: str
-
-
-class Payment(BaseModel):
-    """A payment of a claim's payout."""
-
-    amount: float
 
 
 def record(conn: sqlite3.Connection, kind: str, key: str) -> dict[str, Any]:
@@ -133,11 +79,16 @@ def release(conn: sqlite3.Connection, claim_id: str, reason: str) -> str:
         "UPDATE claims SET state = ?, attempts = ? WHERE claim_id = ?",
         (state, attempts, claim_id),
     )
-    conn.execute(
-        "INSERT INTO steps (claim_id, kind, text) VALUES (?, 'error', ?)",
-        (claim_id, f"Attempt {attempts} failed: {reason}"),
-    )
+    add_step(conn, claim_id, "error", f"Attempt {attempts} failed: {reason}")
     return state
+
+
+def add_step(conn: sqlite3.Connection, claim_id: str, kind: str, text: str) -> None:
+    """Add one step to a claim."""
+    conn.execute(
+        "INSERT INTO steps (claim_id, kind, text) VALUES (?, ?, ?)",
+        (claim_id, kind, text),
+    )
 
 
 def run_view(row: sqlite3.Row) -> dict[str, Any]:
@@ -153,17 +104,11 @@ def run_row(conn: sqlite3.Connection, run_id: int) -> sqlite3.Row:
     return row
 
 
-def sections(document: str) -> list[dict[str, str]]:
-    """Split a document at its numbered level-two headings."""
+def known(document: str) -> str:
+    """Return the document's name, or raise a 404 for an unknown one."""
     if document not in DOCUMENTS:
         raise HTTPException(404, f"No document {document}")
-    text = (db.DATA / DOCUMENTS[document][0]).read_text()
-    found = []
-    for part in re.split(r"^## ", text, flags=re.MULTILINE)[1:]:
-        heading, _, body = part.partition("\n")
-        number, _, title = heading.partition(". ")
-        found.append({"number": number, "title": title, "text": body.strip()})
-    return found
+    return document
 
 
 def approval_limit() -> float:
@@ -253,13 +198,15 @@ def get_settings() -> dict[str, Any]:
 @app.get("/api/documents/{document}/sections", operation_id="list_sections")
 def list_sections(document: str) -> list[dict[str, str]]:
     """List the numbered sections of the policy wording or the claims manual."""
-    return [{"number": s["number"], "title": s["title"]} for s in sections(document)]
+    return [
+        {"number": s["number"], "title": s["title"]} for s in sections(known(document))
+    ]
 
 
 @app.get("/api/documents/{document}/sections/{number}", operation_id="get_section")
 def get_section(document: str, number: str) -> dict[str, str]:
     """Get one section of the policy wording or the claims manual."""
-    for section in sections(document):
+    for section in sections(known(document)):
         if section["number"] == number:
             return {"document": DOCUMENTS[document][1], **section}
     raise HTTPException(404, f"No section {number} in {document}")
@@ -312,10 +259,7 @@ def record_decision(claim_id: str, body: Decision, conn: Conn) -> dict[str, str]
 def record_step(claim_id: str, body: Step, conn: Conn) -> dict[str, str]:
     """Record one step the agent took on a claim."""
     claim_row(conn, claim_id)
-    conn.execute(
-        "INSERT INTO steps (claim_id, kind, text) VALUES (?, ?, ?)",
-        (claim_id, body.kind, body.text),
-    )
+    add_step(conn, claim_id, body.kind, body.text)
     conn.commit()
     return {"status": "recorded"}
 

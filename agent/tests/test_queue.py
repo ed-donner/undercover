@@ -2,8 +2,7 @@ from fastapi.testclient import TestClient
 from langchain_core.messages import AIMessage
 
 from agent import __main__ as cli
-from agent import queue
-from agent.main import call
+from agent import api, harness
 from agent.tests.stubs import (
     BrokenModel,
     StubModel,
@@ -32,8 +31,12 @@ def latest_run():
     return TestClient(app).get("/api/runs/latest").json()
 
 
+def run_context(cap, models):
+    return harness.RunContext(0, cap, harness.claim_worker(models))
+
+
 def states():
-    return [c["state"] for c in call("GET", "/api/claims")]
+    return [c["state"] for c in api.list_claims()]
 
 
 def test_a_run_keeps_its_todo_list():
@@ -48,7 +51,7 @@ def test_a_run_keeps_its_todo_list():
     models = claim_models(
         {"CLM-1001": [decides("CLM-1001")], "CLM-1002": [decides("CLM-1002")]}
     )
-    assert queue.run_queue(2, llm, models) == "Summary of the run."
+    assert harness.run_queue(2, llm, models) == "Summary of the run."
     run = latest_run()
     assert run["todos"] == [
         {"content": "CLM-1002", "status": "done"},
@@ -63,15 +66,15 @@ def test_the_cap_leaves_the_rest_waiting():
     models = claim_models(
         {"CLM-1001": [decides("CLM-1001")], "CLM-1002": [decides("CLM-1002")]}
     )
-    queue.run_queue(2, llm, models)
+    harness.run_queue(2, llm, models)
     assert states().count("waiting") == 23
     assert claim("CLM-1003")["steps"] == []
 
 
 def test_the_cap_message():
-    one = queue.Run(0, 1, claim_models({"CLM-1001": [decides("CLM-1001")]}))
-    one.work("CLM-1001")
-    assert one.work("CLM-1002") == (
+    one = run_context(1, claim_models({"CLM-1001": [decides("CLM-1001")]}))
+    one.work_claim(one, "CLM-1001")
+    assert one.work_claim(one, "CLM-1002") == (
         "CLM-1002: not started, the run has reached its cap of 1"
     )
 
@@ -84,7 +87,7 @@ def test_a_failed_claim_does_not_stop_the_run_and_is_tried_again():
             "CLM-1002": [decides("CLM-1002")],
         }
     )
-    queue.run_queue(2, llm, models)
+    harness.run_queue(2, llm, models)
     first, second = claim("CLM-1001"), claim("CLM-1002")
     assert (first["state"], first["attempts"]) == ("decided", 1)
     assert "ConnectionError: provider unavailable" in first["steps"][0]["text"]
@@ -95,7 +98,7 @@ def test_a_claim_that_fails_twice_is_left_for_a_handler(capsys):
     llm = queue_script(work("CLM-1001"), work("CLM-1001"), work("CLM-1002"))
     broken = [BrokenModel(messages=iter([])), BrokenModel(messages=iter([]))]
     models = claim_models({"CLM-1001": broken, "CLM-1002": [decides("CLM-1002")]})
-    queue.run_queue(2, llm, models)
+    harness.run_queue(2, llm, models)
     assert claim("CLM-1001")["state"] == "needs_handler"
     assert claim("CLM-1002")["state"] == "decided"
     lines = capsys.readouterr().out.splitlines()
@@ -105,7 +108,8 @@ def test_a_claim_that_fails_twice_is_left_for_a_handler(capsys):
 
 def test_a_claim_agent_that_does_not_decide_is_released():
     unsure = StubModel(messages=iter([AIMessage(content="I am not sure.")]))
-    queue.Run(0, 1, claim_models({"CLM-1001": [unsure]})).work("CLM-1001")
+    one = run_context(1, claim_models({"CLM-1001": [unsure]}))
+    one.work_claim(one, "CLM-1001")
     result = claim("CLM-1001")
     assert result["state"] == "waiting"
     assert "finished without a decision" in result["steps"][-1]["text"]
@@ -125,26 +129,26 @@ def test_missed_claims_are_worked_before_the_run_finishes():
     models = claim_models(
         {"CLM-1001": [decides("CLM-1001")], "CLM-1002": [decides("CLM-1002")]}
     )
-    assert queue.run_queue(2, llm, models) == "Both claims are done."
+    assert harness.run_queue(2, llm, models) == "Both claims are done."
     assert claim("CLM-1002")["state"] == "decided"
     assert latest_run()["summary"] == "Both claims are done."
 
 
 def test_missed_claims_stop_after_the_extra_rounds():
     llm = StubModel(messages=iter([AIMessage(content="Nothing.") for _ in range(3)]))
-    assert queue.run_queue(1, llm, claim_models({})) == "Nothing."
+    assert harness.run_queue(1, llm, claim_models({})) == "Nothing."
     assert states().count("waiting") == 25
 
 
 def test_a_decided_claim_is_never_worked_again():
-    one = queue.Run(0, 2, claim_models({"CLM-1001": [decides("CLM-1001")]}))
-    one.work("CLM-1001")
-    assert one.work("CLM-1001") == "CLM-1001: not started, it is decided"
+    one = run_context(2, claim_models({"CLM-1001": [decides("CLM-1001")]}))
+    one.work_claim(one, "CLM-1001")
+    assert one.work_claim(one, "CLM-1001") == "CLM-1001: not started, it is decided"
     assert claim("CLM-1001")["paid"] == 420.0
 
 
 def test_a_failing_queue_agent_still_finishes_the_run():
-    summary = queue.run_queue(1, BrokenModel(messages=iter([])), claim_models({}))
+    summary = harness.run_queue(1, BrokenModel(messages=iter([])), claim_models({}))
     assert summary.startswith("The run stopped early: ConnectionError")
     assert latest_run()["summary"] == summary
 
@@ -154,7 +158,7 @@ def test_cli_caps_the_run(monkeypatch):
     monkeypatch.setattr(cli, "run_queue", lambda cap, *_: caps.append(cap) or "Done.")
     cli.main(["--max", "5"])
     cli.main([])
-    call("POST", "/api/claims/CLM-1001/start")
+    api.start_claim("CLM-1001")
     cli.main(["--max", "50"])
     assert caps == [5, 25, 24]
 
@@ -179,6 +183,6 @@ def test_cli_works_one_named_claim_and_retries_it(capsys):
 
 
 def test_cli_with_nothing_waiting(monkeypatch, capsys):
-    monkeypatch.setattr(cli, "call", lambda *_: [])
+    monkeypatch.setattr(cli.claims, "waiting", list)
     cli.main([])
     assert capsys.readouterr().out == "No claims are waiting.\n"

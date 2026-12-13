@@ -5,8 +5,8 @@ import sys
 
 from langchain_core.language_models import BaseChatModel
 
-from agent.main import call
-from agent.queue import ClaimModel, run_queue, work_one
+from agent import claims
+from agent.harness import ClaimModel, run_queue, work_one
 
 
 def main(
@@ -22,7 +22,7 @@ def main(
     if options.claim_id:
         work_one(options.claim_id, claim_model)
         return
-    waiting = sum(c["state"] == "waiting" for c in call("GET", "/api/claims"))
+    waiting = len(claims.waiting())
     cap = min(options.max or waiting, waiting)
     if cap == 0:
         print("No claims are waiting.")

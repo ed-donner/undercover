@@ -113,6 +113,15 @@ export interface AgentInstructions {
   claim: string;
 }
 
+class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    path: string,
+  ) {
+    super(`${path} failed with ${String(status)}`);
+  }
+}
+
 async function request<T>(path: string, body?: object): Promise<T> {
   const response = await fetch(
     path,
@@ -124,8 +133,7 @@ async function request<T>(path: string, body?: object): Promise<T> {
           body: JSON.stringify(body),
         },
   );
-  if (!response.ok)
-    throw new Error(`${path} failed with ${String(response.status)}`);
+  if (!response.ok) throw new ApiError(response.status, path);
   return (await response.json()) as T;
 }
 
@@ -138,13 +146,11 @@ export const listHandlers = () => request<Handler[]>("/api/handlers");
 export const getInstructions = () =>
   request<AgentInstructions>("/api/instructions");
 
-export async function getLatestRun(): Promise<Run | null> {
-  const response = await fetch("/api/runs/latest");
-  if (response.status === 404) return null;
-  if (!response.ok)
-    throw new Error(`/api/runs/latest failed with ${String(response.status)}`);
-  return (await response.json()) as Run;
-}
+export const getLatestRun = () =>
+  request<Run>("/api/runs/latest").catch((error: unknown) => {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  });
 
 export async function signOffAndPay(
   claimId: string,

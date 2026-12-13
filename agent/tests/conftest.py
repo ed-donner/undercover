@@ -1,11 +1,13 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from agent import main
+from agent import api, harness
 from backend.main import app
 
 
 @pytest.fixture(autouse=True)
-def api(monkeypatch):
-    monkeypatch.setattr(main, "backend", lambda: TestClient(app))
-    monkeypatch.setattr(main, "RETRY_DELAY", 0)
+def backend(monkeypatch):
+    monkeypatch.setattr(
+        api, "client", lambda: TestClient(app, base_url="http://testserver/api")
+    )
+    monkeypatch.setattr(harness, "RETRY_DELAY", 0)
