@@ -58,9 +58,18 @@ def get_customer(customer_id: str) -> Any:
 
 
 @tool
-def get_policy_wording() -> str:
-    """Get the full text of the policy wording."""
-    return call("GET", "/api/policy-wording")["text"]
+def list_sections(document: Literal["policy-wording", "claims-manual"]) -> Any:
+    """List the numbered sections of the policy wording or the claims manual."""
+    return call("GET", f"/api/documents/{document}/sections")
+
+
+@tool
+def read_section(
+    document: Literal["policy-wording", "claims-manual"], section: str
+) -> str:
+    """Read one section, by its number, of the policy wording or claims manual."""
+    found = call("GET", f"/api/documents/{document}/sections/{section}")
+    return f"{found['number']}. {found['title']}\n\n{found['text']}"
 
 
 @tool
@@ -98,7 +107,8 @@ TOOLS = [
     get_policy,
     get_plan,
     get_customer,
-    get_policy_wording,
+    list_sections,
+    read_section,
     record_decision,
     pay_claim,
 ]
@@ -142,7 +152,7 @@ def run(claim_id: str, thread_id: str, llm: BaseChatModel | None = None) -> str:
     agent = create_agent(
         llm or model(),
         tools=TOOLS,
-        system_prompt=call("GET", "/api/instructions")["text"],
+        system_prompt=call("GET", "/api/instructions")["claim"],
     )
     result = agent.invoke(
         {"messages": [{"role": "user", "content": f"Work claim {claim_id}."}]},

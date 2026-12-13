@@ -17,7 +17,8 @@ CREATE TABLE IF NOT EXISTS records (
 CREATE TABLE IF NOT EXISTS claims (
     claim_id TEXT PRIMARY KEY, data TEXT NOT NULL,
     state TEXT NOT NULL DEFAULT 'waiting',
-    decision TEXT, signed_off_by TEXT
+    decision TEXT, signed_off_by TEXT,
+    attempts INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS steps (
     id INTEGER PRIMARY KEY AUTOINCREMENT, claim_id TEXT NOT NULL,
@@ -25,6 +26,10 @@ CREATE TABLE IF NOT EXISTS steps (
 );
 CREATE TABLE IF NOT EXISTS payments (
     claim_id TEXT PRIMARY KEY, amount REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS runs (
+    run_id INTEGER PRIMARY KEY AUTOINCREMENT, started_at TEXT NOT NULL,
+    cap INTEGER NOT NULL, todos TEXT NOT NULL DEFAULT '[]', summary TEXT
 );
 """
 
@@ -40,11 +45,14 @@ def load(name: str) -> Any:
     return json.loads((DATA / name).read_text())
 
 
+def path() -> Path:
+    """Return the database file named by UNDERCOVER_DB, or the default."""
+    return Path(os.environ.get("UNDERCOVER_DB", str(DEFAULT_DB)))
+
+
 def connect() -> sqlite3.Connection:
     """Open the database named by UNDERCOVER_DB and seed it when it is empty."""
-    conn = sqlite3.connect(
-        os.environ.get("UNDERCOVER_DB", str(DEFAULT_DB)), check_same_thread=False
-    )
+    conn = sqlite3.connect(path(), check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA)
     if not conn.execute("SELECT 1 FROM claims").fetchone():

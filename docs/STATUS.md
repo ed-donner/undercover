@@ -1,11 +1,13 @@
 # Status
 
-The pilot is built: a backend, a dashboard for the handlers and a first UnderCover Agent.
+The pilot is built: a backend, a dashboard for the handlers and a first UnderCover Agent. The harness (`docs/PLAN_HARNESS.md`) is being built: phase 1, the backend for runs, retries and sections, is done.
 
 ## What is built
 
 - `backend/`: FastAPI and SQLite, seeded from `data/` on first start (never `data/evals/` or `data/security/`). Every operation has an `operation_id`, a one-line docstring and no optional inputs.
-  - Reads: claims, policies, customers, plans, handlers, settings, the policy wording and the agent's instructions (`backend/instructions.md`).
+  - Reads: claims, policies, customers, plans, handlers, settings, the sections of the policy wording and the claims manual one at a time, the latest run, and the agent's instructions (`backend/instructions/queue.md` and `claim.md`).
+  - Runs: start a run with a cap (it releases claims an earlier run left in progress), replace its to-do list, finish it with a summary.
+  - A claim that fails in progress is released: back to `waiting` after one failure, `needs_handler` after two.
   - Writes: start a claim, record a decision, record a step, sign off, pay.
   - A claim is `waiting`, `in_progress`, `awaiting_sign_off` or `decided`. A referral is `decided` with the outcome refer.
   - A payout over $1,000 cannot be paid until a handler signs off. `pay_claim` returns 409 until then, whoever calls it. The payment must equal the payout and happens once. No real money moves: a payment is a row in the database.
@@ -17,6 +19,7 @@ The pilot is built: a backend, a dashboard for the handlers and a first UnderCov
 ## Run
 
 - `npm run dev`: backend on port 8001, dashboard on port 5173
+- `npm run reseed`: delete the database and seed it again (needed after a schema change)
 - `uv run -m agent`: the agent works every waiting claim in queue order (backend running, `OPENROUTER_API_KEY` in `.env`)
 - `uv run -m agent CLM-1001`: the agent works one claim
 - `npm run check`: every check

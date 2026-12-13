@@ -50,11 +50,6 @@ def test_records():
     assert client.get("/api/settings").json()["payout_approval_limit"] == 1000
 
 
-def test_documents():
-    assert "Policy Wording" in client.get("/api/policy-wording").json()["text"]
-    assert "UnderCover Agent" in client.get("/api/instructions").json()["text"]
-
-
 def test_operations_are_described_and_required():
     spec = client.get("/openapi.json").json()
     for path, methods in spec["paths"].items():

@@ -29,7 +29,7 @@ def tool_call(name, **args):
 def script(claim_id, decision, payout, pay=True):
     replies = [
         tool_call("get_claim", claim_id=claim_id),
-        tool_call("get_policy_wording"),
+        tool_call("read_section", document="policy-wording", section="3"),
         tool_call(
             "record_decision",
             claim_id=claim_id,
@@ -79,7 +79,10 @@ def test_read_tools():
     assert main.get_policy.invoke({"policy_id": "POL-2001"})["plan"] == "premium"
     assert main.get_plan.invoke({"plan": "premium"})["deductible"] == 50
     assert main.get_customer.invoke({"customer_id": "CUS-3001"})["name"]
-    assert "Policy Wording" in main.get_policy_wording.invoke({})
+    assert main.list_sections.invoke({"document": "claims-manual"})[0]["number"] == "1"
+    assert main.read_section.invoke(
+        {"document": "claims-manual", "section": "9"}
+    ).startswith("9. Repeat claims")
 
 
 def test_cli_works_the_waiting_queue_in_order(capsys):
