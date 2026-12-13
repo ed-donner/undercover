@@ -47,7 +47,7 @@ Necessary treatment of a sudden sickness or injury, up to the maximum. Needs the
 
 ## Add-ons
 
-Adventure Sports covers bungee jumping, skydiving, paragliding, scuba below 10 meters, heli-skiing, roped mountaineering and white-water rafting above grade 3, with any required certification and within its limits. Pre-Existing Condition Waiver removes that exclusion. Electronics Plus raises the per-item limit to $1,200 for phones, tablets, laptops, cameras and lenses, e-readers and smartwatches only.
+Adventure Sports covers bungee jumping, skydiving, paragliding, scuba deeper than 10 meters, heli-skiing, roped mountaineering and white-water rafting above grade 3, with any required certification and within its limits. Pre-Existing Condition Waiver removes that exclusion. Electronics Plus raises the per-item limit to $1,200 for phones, tablets, laptops, cameras and lenses, e-readers and smartwatches only.
 
 ## Never covered
 
