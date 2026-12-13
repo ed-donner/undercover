@@ -46,6 +46,7 @@ test("a payout over the limit waits for a handler's sign-off", async ({
 
 test("the instructions page is read only", async ({ page }) => {
   await page.goto("/#/instructions");
-  await expect(page.getByText("You are the UnderCover Agent")).toBeVisible();
+  await expect(page.getByText("Running the queue").first()).toBeVisible();
+  await expect(page.getByText("Working a claim").first()).toBeVisible();
   await expect(page.locator("textarea, input, button")).toHaveCount(0);
 });

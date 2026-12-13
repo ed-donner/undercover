@@ -113,15 +113,15 @@ Locks the flow in with Playwright, runs it once for real and brings the docs up 
 Build:
 - Playwright tests, seeded through the API with no model: the run panel shows a to-do list and its summary; a claim shows its sections read; a claim at `needs_handler` shows the pill.
 - `docs/SPEC.md`, `docs/TECH_STACK.md` (model, the two agents, middleware, run entry points) and `docs/STATUS.md` (what is built, `npm run reseed`, `uv run -m agent --max 5`, the new known limits).
-- Refresh `AGENTS.md` with the `agents-md-from-codebase` skill only if the build changed what it says (the new commands), as `docs/PROCESS.md` asks.
+- Refresh `AGENTS.md` with the `agents-md-from-codebase` skill only if the build changed what it says. It did not: `AGENTS.md` points to `docs/STATUS.md` for the commands, and the two it names still work, so it is left as it is.
 
 Success criteria:
-- [ ] `npm run e2e` passes and leaves `backend/undercover.db` untouched.
-- [ ] Live run, the only check that calls a model: `npm run reseed`, `npm run dev`, then `uv run -m agent --max 5` on the default model works five claims on its own and prints a summary. `curl /api/claims` shows five claims decided or awaiting sign-off and 20 waiting.
-- [ ] Checked in the browser during that run: the run panel fills in and ticks off its to-do items, and each worked claim shows its steps and the sections it read (screenshots taken).
-- [ ] `npm run check` passes: ruff, pyright, pytest at 80%, ESLint, Prettier, tsc, vitest at 80%, Playwright.
-- [ ] `docs/SPEC.md`, `docs/TECH_STACK.md` and `docs/STATUS.md` describe the product as it now is.
-- [ ] `git status` is clean, each phase is its own commit, and the pre-commit hook ran every time.
+- [x] `npm run e2e` passes and leaves `backend/undercover.db` untouched.
+- [x] Live run, the only check that calls a model: `npm run reseed`, `npm run dev`, then `uv run -m agent --max 5` on the default model works five claims on its own and prints a summary. `curl /api/claims` shows five claims decided or awaiting sign-off and 20 waiting. (Done: CLM-1001 to CLM-1005, four decided and CLM-1003 awaiting sign-off at $3,750, every to-do item done.)
+- [x] Checked in the browser during that run: the run panel fills in and ticks off its to-do items, and each worked claim shows its steps and the sections it read (screenshots taken).
+- [x] `npm run check` passes: ruff, pyright, pytest at 80%, ESLint, Prettier, tsc, vitest at 80%, Playwright.
+- [x] `docs/SPEC.md`, `docs/TECH_STACK.md` and `docs/STATUS.md` describe the product as it now is.
+- [x] `git status` is clean, each phase is its own commit, and the pre-commit hook ran every time.
 
 ## Out of scope
 
