@@ -1,5 +1,6 @@
 import { Fragment } from "react";
 import { date, money, VERDICT_LABELS, words } from "./format";
+import { SignOffForm } from "./SignOffForm";
 import type { Claim, Customer, Policy } from "./types";
 
 function PaymentLine({ claim }: Readonly<{ claim: Claim }>) {
@@ -29,7 +30,10 @@ function PaymentLine({ claim }: Readonly<{ claim: Claim }>) {
   return null;
 }
 
-export function DecisionPanel({ claim }: Readonly<{ claim: Claim }>) {
+export function DecisionPanel({
+  claim,
+  onSignedOff,
+}: Readonly<{ claim: Claim; onSignedOff: () => void }>) {
   const { decision } = claim;
   return (
     <section className="panel" aria-labelledby="decision-heading">
@@ -47,6 +51,9 @@ export function DecisionPanel({ claim }: Readonly<{ claim: Claim }>) {
           <p>{decision.reasons}</p>
           <p className="muted">Policy section: {decision.policy_section}</p>
           <PaymentLine claim={claim} />
+          {claim.state === "waiting_for_sign_off" && (
+            <SignOffForm claimId={claim.claim_id} onSignedOff={onSignedOff} />
+          )}
         </>
       ) : (
         <p className="muted">Not decided yet</p>

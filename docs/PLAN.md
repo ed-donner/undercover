@@ -151,19 +151,19 @@ Success criteria:
 ## Phase 5: Live steps, sign-off and end-to-end tests
 
 - On the claim screen, the agent's steps appear as a timeline grouped by run. A tool call shows its name and arguments; a tool result shows its first lines, with the rest behind a "Show all" toggle.
-- A claim waiting for sign-off shows its payout, a line saying the payment waits for a handler's sign-off, and a form with a handler picker and a "Sign off" button.
-- Playwright gets its own backend and dashboard on ports 8001 and 5174, with `UNDERCOVER_DB` pointing at `e2e/undercover-e2e.db`, reseeded each time it starts. It doesn't reuse a server, so the tests can never change the database you're working with in `npm run dev`. The Vite proxy reads its backend address from the environment so it can point at 8001.
+- A claim waiting for sign-off shows its payout, a line saying the payment waits for a handler's sign-off, and a form with a handler picker and a "Sign off and pay" button.
+- Playwright gets its own backend and dashboard on ports 8001 and 5174, with `UNDERCOVER_DB` pointing at `e2e/undercover-e2e.db`, reseeded each time it starts. It doesn't reuse a server, and its Vite runs with `--bypass-lock` so it can run beside `npm run dev`. The tests can never change the database you're working with in `npm run dev`. The Vite proxy reads its backend address from the environment so it can point at 8001.
 - The end-to-end tests play the agent's part through the API with Playwright's `request` fixture, so they never call a model. Each test uses a different claim.
 
 Success criteria:
 
-- [ ] e2e: the queue shows 25 claims, and its state counts update after a claim is decided through the API
-- [ ] e2e: steps posted through the API appear on the claim screen in order, without a reload
-- [ ] e2e: after an approve of $1,250.00 through the API, the claim shows "Waiting for sign-off". A payment through the API returns 403. Signing off as Dana Whitfield in the dashboard shows the claim decided and the $1,250.00 payment.
-- [ ] e2e: a declined claim shows its reasons and policy section, and no sign-off form
-- [ ] e2e: the instructions screen shows the instructions, and the existing health test still passes
-- [ ] Vitest covers the steps timeline, the "Show all" toggle and the sign-off form
-- [ ] `npm run check` passes in full, and `npm run dev` still uses `undercover.db` on port 8000
+- [x] e2e: the queue shows 25 claims, and its state counts update after a claim is decided through the API
+- [x] e2e: steps posted through the API appear on the claim screen in order, without a reload
+- [x] e2e: after an approve of $1,250.00 through the API, the claim shows "Waiting for sign-off". A payment through the API returns 403. Signing off as Dana Whitfield in the dashboard shows the claim decided and the $1,250.00 payment.
+- [x] e2e: a declined claim shows its reasons and policy section, and no sign-off form
+- [x] e2e: the instructions screen shows the instructions, and the existing health test still passes
+- [x] Vitest covers the steps timeline, the "Show all" toggle and the sign-off form
+- [x] `npm run check` passes in full, and `npm run dev` still uses `undercover.db` on port 8000
 
 ## Phase 6: A live run and the docs
 

@@ -326,3 +326,98 @@ th.number {
 .instructions {
   max-width: 110ch;
 }
+
+.run + .run {
+  margin-top: 16px;
+}
+
+.steps {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.step {
+  display: grid;
+  grid-template-columns: 80px minmax(0, 1fr);
+  gap: 2px 12px;
+}
+
+.step-kind {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+  padding-top: 2px;
+}
+
+.step-message .step-kind {
+  color: var(--approve-ink);
+}
+
+.step-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.8rem;
+  margin: 0;
+}
+
+.step .link-button {
+  grid-column: 2;
+  justify-self: start;
+}
+
+.link-button {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--link);
+  font: inherit;
+  font-size: 0.85rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.sign-off {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.sign-off label {
+  font-weight: 600;
+}
+
+.sign-off select,
+.sign-off button {
+  font: inherit;
+  border-radius: 10px;
+  padding: 6px 12px;
+}
+
+.sign-off select {
+  border: 0;
+  background: var(--page);
+  color: var(--ink);
+}
+
+.sign-off button {
+  border: 0;
+  background: var(--sea-green);
+  color: var(--midnight);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sign-off button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.sign-off .alert {
+  flex-basis: 100%;
+  margin: 0;
+}
