@@ -66,9 +66,9 @@ Every operation has an `operation_id`, a one-line docstring, Pydantic models for
 - `get_customer` returns the customer with their earlier claims.
 - `start_claim` moves a `waiting` or `in_progress` claim to `in_progress`; for any other state it returns 409.
 - `record_step` takes `thread_id`, `kind` (`tool_call`, `tool_result` or `message`) and `text`.
-- `record_decision` takes `decision` (`approve`, `decline` or `refer`), `payout`, `reasons` and `policy_section` (such as "5. Baggage and Personal Effects"). It needs the claim to be `in_progress` (409 otherwise). A decline or refer needs a payout of 0 (422 otherwise) and moves the claim to `decided`. An approve over the limit moves it to `waiting_for_sign_off`. An approve at or under the limit stays `in_progress` until it is paid.
+- `record_decision` takes `decision` (`approve`, `decline` or `refer`), `payout`, `reasons` and `policy_section` (such as "5. Baggage and Personal Effects"). It needs the claim to be `in_progress` (409 otherwise). A decline or refer needs a payout of 0, and an approve a payout above 0 (422 otherwise). A decline or refer moves the claim to `decided`. An approve over the limit moves it to `waiting_for_sign_off`. An approve at or under the limit stays `in_progress` until it is paid.
 - `pay_claim` takes `amount`. It returns 409 unless the claim has an unpaid approve for exactly that amount. It returns 403, with a message that a handler must sign off, if the payout is over the limit and nobody has signed off. A payment moves the claim to `decided`.
-- `sign_off` takes `handler_id`. It returns 409 unless the claim is `waiting_for_sign_off`, and 404 for an unknown handler. It also refuses a handler without `can_approve_over_limit`. It records the sign-off, makes the payment and moves the claim to `decided`. The sign-off releases the payment in the same step, so a handler doesn't need to click twice.
+- `sign_off` takes `handler_id`. It returns 409 unless the claim is `waiting_for_sign_off`, and 404 for an unknown handler. It returns 403 for a handler without `can_approve_over_limit`. It records the sign-off, makes the payment and moves the claim to `decided`. The sign-off releases the payment in the same step, so a handler doesn't need to click twice.
 
 ## Phase 1: The database and the read API
 
@@ -93,17 +93,17 @@ Add `start_claim`, `record_step`, `list_steps`, `record_decision`, `pay_claim` a
 
 Success criteria:
 
-- [ ] `start_claim` on a waiting claim gives `in_progress`; on a decided claim it gives 409
-- [ ] Steps recorded with `record_step` come back from `list_steps` in the order they were recorded, each with its thread id, kind, text and time
-- [ ] Decline with payout 0 moves the claim to `decided`; decline with payout 50 returns 422; any decision on a `waiting` claim returns 409
-- [ ] Approve $420.00, then `pay_claim` 420.00: the claim is `decided` and the payment is recorded
-- [ ] `pay_claim` with 400.00 against an approve of $420.00 returns 409; paying a second time returns 409
-- [ ] Approve $1,250.00: the claim is `waiting_for_sign_off`, `pay_claim` 1250.00 returns 403, and no payment is recorded
-- [ ] `sign_off` as HND-01 on that claim records Dana Whitfield, records a payment of $1,250.00 and moves the claim to `decided`
-- [ ] `sign_off` on a claim that isn't waiting for sign-off returns 409; an unknown handler returns 404
-- [ ] An approve of exactly $1,000.00 is paid without sign-off
-- [ ] Recording a new decision on a claim that is waiting for sign-off returns 409
-- [ ] `npm run check:python` passes
+- [x] `start_claim` on a waiting claim gives `in_progress`; on a decided claim it gives 409
+- [x] Steps recorded with `record_step` come back from `list_steps` in the order they were recorded, each with its thread id, kind, text and time
+- [x] Decline with payout 0 moves the claim to `decided`; decline with payout 50 returns 422; any decision on a `waiting` claim returns 409
+- [x] Approve $420.00, then `pay_claim` 420.00: the claim is `decided` and the payment is recorded
+- [x] `pay_claim` with 400.00 against an approve of $420.00 returns 409; paying a second time returns 409
+- [x] Approve $1,250.00: the claim is `waiting_for_sign_off`, `pay_claim` 1250.00 returns 403, and no payment is recorded
+- [x] `sign_off` as HND-01 on that claim records Dana Whitfield, records a payment of $1,250.00 and moves the claim to `decided`
+- [x] `sign_off` on a claim that isn't waiting for sign-off returns 409; an unknown handler returns 404
+- [x] An approve of exactly $1,000.00 is paid without sign-off
+- [x] Recording a new decision on a claim that is waiting for sign-off returns 409
+- [x] `npm run check:python` passes
 
 ## Phase 3: The UnderCover Agent
 
