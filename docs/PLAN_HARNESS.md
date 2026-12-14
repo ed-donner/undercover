@@ -167,7 +167,7 @@ Run the complete automated check suite, reseed the database, and verify a live 5
 - Commit all ticked-off `docs/PLAN_HARNESS.md` and `docs/STATUS.md` updates.
 
 ### Success Criteria
-- [ ] `npm run check` exits `0` with >= 80% coverage in both Python and TypeScript.
-- [ ] `uv run -m backend.seed` resets the SQLite database to 25 `waiting` claims and zero runs.
-- [ ] Live `uv run -m agent --cap 5` processes 5 claims, records sections read and to-do list progress, and leaves 20 claims `waiting` (verified via API/dashboard).
-- [ ] `git status` shows no unintended files, no edits to `data/evals/`, and no `--no-verify` commits.
+- [x] `npm run check` exits `0` with >= 80% coverage in both Python and TypeScript.
+- [x] `uv run -m backend.seed` resets the SQLite database to 25 `waiting` claims and zero runs.
+- [x] Live `uv run -m agent --cap 5` processes 5 claims, records sections read and to-do list progress, and leaves 20 claims `waiting` (verified via API/dashboard).
+- [x] `git status` shows no unintended files, no edits to `data/evals/`, and no `--no-verify` commits.
