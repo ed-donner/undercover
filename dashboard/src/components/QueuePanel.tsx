@@ -9,6 +9,7 @@ const FILTERS: { value: QueueFilter; label: string }[] = [
   { value: "in_progress", label: "In progress" },
   { value: "waiting_for_sign_off", label: "Waiting for sign-off" },
   { value: "decided", label: "Decided" },
+  { value: "left_for_handler", label: "Left for handler" },
 ];
 
 interface QueuePanelProps {

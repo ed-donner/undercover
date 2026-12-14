@@ -1,7 +1,12 @@
 export type ClaimStatus =
-  "waiting" | "in_progress" | "waiting_for_sign_off" | "decided";
+  | "waiting"
+  | "in_progress"
+  | "waiting_for_sign_off"
+  | "decided"
+  | "left_for_handler";
 
 export type DecisionType = "approve" | "decline" | "refer";
+export type TodoStatus = "to_do" | "in_progress" | "done" | "left_for_handler";
 
 export interface ClaimSummary {
   claim_id: string;
@@ -14,6 +19,8 @@ export interface ClaimSummary {
   summary: string;
   amount_claimed: number;
   status: ClaimStatus;
+  attempts: number;
+  failure_reason: string | null;
   decision: DecisionType | null;
   payout: number | null;
   sign_off_required: boolean;
@@ -126,7 +133,8 @@ export interface HandlerRecord {
 }
 
 export interface AgentInstructions {
-  instructions: string;
+  queue_instructions: string;
+  claim_instructions: string;
   model: string;
   payout_approval_limit: number;
 }
@@ -136,11 +144,44 @@ export interface PolicyWording {
   content: string;
 }
 
+export interface RunTodoItem {
+  id: number;
+  run_id: string;
+  position: number;
+  claim_id: string;
+  title: string;
+  status: TodoStatus;
+  note: string;
+}
+
+export interface AgentRun {
+  run_id: string;
+  cap: number;
+  target_claim_id: string;
+  status: string;
+  summary: string | null;
+  started_at: string;
+  finished_at: string | null;
+  todos: RunTodoItem[];
+}
+
+interface CurrentRunResponse {
+  run: AgentRun | null;
+}
+
 const STATUS_LABELS: Record<ClaimStatus, string> = {
   waiting: "Waiting",
   in_progress: "In progress",
   waiting_for_sign_off: "Waiting for sign-off",
   decided: "Decided",
+  left_for_handler: "Left for handler",
+};
+
+const TODO_LABELS: Record<TodoStatus, string> = {
+  to_do: "To do",
+  in_progress: "In progress",
+  done: "Done",
+  left_for_handler: "Left for handler",
 };
 
 export function formatUsd(amount: number): string {
@@ -154,6 +195,10 @@ export function formatUsd(amount: number): string {
 
 export function statusLabel(status: ClaimStatus): string {
   return STATUS_LABELS[status];
+}
+
+export function todoStatusLabel(status: TodoStatus): string {
+  return TODO_LABELS[status];
 }
 
 async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
@@ -188,6 +233,11 @@ export function fetchAgentInstructions(): Promise<AgentInstructions> {
 
 export function fetchPolicyWording(): Promise<PolicyWording> {
   return fetchJson<PolicyWording>("/api/policy-wording");
+}
+
+export async function fetchCurrentRun(): Promise<AgentRun | null> {
+  const data = await fetchJson<CurrentRunResponse>("/api/runs/current");
+  return data.run;
 }
 
 export async function signOffAndPay(

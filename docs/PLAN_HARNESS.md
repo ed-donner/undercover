@@ -130,9 +130,9 @@ Update the React + TypeScript dashboard following [BRAND.md](BRAND.md) so handle
 - Update `dashboard/src/App.test.tsx` to cover the to-do list panel, `left_for_handler` filtering/detail, sections read display, and dual instructions view.
 
 ### Success Criteria
-- [ ] `npm run check:ts` passes (Prettier, ESLint with 0 errors/warnings, `tsc`, and `vitest` >= 80% coverage).
-- [ ] Dashboard tests cover to-do list statuses (`to_do`, `in_progress`, `done`, `left_for_handler`), sections read, and both read-only instruction blocks.
-- [ ] UI adheres to [BRAND.md](BRAND.md) (no `any`, US spelling, `$1,250.00` formatting, no exclamation marks).
+- [x] `npm run check:ts` passes (Prettier, ESLint with 0 errors/warnings, `tsc`, and `vitest` >= 80% coverage).
+- [x] Dashboard tests cover to-do list statuses (`to_do`, `in_progress`, `done`, `left_for_handler`), sections read, and both read-only instruction blocks.
+- [x] UI adheres to [BRAND.md](BRAND.md) (no `any`, US spelling, `$1,250.00` formatting, no exclamation marks).
 
 ---
 

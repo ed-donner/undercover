@@ -284,9 +284,88 @@ body {
   color: #073b4c;
 }
 
+.badge-left_for_handler,
 .badge-decline {
   background: var(--raspberry);
   color: #ffffff;
+}
+
+.todo-panel {
+  margin-bottom: 20px;
+}
+
+.todo-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.todo-list {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 8px;
+}
+
+.todo-item {
+  background: var(--bg-subtle);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.todo-link {
+  border: none;
+  background: none;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.todo-to_do {
+  background: var(--cerulean);
+  color: #ffffff;
+}
+
+.todo-in_progress {
+  background: var(--marigold);
+  color: #073b4c;
+}
+
+.todo-done {
+  background: var(--sea-green);
+  color: #073b4c;
+}
+
+.todo-left_for_handler {
+  background: var(--raspberry);
+  color: #ffffff;
+}
+
+.section-chips {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.section-chip {
+  background: var(--bg-subtle);
+  border-radius: 10px;
+  padding: 6px 12px;
+  font-size: 0.85rem;
 }
 
 .detail-stack {

@@ -10,6 +10,7 @@ interface ClaimDetailPanelProps {
 }
 
 function decisionSummary(claim: ClaimDetail): string {
+  if (claim.status === "left_for_handler") return "Left for handler";
   if (!claim.decision) return "Pending";
   if (claim.paid) return "Paid";
   if (claim.sign_off_required && !claim.signed_off) {
@@ -17,6 +18,25 @@ function decisionSummary(claim: ClaimDetail): string {
   }
   if (claim.decision === "approve") return "Approved, unpaid";
   return "No payment due";
+}
+
+function uniqueSectionsRead(
+  claim: ClaimDetail,
+): { key: string; label: string }[] {
+  const seen = new Set<string>();
+  const sections: { key: string; label: string }[] = [];
+  for (const step of claim.steps) {
+    if (step.step_type !== "read") continue;
+    const key = `${step.summary}:${step.detail}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      sections.push({
+        key,
+        label: step.detail ? `${step.summary} — ${step.detail}` : step.summary,
+      });
+    }
+  }
+  return sections;
 }
 
 function DecisionCard({
@@ -60,6 +80,11 @@ function DecisionCard({
         </div>
       </div>
       {claim.rationale ? <p>{claim.rationale}</p> : null}
+      {claim.failure_reason ? (
+        <p className="muted">
+          Handler note: {claim.failure_reason} (attempts: {claim.attempts})
+        </p>
+      ) : null}
       {claim.signed_off_by ? (
         <p className="muted">
           Signed off by <span className="mono">{claim.signed_off_by}</span>
@@ -114,6 +139,8 @@ export function ClaimDetailPanel({
     );
   }
 
+  const sectionsRead = uniqueSectionsRead(claim);
+
   return (
     <div className="detail-stack">
       <section className="panel">
@@ -137,6 +164,21 @@ export function ClaimDetailPanel({
           signingOff={signingOff}
           onSignOff={onSignOff}
         />
+      </section>
+
+      <section className="panel">
+        <h3 className="panel-heading">Sections read ({sectionsRead.length})</h3>
+        {sectionsRead.length === 0 ? (
+          <p className="muted">No guidance sections read yet.</p>
+        ) : (
+          <ul className="section-chips">
+            {sectionsRead.map((section) => (
+              <li key={section.key} className="section-chip">
+                {section.label}
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
       <section className="panel">

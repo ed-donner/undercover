@@ -13,7 +13,7 @@ export function InstructionsPanel({
   return (
     <div className="detail-stack">
       <section className="panel">
-        <h2 className="panel-heading">Agent instructions (read only)</h2>
+        <h2 className="panel-heading">Queue instructions (read only)</h2>
         {instructions ? (
           <>
             <p className="muted">
@@ -23,8 +23,18 @@ export function InstructionsPanel({
                 {formatUsd(instructions.payout_approval_limit)}
               </span>
             </p>
-            <pre className="pre-block">{instructions.instructions}</pre>
+            <pre className="pre-block">{instructions.queue_instructions}</pre>
           </>
+        ) : (
+          <p className="muted">Loading instructions...</p>
+        )}
+      </section>
+      <section className="panel">
+        <h2 className="panel-heading">
+          Claim handler instructions (read only)
+        </h2>
+        {instructions ? (
+          <pre className="pre-block">{instructions.claim_instructions}</pre>
         ) : (
           <p className="muted">Loading instructions...</p>
         )}

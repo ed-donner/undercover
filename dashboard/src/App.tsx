@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type {
   AgentInstructions,
+  AgentRun,
   ClaimDetail,
   ClaimStatus,
   ClaimSummary,
@@ -12,6 +13,7 @@ import {
   fetchAgentInstructions,
   fetchClaim,
   fetchClaims,
+  fetchCurrentRun,
   fetchHandlers,
   fetchPolicyWording,
   signOffAndPay,
@@ -19,6 +21,7 @@ import {
 import { ClaimDetailPanel } from "./components/ClaimDetailPanel";
 import { InstructionsPanel } from "./components/InstructionsPanel";
 import { QueuePanel, type QueueFilter } from "./components/QueuePanel";
+import { RunTodosPanel } from "./components/RunTodosPanel";
 
 type ActiveTab = "queue" | "instructions";
 
@@ -32,11 +35,34 @@ function healthBadgeClass(status: string): string {
   return "health-pill";
 }
 
+function SummaryStrip({ claims }: Readonly<{ claims: ClaimSummary[] }>) {
+  const cards: { status: ClaimStatus; label: string }[] = [
+    { status: "waiting", label: "Waiting" },
+    { status: "in_progress", label: "In progress" },
+    { status: "waiting_for_sign_off", label: "Waiting for sign-off" },
+    { status: "decided", label: "Decided" },
+    { status: "left_for_handler", label: "Left for handler" },
+  ];
+  return (
+    <section className="summary-strip" aria-label="Queue status summary">
+      {cards.map((card) => (
+        <div key={card.status} className="summary-card">
+          <p className="summary-label">{card.label}</p>
+          <p className="summary-value mono">
+            {countByStatus(claims, card.status)}
+          </p>
+        </div>
+      ))}
+    </section>
+  );
+}
+
 export function App() {
   const [backendStatus, setBackendStatus] = useState("checking");
   const [tab, setTab] = useState<ActiveTab>("queue");
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [claims, setClaims] = useState<ClaimSummary[]>([]);
+  const [currentRun, setCurrentRun] = useState<AgentRun | null>(null);
   const [filter, setFilter] = useState<QueueFilter>("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedClaim, setSelectedClaim] = useState<ClaimDetail | null>(null);
@@ -49,8 +75,9 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
 
   const refreshQueue = useCallback(async (preferredId: string | null) => {
-    const list = await fetchClaims();
+    const [list, run] = await Promise.all([fetchClaims(), fetchCurrentRun()]);
     setClaims(list);
+    setCurrentRun(run);
     const nextId = preferredId ?? list.at(0)?.claim_id ?? null;
     if (nextId) {
       setSelectedId(nextId);
@@ -73,12 +100,14 @@ export function App() {
       fetchAgentInstructions(),
       fetchPolicyWording(),
       fetchClaims(),
+      fetchCurrentRun(),
     ])
-      .then(async ([handlerList, agentCfg, policyDoc, list]) => {
+      .then(async ([handlerList, agentCfg, policyDoc, list, run]) => {
         setHandlers(handlerList);
         setInstructions(agentCfg);
         setWording(policyDoc);
         setClaims(list);
+        setCurrentRun(run);
         const firstId = list.at(0)?.claim_id ?? null;
         if (firstId) {
           setSelectedId(firstId);
@@ -90,10 +119,12 @@ export function App() {
       });
   }, []);
 
-  const hasInProgress = claims.some((claim) => claim.status === "in_progress");
+  const isActiveRun =
+    currentRun?.status === "in_progress" ||
+    claims.some((claim) => claim.status === "in_progress");
 
   useEffect(() => {
-    if (!hasInProgress) return undefined;
+    if (!isActiveRun) return undefined;
     const timer = window.setInterval(() => {
       void refreshQueue(selectedId).catch(() => {
         setError("Could not refresh claims from the backend.");
@@ -102,7 +133,7 @@ export function App() {
     return () => {
       window.clearInterval(timer);
     };
-  }, [hasInProgress, selectedId, refreshQueue]);
+  }, [isActiveRun, selectedId, refreshQueue]);
 
   const handleSelectClaim = async (claimId: string) => {
     setSelectedId(claimId);
@@ -185,52 +216,35 @@ export function App() {
         </div>
       ) : null}
 
-      <section className="summary-strip" aria-label="Queue status summary">
-        <div className="summary-card">
-          <p className="summary-label">Waiting</p>
-          <p className="summary-value mono">
-            {countByStatus(claims, "waiting")}
-          </p>
-        </div>
-        <div className="summary-card">
-          <p className="summary-label">In progress</p>
-          <p className="summary-value mono">
-            {countByStatus(claims, "in_progress")}
-          </p>
-        </div>
-        <div className="summary-card">
-          <p className="summary-label">Waiting for sign-off</p>
-          <p className="summary-value mono">
-            {countByStatus(claims, "waiting_for_sign_off")}
-          </p>
-        </div>
-        <div className="summary-card">
-          <p className="summary-label">Decided</p>
-          <p className="summary-value mono">
-            {countByStatus(claims, "decided")}
-          </p>
-        </div>
-      </section>
+      <SummaryStrip claims={claims} />
 
       {tab === "queue" ? (
-        <main className="workspace-grid">
-          <QueuePanel
-            claims={claims}
-            filter={filter}
-            selectedId={selectedId}
-            onFilterChange={setFilter}
-            onSelect={(claimId) => {
+        <main>
+          <RunTodosPanel
+            run={currentRun}
+            onSelectClaim={(claimId) => {
               void handleSelectClaim(claimId);
             }}
           />
-          <ClaimDetailPanel
-            claim={selectedClaim}
-            handlers={handlers}
-            signingOff={signingOff}
-            onSignOff={(claimId, handlerId, amount) => {
-              void handleSignOff(claimId, handlerId, amount);
-            }}
-          />
+          <div className="workspace-grid">
+            <QueuePanel
+              claims={claims}
+              filter={filter}
+              selectedId={selectedId}
+              onFilterChange={setFilter}
+              onSelect={(claimId) => {
+                void handleSelectClaim(claimId);
+              }}
+            />
+            <ClaimDetailPanel
+              claim={selectedClaim}
+              handlers={handlers}
+              signingOff={signingOff}
+              onSignOff={(claimId, handlerId, amount) => {
+                void handleSignOff(claimId, handlerId, amount);
+              }}
+            />
+          </div>
         </main>
       ) : (
         <main>

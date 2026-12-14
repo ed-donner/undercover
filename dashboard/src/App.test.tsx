@@ -4,10 +4,12 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   AgentInstructions,
+  AgentRun,
   ClaimDetail,
   ClaimSummary,
   HandlerRecord,
@@ -37,6 +39,8 @@ const CLAIMS: ClaimSummary[] = [
     summary: "Flight home canceled by the airline",
     amount_claimed: 420,
     status: "waiting",
+    attempts: 0,
+    failure_reason: null,
     decision: null,
     payout: null,
     sign_off_required: false,
@@ -54,9 +58,30 @@ const CLAIMS: ClaimSummary[] = [
     summary: "Hospital visit abroad after a fall",
     amount_claimed: 3800,
     status: "waiting_for_sign_off",
+    attempts: 0,
+    failure_reason: null,
     decision: "approve",
     payout: 3750,
     sign_off_required: true,
+    signed_off: false,
+    paid: false,
+  },
+  {
+    claim_id: "CLM-1005",
+    policy_id: "POL-2005",
+    customer_id: "CUS-3005",
+    claim_type: "passport",
+    submitted_on: "2026-07-11",
+    incident_date: "2026-07-04",
+    incident_location: "Nairobi, Kenya",
+    summary: "Passport eaten by a giraffe",
+    amount_claimed: 243,
+    status: "left_for_handler",
+    attempts: 2,
+    failure_reason: "Model timed out twice",
+    decision: null,
+    payout: null,
+    sign_off_required: false,
     signed_off: false,
     paid: false,
   },
@@ -73,8 +98,9 @@ function makeDetail(summary: ClaimSummary, signedOff = false): ClaimDetail {
     documents: [
       { name: "Hospital bill", type: "invoice", content: "Paid $3,800.00" },
     ],
-    rationale: "Covered emergency medical visit.",
-    policy_section: "Section 7",
+    rationale:
+      summary.decision === null ? null : "Covered emergency medical visit.",
+    policy_section: summary.decision === null ? null : "Section 7",
     signed_off_by: signedOff ? "HND-01" : null,
     signed_off_at: null,
     paid_amount: signedOff ? summary.payout : null,
@@ -144,13 +170,22 @@ function makeDetail(summary: ClaimSummary, signedOff = false): ClaimDetail {
         detail: "Thread t1",
         created_at: "2026-07-06T00:00:00Z",
       },
+      {
+        id: 2,
+        claim_id: summary.claim_id,
+        step_type: "read",
+        summary: "Read claims_manual section-7",
+        detail: "7. Interpretation notes",
+        created_at: "2026-07-06T00:00:01Z",
+      },
     ],
   };
 }
 
 const INSTRUCTIONS: AgentInstructions = {
-  instructions: "Decide claims using the policy wording.",
-  model: "openai/gpt-6-luna",
+  queue_instructions: "Plan a to-do list and delegate claims.",
+  claim_instructions: "Decide claims using the policy wording and manual.",
+  model: "gemini-2.5-flash",
   payout_approval_limit: 1000,
 };
 
@@ -159,13 +194,52 @@ const WORDING: PolicyWording = {
   content: "# Policy Wording\nAll amounts are in USD.",
 };
 
+const CURRENT_RUN: AgentRun = {
+  run_id: "RUN-abc123",
+  cap: 5,
+  target_claim_id: "",
+  status: "completed",
+  summary: "Handled 3 claims.",
+  started_at: "2026-07-06T00:00:00Z",
+  finished_at: "2026-07-06T00:01:00Z",
+  todos: [
+    {
+      id: 1,
+      run_id: "RUN-abc123",
+      position: 0,
+      claim_id: "CLM-1001",
+      title: "Work CLM-1001",
+      status: "to_do",
+      note: "",
+    },
+    {
+      id: 2,
+      run_id: "RUN-abc123",
+      position: 1,
+      claim_id: "CLM-1003",
+      title: "Work CLM-1003",
+      status: "done",
+      note: "approve $3,750.00",
+    },
+    {
+      id: 3,
+      run_id: "RUN-abc123",
+      position: 2,
+      claim_id: "CLM-1005",
+      title: "Work CLM-1005",
+      status: "left_for_handler",
+      note: "Model timed out twice",
+    },
+  ],
+};
+
 function urlFromInput(input: RequestInfo | URL): string {
   if (typeof input === "string") return input;
   if (input instanceof URL) return input.toString();
   return input.url;
 }
 
-function stubApiFetch(signedOffClaim = false, inProgressFirst = false) {
+function stubApiFetch(signedOffClaim = false, activeRun = false) {
   let pollCount = 0;
   const fetchMock = vi.fn((input: RequestInfo | URL) => {
     const url = urlFromInput(input);
@@ -181,16 +255,22 @@ function stubApiFetch(signedOffClaim = false, inProgressFirst = false) {
     if (url === "/api/policy-wording") {
       return Promise.resolve(new Response(JSON.stringify(WORDING)));
     }
-    if (url === "/api/claims") {
+    if (url === "/api/runs/current") {
       pollCount += 1;
-      const firstStatus =
-        inProgressFirst && pollCount === 1 ? "in_progress" : CLAIMS[0].status;
-      const list = [
-        { ...CLAIMS[0], status: firstStatus },
-        signedOffClaim
-          ? { ...CLAIMS[1], status: "decided", signed_off: true, paid: true }
-          : CLAIMS[1],
-      ];
+      const run: AgentRun = {
+        ...CURRENT_RUN,
+        status: activeRun && pollCount === 1 ? "in_progress" : "completed",
+      };
+      return Promise.resolve(new Response(JSON.stringify({ run })));
+    }
+    if (url === "/api/claims") {
+      const list = signedOffClaim
+        ? CLAIMS.map((c) =>
+            c.claim_id === "CLM-1003"
+              ? { ...c, status: "decided", signed_off: true, paid: true }
+              : c,
+          )
+        : CLAIMS;
       return Promise.resolve(new Response(JSON.stringify(list)));
     }
     if (url === "/api/claims/CLM-1001") {
@@ -201,6 +281,11 @@ function stubApiFetch(signedOffClaim = false, inProgressFirst = false) {
     if (url === "/api/claims/CLM-1003") {
       return Promise.resolve(
         new Response(JSON.stringify(makeDetail(CLAIMS[1], signedOffClaim))),
+      );
+    }
+    if (url === "/api/claims/CLM-1005") {
+      return Promise.resolve(
+        new Response(JSON.stringify(makeDetail(CLAIMS[2]))),
       );
     }
     if (url.endsWith("/sign-off") || url.endsWith("/pay")) {
@@ -221,30 +306,45 @@ afterEach(() => {
 });
 
 describe("App", () => {
-  it("renders queue, filters claims, and loads details", async () => {
+  it("renders queue, to-do list, sections read, and left-for-handler claims", async () => {
     stubApiFetch();
     render(<App />);
 
     expect(await screen.findByText("Backend: up")).toBeDefined();
-    expect(await screen.findByText("Claims queue (2)")).toBeDefined();
+    expect(await screen.findByText("Claims queue (3)")).toBeDefined();
     expect(await screen.findByText("Started CLM-1001")).toBeDefined();
+    expect(await screen.findByText("Sections read (1)")).toBeDefined();
+    expect(
+      screen.getByText(
+        "Read claims_manual section-7 — 7. Interpretation notes",
+      ),
+    ).toBeDefined();
+    expect(screen.getByText("Handled 3 claims.")).toBeDefined();
 
-    fireEvent.click(
-      screen.getByRole("button", { name: "Waiting for sign-off" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Left for handler" }));
     expect(screen.getByText("Claims queue (1)")).toBeDefined();
 
-    fireEvent.click(screen.getByRole("button", { name: /CLM-1003/i }));
-    expect(await screen.findByText("Blocked pending sign-off")).toBeDefined();
-    expect(screen.getByText("$3,750.00")).toBeDefined();
+    fireEvent.click(
+      within(screen.getByRole("region", { name: "Claims queue" })).getByRole(
+        "button",
+        { name: /CLM-1005/i },
+      ),
+    );
+    expect(
+      await screen.findByText(/Handler note: Model timed out twice/),
+    ).toBeDefined();
   });
 
   it("allows handler sign-off and payment on high-value claims", async () => {
     const fetchMock = stubApiFetch();
     render(<App />);
 
-    await screen.findByText("Claims queue (2)");
-    fireEvent.click(screen.getByRole("button", { name: /CLM-1003/i }));
+    await screen.findByText("Claims queue (3)");
+    fireEvent.click(
+      within(
+        screen.getByRole("region", { name: "Queue agent to-do list" }),
+      ).getByRole("button", { name: "CLM-1003" }),
+    );
 
     const signOffBtn = await screen.findByRole("button", {
       name: "Sign off and pay",
@@ -264,32 +364,35 @@ describe("App", () => {
     expect(await screen.findByText("Paid")).toBeDefined();
   });
 
-  it("polls for updates while a claim is in progress", async () => {
+  it("polls for updates while a queue run is in progress", async () => {
     const fetchMock = stubApiFetch(false, true);
-    vi.spyOn(window, "setInterval");
     render(<App />);
 
     expect(await screen.findByText("Started CLM-1001")).toBeDefined();
     await waitFor(
       () => {
-        const claimsCalls = fetchMock.mock.calls.filter(
-          (call) => urlFromInput(call[0]) === "/api/claims",
+        const runCalls = fetchMock.mock.calls.filter(
+          (call) => urlFromInput(call[0]) === "/api/runs/current",
         );
-        expect(claimsCalls.length).toBeGreaterThanOrEqual(2);
+        expect(runCalls.length).toBeGreaterThanOrEqual(2);
       },
       { timeout: 4000 },
     );
   });
 
-  it("shows read-only agent instructions and toggles dark mode", async () => {
+  it("shows both read-only instructions and toggles dark mode", async () => {
     stubApiFetch();
     render(<App />);
 
     await screen.findByText("Backend: up");
     fireEvent.click(screen.getByRole("button", { name: "Agent instructions" }));
     expect(
-      await screen.findByText("Decide claims using the policy wording."),
+      await screen.findByText("Plan a to-do list and delegate claims."),
     ).toBeDefined();
+    expect(
+      screen.getByText("Decide claims using the policy wording and manual."),
+    ).toBeDefined();
+    expect(screen.getByText("gemini-2.5-flash")).toBeDefined();
     expect(screen.getByText(/Policy wording \(v2026\.1\)/)).toBeDefined();
 
     fireEvent.click(screen.getByRole("button", { name: "Dark mode" }));
