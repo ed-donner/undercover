@@ -10,29 +10,48 @@ from backend.mutations import (
     append_step,
     approve_sign_off,
     begin_claim,
+    complete_agent_run,
+    create_agent_run,
+    record_claim_failure,
     save_decision,
     settle_payment,
+    update_run_todos,
 )
 from backend.queries import (
     fetch_agent_instructions,
     fetch_claim,
     fetch_claims,
+    fetch_current_run,
     fetch_customer,
+    fetch_document_section,
+    fetch_document_sections,
     fetch_handlers,
     fetch_policy,
     fetch_policy_wording,
+    search_document_sections,
 )
 from backend.schemas import (
     AgentInstructionsResponse,
+    AgentRunResponse,
     ClaimDetail,
     ClaimStep,
     ClaimSummary,
+    CurrentRunResponse,
     CustomerRecord,
     DecisionCreate,
+    DocName,
+    DocumentSearchHit,
+    DocumentSearchRequest,
+    DocumentSection,
+    DocumentSectionSummary,
+    FailClaimRequest,
     HandlerRecord,
     PayRequest,
     PolicyRecord,
     PolicyWordingResponse,
+    RunCreateRequest,
+    RunFinishRequest,
+    RunTodosReplaceRequest,
     SignOffRequest,
     StepCreate,
 )
@@ -90,9 +109,33 @@ def get_policy_wording() -> PolicyWordingResponse:
         return fetch_policy_wording(conn)
 
 
+@app.get("/api/documents/{doc_name}/sections", operation_id="list_document_sections")
+def list_document_sections(doc_name: DocName) -> list[DocumentSectionSummary]:
+    """List indexed sections for a guidance document."""
+    with get_conn() as conn:
+        return fetch_document_sections(conn, doc_name)
+
+
+@app.get(
+    "/api/documents/{doc_name}/sections/{section_id}",
+    operation_id="get_document_section",
+)
+def get_document_section(doc_name: DocName, section_id: str) -> DocumentSection:
+    """Return the full text of one guidance document section."""
+    with get_conn() as conn:
+        return fetch_document_section(conn, doc_name, section_id)
+
+
+@app.post("/api/documents/search", operation_id="search_documents")
+def search_documents(payload: DocumentSearchRequest) -> list[DocumentSearchHit]:
+    """Search policy wording and claims manual sections."""
+    with get_conn() as conn:
+        return search_document_sections(conn, payload.query)
+
+
 @app.get("/api/agent/instructions", operation_id="get_agent_instructions")
 def get_agent_instructions() -> AgentInstructionsResponse:
-    """Return the read-only agent instructions."""
+    """Return the read-only queue and claim instructions."""
     with get_conn() as conn:
         return fetch_agent_instructions(conn)
 
@@ -102,6 +145,34 @@ def list_handlers() -> list[HandlerRecord]:
     """List all claims handlers."""
     with get_conn() as conn:
         return fetch_handlers(conn)
+
+
+@app.get("/api/runs/current", operation_id="get_current_run")
+def get_current_run() -> CurrentRunResponse:
+    """Return the latest queue run and its to-do list."""
+    with get_conn() as conn:
+        return fetch_current_run(conn)
+
+
+@app.post("/api/runs", operation_id="create_run")
+def create_run(payload: RunCreateRequest) -> AgentRunResponse:
+    """Start a new queue agent run."""
+    with get_conn() as conn:
+        return create_agent_run(conn, payload)
+
+
+@app.put("/api/runs/{run_id}/todos", operation_id="replace_run_todos")
+def replace_run_todos(run_id: str, payload: RunTodosReplaceRequest) -> AgentRunResponse:
+    """Replace the to-do list for a queue run."""
+    with get_conn() as conn:
+        return update_run_todos(conn, run_id, payload)
+
+
+@app.post("/api/runs/{run_id}/finish", operation_id="finish_run")
+def finish_run(run_id: str, payload: RunFinishRequest) -> AgentRunResponse:
+    """Finish a queue run with a handler summary."""
+    with get_conn() as conn:
+        return complete_agent_run(conn, run_id, payload)
 
 
 @app.post("/api/claims/{claim_id}/start", operation_id="start_claim")
@@ -116,6 +187,13 @@ def record_step(claim_id: str, payload: StepCreate) -> ClaimStep:
     """Record one step taken by the agent on a claim."""
     with get_conn() as conn:
         return append_step(conn, claim_id, payload)
+
+
+@app.post("/api/claims/{claim_id}/fail", operation_id="fail_claim")
+def fail_claim(claim_id: str, payload: FailClaimRequest) -> ClaimDetail:
+    """Record a failed attempt and requeue or leave for a handler."""
+    with get_conn() as conn:
+        return record_claim_failure(conn, claim_id, payload)
 
 
 @app.post("/api/claims/{claim_id}/decide", operation_id="decide_claim")

@@ -33,6 +33,16 @@ def get_conn() -> Iterator[sqlite3.Connection]:
         conn.close()
 
 
+def _ensure_claim_columns(conn: sqlite3.Connection) -> None:
+    cols = {row["name"] for row in conn.execute("PRAGMA table_info(claims)").fetchall()}
+    if "attempts" not in cols:
+        conn.execute(
+            "ALTER TABLE claims ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0"
+        )
+    if "failure_reason" not in cols:
+        conn.execute("ALTER TABLE claims ADD COLUMN failure_reason TEXT")
+
+
 def init_schema(conn: sqlite3.Connection) -> None:
     """Create database tables if they do not already exist."""
     conn.executescript(
@@ -94,6 +104,8 @@ def init_schema(conn: sqlite3.Connection) -> None:
             documents_json TEXT NOT NULL,
             amount_claimed REAL NOT NULL,
             status TEXT NOT NULL,
+            attempts INTEGER NOT NULL DEFAULT 0,
+            failure_reason TEXT,
             decision TEXT,
             payout REAL,
             rationale TEXT,
@@ -116,5 +128,35 @@ def init_schema(conn: sqlite3.Connection) -> None:
             detail TEXT NOT NULL,
             created_at TEXT NOT NULL
         );
+
+        CREATE TABLE IF NOT EXISTS document_sections (
+            doc_name TEXT NOT NULL,
+            section_id TEXT NOT NULL,
+            title TEXT NOT NULL,
+            content TEXT NOT NULL,
+            position INTEGER NOT NULL,
+            PRIMARY KEY (doc_name, section_id)
+        );
+
+        CREATE TABLE IF NOT EXISTS agent_runs (
+            run_id TEXT PRIMARY KEY,
+            cap INTEGER NOT NULL,
+            target_claim_id TEXT NOT NULL,
+            status TEXT NOT NULL,
+            summary TEXT,
+            started_at TEXT NOT NULL,
+            finished_at TEXT
+        );
+
+        CREATE TABLE IF NOT EXISTS run_todos (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            run_id TEXT NOT NULL,
+            position INTEGER NOT NULL,
+            claim_id TEXT NOT NULL,
+            title TEXT NOT NULL,
+            status TEXT NOT NULL,
+            note TEXT NOT NULL
+        );
         """
     )
+    _ensure_claim_columns(conn)

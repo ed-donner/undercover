@@ -4,8 +4,16 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-ClaimStatus = Literal["waiting", "in_progress", "waiting_for_sign_off", "decided"]
+ClaimStatus = Literal[
+    "waiting",
+    "in_progress",
+    "waiting_for_sign_off",
+    "decided",
+    "left_for_handler",
+]
 DecisionType = Literal["approve", "decline", "refer"]
+TodoStatus = Literal["to_do", "in_progress", "done", "left_for_handler"]
+DocName = Literal["policy_wording", "claims_manual"]
 
 
 class ClaimItem(BaseModel):
@@ -133,6 +141,8 @@ class ClaimSummary(BaseModel):
     summary: str
     amount_claimed: float
     status: ClaimStatus
+    attempts: int
+    failure_reason: str | None
     decision: DecisionType | None
     payout: float | None
     sign_off_required: bool
@@ -166,11 +176,93 @@ class PolicyWordingResponse(BaseModel):
 
 
 class AgentInstructionsResponse(BaseModel):
-    """Read-only agent instructions and active model name."""
+    """Read-only queue and claim agent instructions with active model settings."""
 
-    instructions: str
+    queue_instructions: str
+    claim_instructions: str
     model: str
     payout_approval_limit: float
+
+
+class DocumentSectionSummary(BaseModel):
+    """Index entry for one section of a guidance document."""
+
+    doc_name: DocName
+    section_id: str
+    title: str
+
+
+class DocumentSection(DocumentSectionSummary):
+    """Full text for one section of a guidance document."""
+
+    content: str
+
+
+class DocumentSearchRequest(BaseModel):
+    """Search query across policy wording and claims manual sections."""
+
+    query: str
+
+
+class DocumentSearchHit(DocumentSection):
+    """Matching guidance section from a search query."""
+
+    snippet: str
+
+
+class RunCreateRequest(BaseModel):
+    """Payload to start a queue agent run."""
+
+    cap: int
+    target_claim_id: str
+
+
+class RunTodoInput(BaseModel):
+    """A single to-do item in a queue run."""
+
+    claim_id: str
+    title: str
+    status: TodoStatus
+    note: str
+
+
+class RunTodosReplaceRequest(BaseModel):
+    """Payload replacing the current run's to-do list."""
+
+    todos: list[RunTodoInput]
+
+
+class RunFinishRequest(BaseModel):
+    """Payload completing a queue agent run with a handler summary."""
+
+    summary: str
+
+
+class RunTodoItem(RunTodoInput):
+    """Stored to-do item for a queue run."""
+
+    id: int
+    run_id: str
+    position: int
+
+
+class AgentRunResponse(BaseModel):
+    """A queue agent run and its live to-do list."""
+
+    run_id: str
+    cap: int
+    target_claim_id: str
+    status: str
+    summary: str | None
+    started_at: str
+    finished_at: str | None
+    todos: list[RunTodoItem]
+
+
+class CurrentRunResponse(BaseModel):
+    """Wrapper for the latest queue run, or null before any run."""
+
+    run: AgentRunResponse | None
 
 
 class StepCreate(BaseModel):
@@ -200,3 +292,9 @@ class SignOffRequest(BaseModel):
     """Payload for a handler to sign off on a high-value payout."""
 
     handler_id: str
+
+
+class FailClaimRequest(BaseModel):
+    """Payload recording a failed claim attempt."""
+
+    reason: str
