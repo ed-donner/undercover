@@ -1,12 +1,14 @@
 """Public entry points for the UnderCover Agent."""
 
-from uuid import uuid4
+import argparse
+from typing import Any
 
 from langchain_core.language_models import BaseChatModel
 
 import agent.client as client_mod
 from agent.claim_worker import run_claim
 from agent.client import backend, model
+from agent.queue_agent import run_queue
 
 
 def run(claim_id: str, thread_id: str, llm: BaseChatModel | None = None) -> str:
@@ -22,15 +24,50 @@ def waiting_claim_ids() -> list[str]:
     return [c["claim_id"] for c in response.json() if c["status"] == "waiting"]
 
 
-def run_cli(args: list[str], llm: BaseChatModel | None = None) -> list[str]:
-    """Run one named claim or every waiting claim in queue order."""
-    claim_ids = [args[0]] if args else waiting_claim_ids()
-    outputs: list[str] = []
-    for claim_id in claim_ids:
-        summary = run(claim_id, f"{claim_id}-{uuid4().hex[:8]}", llm=llm)
-        print(summary)
-        outputs.append(summary)
-    return outputs
+def parse_args(args: list[str]) -> argparse.Namespace:
+    """Parse CLI arguments for `uv run -m agent`."""
+    parser = argparse.ArgumentParser(
+        prog="uv run -m agent",
+        description="Run the UnderCover queue agent over waiting claims.",
+    )
+    parser.add_argument(
+        "claim_id",
+        nargs="?",
+        default="",
+        help="Optional claim ID to process a single claim.",
+    )
+    parser.add_argument(
+        "--cap",
+        type=int,
+        default=0,
+        help="Maximum number of waiting claims to process in this run.",
+    )
+    return parser.parse_args(args)
 
 
-__all__ = ["backend", "model", "run", "run_cli", "waiting_claim_ids"]
+def run_cli(
+    args: list[str],
+    llm: BaseChatModel | None = None,
+    claim_llm: BaseChatModel | None = None,
+) -> dict[str, Any]:
+    """Run one named claim or the waiting queue via the queue coordinator."""
+    parsed = parse_args(args)
+    result = run_queue(
+        cap=parsed.cap,
+        target_claim_id=parsed.claim_id,
+        llm=llm,
+        claim_llm=claim_llm,
+    )
+    print(result.get("summary", ""))
+    return result
+
+
+__all__ = [
+    "backend",
+    "model",
+    "parse_args",
+    "run",
+    "run_cli",
+    "run_queue",
+    "waiting_claim_ids",
+]

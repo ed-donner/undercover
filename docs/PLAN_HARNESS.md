@@ -105,9 +105,9 @@ Build the outer queue agent (`agent/queue_agent.py`) and update `agent/__main__.
   - No claim is decided or paid twice
 
 ### Success Criteria
-- [ ] `npm run check:python` passes with >= 80% coverage across `backend/` and `agent/`.
-- [ ] All 7 queue-agent behaviors listed above pass with deterministic `StubModel` tests in `agent/tests/`.
-- [ ] `uv run -m agent --help` prints usage for `[claim_id]` and `--cap`.
+- [x] `npm run check:python` passes with >= 80% coverage across `backend/` and `agent/`.
+- [x] All 7 queue-agent behaviors listed above pass with deterministic `StubModel` tests in `agent/tests/`.
+- [x] `uv run -m agent --help` prints usage for `[claim_id]` and `--cap`.
 
 ---
 
