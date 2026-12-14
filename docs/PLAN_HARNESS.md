@@ -148,9 +148,9 @@ Bring `docs/SPEC.md`, `docs/TECH_STACK.md`, and `docs/STATUS.md` up to date, and
   - Creating a run with to-do items (`to_do`, `done`, `left_for_handler`), displaying the to-do list on the queue page, filtering `Left for handler`, inspecting `Sections read` on a claim, and viewing both `Queue instructions` and `Claim handler instructions`.
 
 ### Success Criteria
-- [ ] `npm run check:ts` passes with zero ESLint/Prettier/tsc errors on `e2e/` and `dashboard/`.
-- [ ] `e2e/` Playwright tests pass with zero localhost console or page errors.
-- [ ] `docs/SPEC.md`, `docs/TECH_STACK.md`, and `docs/STATUS.md` match the implemented system accurately.
+- [x] `npm run check:ts` passes with zero ESLint/Prettier/tsc errors on `e2e/` and `dashboard/`.
+- [x] `e2e/` Playwright tests pass with zero localhost console or page errors.
+- [x] `docs/SPEC.md`, `docs/TECH_STACK.md`, and `docs/STATUS.md` match the implemented system accurately.
 
 ---
 
