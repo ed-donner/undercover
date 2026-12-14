@@ -463,7 +463,12 @@ def enforce_policy(gateway, role):
         if name in existing:
             policy_id = existing[name]["policyId"]
         else:
-            policy_id = agentcore.create_policy(policyEngineId=engine_id, name=name, definition={"cedar": {"statement": statement}})["policyId"]
+            policy_id = agentcore.create_policy(
+                policyEngineId=engine_id,
+                name=name,
+                definition={"cedar": {"statement": statement}},
+                validationMode="IGNORE_ALL_FINDINGS",
+            )["policyId"]
         wait_for(lambda: agentcore.get_policy(policyEngineId=engine_id, policyId=policy_id), f"Policy {name}")
 
 
