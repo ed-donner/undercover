@@ -261,3 +261,172 @@ td.mono {
 th.number {
   font-family: var(--sans);
 }
+
+h3 {
+  font-size: 1rem;
+  margin: 1.25rem 0 0.5rem;
+}
+
+h4 {
+  font-size: 0.95rem;
+  margin: 0 0 0.25rem;
+}
+
+.claim-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 1rem;
+  margin-top: 0.5rem;
+}
+
+@media (max-width: 900px) {
+  .claim-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.35rem 1rem;
+  margin: 0;
+}
+
+.facts dt {
+  color: var(--muted);
+}
+
+.facts dd {
+  margin: 0;
+}
+
+.story {
+  font-family: var(--serif);
+  font-size: 1.2rem;
+  margin: 0;
+}
+
+tfoot td {
+  font-weight: 700;
+}
+
+.document {
+  background: var(--inset);
+  border-radius: 12px;
+  padding: 0.75rem 1rem;
+  margin-bottom: 0.5rem;
+}
+
+.document p {
+  margin: 0;
+}
+
+.outcome {
+  font-size: 1.5rem;
+  font-weight: 700;
+  margin: 0 0 0.5rem;
+}
+
+.paid {
+  color: var(--sea-green-text);
+  font-weight: 600;
+}
+
+.sign-off {
+  background: var(--inset);
+  border-radius: 12px;
+  padding: 1rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.sign-off p {
+  margin: 0;
+  flex-basis: 100%;
+}
+
+.sign-off select,
+.sign-off button {
+  font: inherit;
+  border-radius: 999px;
+  padding: 0.4rem 0.9rem;
+  border: none;
+}
+
+.sign-off select {
+  background: var(--panel);
+  color: var(--ink);
+}
+
+.sign-off button {
+  background: var(--sea-green);
+  color: var(--midnight);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.history {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+
+.history li {
+  margin-bottom: 0.4rem;
+}
+
+.steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.step {
+  display: grid;
+  grid-template-columns: 7.5rem 1fr;
+  gap: 1rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 10px;
+}
+
+.step:nth-child(odd) {
+  background: var(--inset);
+}
+
+.step-time {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.step-title {
+  font-weight: 600;
+}
+
+.step-start .step-title {
+  color: var(--cerulean-text);
+}
+
+.step-title.refused {
+  color: var(--raspberry);
+}
+
+.step-text {
+  margin: 0.2rem 0 0;
+  white-space: pre-wrap;
+}
+
+.steps details summary {
+  cursor: pointer;
+  color: var(--cerulean-text);
+  font-size: 0.85rem;
+}
+
+.steps pre {
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 0.8rem;
+  max-height: 24rem;
+  overflow: auto;
+  margin: 0.4rem 0 0;
+}

@@ -155,13 +155,13 @@ Success criteria:
 
 Success criteria:
 
-- [ ] Vitest: the claim page renders every panel from a stubbed API; the decision panel covers approve, decline, refer and waiting for sign-off; the sign-off button calls `sign_off_claim` with the chosen handler and then shows the payment
-- [ ] Playwright, with each test setting up its claim through the API (start, add steps, decide, pay):
-  - [ ] a claim decided by the "agent" shows its outcome, payout, reason, policy section and steps in order
-  - [ ] the steps of a claim in progress appear on the page as they're added, without a reload
-  - [ ] a $1,250.00 approval shows "Waiting for sign-off"; a payment attempt through the API gets 403; signing off as Dana Whitfield in the dashboard pays it, and the claim shows as Decided in the queue
-- [ ] Checked with the Playwright MCP server: the claim page in light and dark mode, and the sign-off flow from start to finish
-- [ ] `npm run check:ts` and `npm run e2e` pass
+- [x] Vitest: the claim page renders every panel from a stubbed API; the decision panel covers approve, decline, refer and waiting for sign-off; the sign-off button calls `sign_off_claim` with the chosen handler and then shows the payment
+- [x] Playwright, with each test setting up its claim through the API (start, add steps, decide, pay):
+  - [x] a claim decided by the "agent" shows its outcome, payout, reason, policy section and steps in order
+  - [x] the steps of a claim in progress appear on the page as they're added, without a reload
+  - [x] a $1,250.00 approval shows "Waiting for sign-off"; a payment attempt through the API gets 403; signing off as Dana Whitfield in the dashboard pays it, and the claim shows as Decided in the queue
+- [x] Checked with the Playwright MCP server: the claim page in light and dark mode, and the sign-off flow from start to finish
+- [x] `npm run check:ts` and `npm run e2e` pass
 
 ## Phase 6: The pilot end to end
 

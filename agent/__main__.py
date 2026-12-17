@@ -7,14 +7,7 @@ uv run -m agent CLM-1001    works one claim
 import sys
 import uuid
 
-from agent.main import get, run
-
-STATUS_LABELS = {
-    "waiting": "waiting",
-    "in_progress": "in progress",
-    "awaiting_sign_off": "waiting for sign-off",
-    "decided": "decided",
-}
+from agent.main import STATUS_LABELS, get, run
 
 
 def waiting_claims() -> list[str]:

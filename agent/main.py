@@ -19,6 +19,11 @@ load_dotenv(override=True)
 BACKEND_URL = "http://localhost:8000"
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 DEFAULT_MODEL = "openai/gpt-6-luna"
+STATUS_LABELS = {
+    "in_progress": "in progress",
+    "awaiting_sign_off": "waiting for a handler's sign-off",
+    "decided": "decided",
+}
 
 
 def backend() -> httpx.Client:
@@ -49,7 +54,7 @@ def post(path: str, body: dict[str, Any]) -> httpx.Response:
 def outcome(response: httpx.Response) -> str:
     """Tell the model what the backend did with a decision or a payment."""
     if response.is_success:
-        return f"Done. The claim's status is now {response.json()['status']}."
+        return f"Done. The claim is now {STATUS_LABELS[response.json()['status']]}."
     return f"Refused: {response.json()['detail']}"
 
 

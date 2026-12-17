@@ -208,7 +208,7 @@ def test_cli_works_one_claim(monkeypatch, capsys):
     )
     cli.main(["CLM-1005"])
     assert capsys.readouterr().out == (
-        "CLM-1005  approve  $  1,250.00  waiting for sign-off\n"
+        "CLM-1005  approve  $  1,250.00  waiting for a handler's sign-off\n"
     )
 
 

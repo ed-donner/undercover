@@ -1,4 +1,5 @@
 import { Link, NavLink, Route, Routes } from "react-router";
+import { ClaimPage } from "./ClaimPage";
 import { InstructionsPage } from "./InstructionsPage";
 import { QueuePage } from "./QueuePage";
 
@@ -22,6 +23,7 @@ export function App() {
       <main>
         <Routes>
           <Route path="/" element={<QueuePage />} />
+          <Route path="/claims/:claimId" element={<ClaimPage />} />
           <Route path="/instructions" element={<InstructionsPage />} />
         </Routes>
       </main>
