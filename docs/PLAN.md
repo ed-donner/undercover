@@ -136,10 +136,10 @@ Success criteria:
 
 Success criteria:
 
-- [ ] Vitest: the queue renders rows and state counts from a stubbed API, the badges show the right labels, the money format gives `$1,250.00`, and the instructions page renders the text
-- [ ] Playwright: the queue shows 25 claims, starting with CLM-1001, all Waiting; clicking CLM-1001 opens `/claims/CLM-1001`; the Instructions page shows the instructions
-- [ ] Checked with the Playwright MCP server, with screenshots in light and dark mode: brand fonts and colors, rounded panels with no outlines, no one-sided borders and no lines across the top
-- [ ] `npm run check:ts` passes, with ESLint strict, no `any` and vitest coverage of at least 80%
+- [x] Vitest: the queue renders rows and state counts from a stubbed API, the badges show the right labels, the money format gives `$1,250.00`, and the instructions page renders the text
+- [x] Playwright: the queue shows 25 claims, starting with CLM-1001, all Waiting; clicking CLM-1001 opens `/claims/CLM-1001`; the Instructions page shows the instructions
+- [x] Checked with the Playwright MCP server, with screenshots in light and dark mode: brand fonts and colors, rounded panels with no outlines, no one-sided borders and no lines across the top
+- [x] `npm run check:ts` passes, with ESLint strict, no `any` and vitest coverage of at least 80%
 
 ## Phase 5: The dashboard: the claim page and sign-off
 
