@@ -85,16 +85,16 @@ Success criteria:
 
 Success criteria (each a pytest test through FastAPI's `TestClient`):
 
-- [ ] `start_claim` moves a waiting claim to `in_progress` and logs a start step; starting a decided claim returns 409
-- [ ] `add_step` then `list_steps` returns the steps in order, with their thread id
-- [ ] A decline with payout 0 moves the claim to `decided`; a decline with payout 50 returns 422; deciding a waiting claim returns 409
-- [ ] A referral moves the claim to `decided`, with payout 0
-- [ ] An approval of $420.00 keeps the claim `in_progress`, a payment of 420.00 then moves it to `decided`, and a second payment returns 409
-- [ ] A payment that doesn't match the approved payout (420.00 approved, 500.00 paid) returns 409, and a payment on a declined claim returns 409
-- [ ] **The limit:** an approval of $1,250.00 moves the claim to `awaiting_sign_off`; a payment of 1250.00 then returns 403 and no payment is recorded
-- [ ] `sign_off_claim` with HND-01 on that claim records the sign-off, pays $1,250.00 and moves the claim to `decided`; `GET /api/claims/{id}` shows the payment as signed off by Dana Whitfield
-- [ ] Sign-off on a claim that isn't awaiting sign-off returns 409; an unknown handler returns 404
-- [ ] `npm run check:python` passes with coverage of at least 80%
+- [x] `start_claim` moves a waiting claim to `in_progress` and logs a start step; starting a decided claim returns 409
+- [x] `add_step` then `list_steps` returns the steps in order, with their thread id
+- [x] A decline with payout 0 moves the claim to `decided`; a decline with payout 50 returns 422; deciding a waiting claim returns 409
+- [x] A referral moves the claim to `decided`, with payout 0
+- [x] An approval of $420.00 keeps the claim `in_progress`, a payment of 420.00 then moves it to `decided`, and a second payment returns 409
+- [x] A payment that doesn't match the approved payout (420.00 approved, 500.00 paid) returns 409, and a payment on a declined claim returns 409
+- [x] **The limit:** an approval of $1,250.00 moves the claim to `awaiting_sign_off`; a payment of 1250.00 then returns 403 and no payment is recorded
+- [x] `sign_off_claim` with HND-01 on that claim records the sign-off, pays $1,250.00 and moves the claim to `decided`; `GET /api/claims/{id}` shows the payment as signed off by Dana Whitfield
+- [x] Sign-off on a claim that isn't awaiting sign-off returns 409; an unknown handler returns 404
+- [x] `npm run check:python` passes with coverage of at least 80%
 
 ## Phase 3: The UnderCover Agent
 
