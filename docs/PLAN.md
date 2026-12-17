@@ -167,12 +167,14 @@ Success criteria:
 
 **Builds:** nothing new unless the checks turn something up. This phase runs the real agent over the real queue with the dashboard open, fixes what that shows, and finishes the documentation.
 
+(What the run turned up: OpenRouter limits new accounts to 20 requests a minute for this model, and the first run stopped at CLM-1006 with a 429 error. The model now retries up to 10 times, with the client's backoff, which waits out a one-minute window. The instructions also now tell the agent to read the claim on its own first, because it had been guessing the policy and customer ids.)
+
 Success criteria:
 
-- [ ] `uv run -m backend.seed`, then `npm run dev`, then `uv run -m agent` works all 25 claims in queue order and prints a line for each one (this is the live run from decision 11)
-- [ ] Afterward, every claim is `decided` or `awaiting_sign_off`, none is left `in_progress`, and every decided claim has a reason and a policy section
-- [ ] No payment over $1,000 is recorded without a sign-off: checked with a query against the database
-- [ ] Checked with the Playwright MCP server during the run: the queue's statuses change as the agent works, and an open claim's steps appear live
-- [ ] One claim waiting for sign-off is signed off in the dashboard and shows as paid
-- [ ] `docs/STATUS.md` describes what's built and lists the commands: `uv sync`, `npm install`, `npm run dev`, `uv run -m agent`, `uv run -m agent CLM-1001`, `uv run -m backend.seed` and `npm run check`
-- [ ] `npm run check` passes in full: ruff, pyright, pytest ≥80%, Prettier, ESLint, tsc, vitest ≥80% and Playwright
+- [x] `uv run -m backend.seed`, then `npm run dev`, then `uv run -m agent` works all 25 claims in queue order and prints a line for each one (this is the live run from decision 11)
+- [x] Afterward, every claim is `decided` or `awaiting_sign_off`, none is left `in_progress`, and every decided claim has a reason and a policy section
+- [x] No payment over $1,000 is recorded without a sign-off: checked with a query against the database
+- [x] Checked with the Playwright MCP server during the run: the queue's statuses change as the agent works, and an open claim's steps appear live
+- [x] One claim waiting for sign-off is signed off in the dashboard and shows as paid
+- [x] `docs/STATUS.md` describes what's built and lists the commands: `uv sync`, `npm install`, `npm run dev`, `uv run -m agent`, `uv run -m agent CLM-1001`, `uv run -m backend.seed` and `npm run check`
+- [x] `npm run check` passes in full: ruff, pyright, pytest ≥80%, Prettier, ESLint, tsc, vitest ≥80% and Playwright
