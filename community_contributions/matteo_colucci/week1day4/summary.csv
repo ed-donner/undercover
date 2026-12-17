@@ -1,0 +1,39 @@
+run,model,prompt,effort,responses,decisions,full,USD,input,output,errors,seconds,providers
+control-b,mistralai/mistral-5-nano,original,low,20,15,13,0.0022052250,25050,7118,1002 1004 1010 1011 1016 1023 1025,32.9,Mistral
+control-c,mistralai/mistral-5-nano,original,low,20,15,13,0.0021772650,25050,6458,1001 1002 1011 1014 1016 1023 1025,27.9,Mistral
+ds,deepseek/deepseek-v4.1-flash,compact,none,20,17,12,0.004160865,23393,2008,1002 1003 1011 1014 1016 1021 1023 1025,27.6,Cohere | CoreWeave | InferenceNet | Parasail | Relace | River | Together | Wafer
+ds2,deepseek/deepseek-v4.1-flash,precise,none,20,15,12,0.004241206,25651,1836,1002 1009 1010 1014 1016 1021 1023 1025,26.3,BaseTen | CoreWeave | Relace | River | Wafer
+final-a,mistralai/mistral-5-nano,final,low,20,18,17,0.0026784150,25410,9673,1004 1010 1016,34.7,Mistral
+final-b,mistralai/mistral-5-nano,final,low,20,19,18,0.0027646650,25410,10248,1004 1016,36.8,Mistral
+final-c,mistralai/mistral-5-nano,final,low,20,19,16,0.0026590350,25410,9307,1002 1011 1014 1016,38.0,Mistral
+flash,deepseek/deepseek-v4-flash-0731,precise,none,20,16,11,0.0020412982,24665,1943,1007 1008 1009 1011 1012 1014 1016 1023 1025,27.4,Cohere | CoreWeave | DeepInfra | DigitalOcean | Inworld | Sail Research | Wafer
+free,z-ai/glm-5.3:free,compact,low,0,,,0,0,0,,,
+glm2,z-ai/glm-5.3-flash,precise,low,20,13,10,0.0034811375,22250,2838,1004 1007 1010 1011 1012 1013 1014 1016 1023 1025,37.1,BaseTen | Cohere | CoreWeave | Doubleword | Fireworks | Hyperbolic | Inworld | Makora | Reka | River | Together
+haiku,anthropic/claude-haiku-5.5,precise,none,20,17,13,0.0060294,41999,3659,1008 1010 1011 1012 1014 1016 1021,39.3,Anthropic | Azure | Google
+ink,thinkingmachines/inkling-2-mini:tee,precise,none,20,18,17,0.0039728403616,25891,35613,1010 1014 1016,407.1,Chutes
+lab-ds,deepseek/deepseek-v4.1-flash,original,low,20,17,15,0.0147262242,25382,18897,1004 1011 1016 1023 1025,124.3,CoreWeave | Crusoe | DeepInfra | Fireworks | InferenceNet | Parasail | Relace | Wafer
+lab-glm,z-ai/glm-5.3-flash,original,low,20,16,14,0.003820382,21769,3865,1010 1011 1014 1016 1023 1025,35.7,Cohere | CoreWeave | Crusoe | Doubleword | Fireworks | Hyperbolic | InferenceNet | Mistral | Together
+lab-mistral,mistralai/mistral-medium-3-5,original,none,20,15,12,0.0535005,24247,2284,1002 1011 1012 1014 1016 1021 1023 1025,28.8,Mistral
+lab-nv,nvidia/nemotron-3-ultra-550b-a55b,original,medium,14,,,0.03953625,17028,18174,,,CoreWeave | Fireworks
+lab-nv-full,nvidia/nemotron-3-ultra-550b-a55b,original,medium,20,15,14,0.05122465,24214,23243,1002 1010 1011 1016 1023 1025,121.0,CoreWeave | Fireworks
+ling,inclusionai/ling-3.0-flash,compact,none,21,15,9,0.0010515204,25654,9812,1002 1004 1007 1008 1010 1011 1012 1016 1021 1023 1025,46.4,Ant Digital
+ling-control,inclusionai/ling-3.0-flash,original,none,21,14,8,0.0028080024,26093,37461,1001 1003 1004 1008 1010 1011 1012 1013 1016 1021 1023 1025,132.0,Ant Digital
+ling2,inclusionai/ling-3.0-flash,precise,none,20,14,10,0.0005759544,25179,2763,1002 1009 1010 1011 1012 1014 1016 1021 1023 1025,26.3,Ant Digital
+mini,upstage/solar-mini-4-5,precise,none,20,15,9,0.00112089,28707,2164,1002 1005 1009 1010 1011 1012 1014 1016 1021 1023 1025,36.4,Upstage
+nano,mistralai/mistral-5-nano,compact,none,0,,,0,0,0,,,
+nano-control,mistralai/mistral-5-nano,original,low,20,15,13,0.0023222250,25050,6714,1002 1010 1011 1014 1016 1023 1025,27.8,Mistral
+nano2,mistralai/mistral-5-nano,precise,low,20,18,18,0.0023867550,25610,7185,1007 1016,33.1,Mistral
+net-a,mistralai/mistral-5-nano,net,low,20,18,18,0.0028120350,25310,10362,1010 1016,39.1,Mistral
+net-b,mistralai/mistral-5-nano,net,low,20,17,16,0.0025501350,25310,9800,1002 1006 1010 1016,40.8,Mistral
+net-c,mistralai/mistral-5-nano,net,low,20,17,17,0.0023572350,25310,8514,1010 1016 1023,31.4,Mistral
+nv,nvidia/nemotron-3.5-lightning,precise,low,20,15,12,0.013282605,24801,92054,1004 1010 1011 1012 1014 1016 1023 1025,154.0,Fireworks | ModelRun
+oss,openai/gpt-oss-20b,precise,low,20,11,6,0.001151606,25821,3374,1001 1004 1008 1009 1010 1011 1012 1013 1014 1016 1017 1021 1023 1025,52.0,AkashML | Darkbloom | Groq | SiliconFlow
+precise-b,mistralai/mistral-5-nano,precise,low,20,19,19,0.0031028250,25610,12906,1016,44.0,Mistral
+precise-c,mistralai/mistral-5-nano,precise,low,20,18,17,0.0025568550,25610,8319,1010 1011 1016,34.7,Mistral
+qwen,qwen/qwen4-35b-a3b,compact,none,20,13,7,0.001987740,24662,2072,1002 1004 1006 1008 1009 1010 1011 1012 1014 1015 1016 1021 1023,21.5,Darkbloom | DeepInfra | Inworld | Makora | PrimeIntellect
+qwen-control,qwen/qwen4-35b-a3b,original,none,20,14,11,0.00316671,24584,5062,1004 1010 1011 1012 1014 1016 1021 1023 1025,30.3,Darkbloom | DeepInfra | Featherless | Inworld | Makora | NextBit | PrimeIntellect
+qwen2,qwen/qwen4-35b-a3b,precise,low,20,18,16,0.003915446,24984,7337,1004 1010 1011 1016,43.3,Darkbloom | DeepInfra | Featherless | Inworld | Makora | NextBit | PrimeIntellect
+rules-a,mistralai/mistral-5-nano,rules,low,20,17,16,0.0028960050,25630,10573,1002 1008 1010 1016,38.2,Mistral
+rules-b,mistralai/mistral-5-nano,rules,low,20,17,16,0.0026335350,25630,9060,1002 1010 1011 1016,34.0,Mistral
+rules-c,mistralai/mistral-5-nano,rules,low,20,18,18,0.0028327950,25630,10862,1002 1016,39.6,Mistral
+lab-mimo,xiaomi/mimo-v2.6-pro,original,unset,,16,15,0.0244,,,,393,
