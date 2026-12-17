@@ -1,6 +1,6 @@
 # Status
 
-The claims pilot from `docs/SPEC.md`, built to `docs/PLAN.md`. Phases 1 and 2 of 6 are done.
+The claims pilot from `docs/SPEC.md`, built to `docs/PLAN.md`. Phases 1 to 3 of 6 are done.
 
 ## Built
 
@@ -8,7 +8,7 @@ The claims pilot from `docs/SPEC.md`, built to `docs/PLAN.md`. Phases 1 and 2 of
   - The write API covers starting a claim, logging the agent's steps, recording a decision (approve, decline or refer, with the payout, reason and policy section), paying, and a handler's sign-off.
   - Claim states: `waiting`, `in_progress`, `awaiting_sign_off` and `decided`. A referral is a decided claim with the outcome refer. An approval stays in progress until it's paid.
   - The $1,000 rule: a payment over `payout_approval_limit` is refused (403) until a handler signs off, and signing off pays it. Payments must match the approved payout and happen once.
-- `agent/`: the hello-world skeleton, still to build
+- `agent/`: the UnderCover Agent, LangChain's `create_agent` on OpenRouter (`openai/gpt-6-luna` at low reasoning effort, or `MODEL_NAME`). The entry point is `run(claim_id, thread_id)`. It reads its instructions from the API, starts the claim, and logs each tool call, tool result and reply to the backend as it works. It has six tools, each one API call: `get_claim`, `get_policy`, `get_claim_history`, `get_policy_wording`, `decide_claim` and `pay_claim`. There is no sign-off tool. Every tool passes the backend's refusals back to the model.
 - `dashboard/`: the hello-world skeleton, still to build
 - `e2e/`: one test of the skeleton page
 
@@ -16,5 +16,7 @@ The claims pilot from `docs/SPEC.md`, built to `docs/PLAN.md`. Phases 1 and 2 of
 
 - `uv sync` and `npm install`: install everything
 - `npm run dev`: start the backend on port 8000 and the dashboard on port 5173
+- `uv run -m agent`: work every waiting claim, in queue order (needs `npm run dev` running and `OPENROUTER_API_KEY` in `.env`)
+- `uv run -m agent CLM-1001`: work one claim
 - `uv run -m backend.seed`: reset the database to the seed data
 - `npm run check`: run every check

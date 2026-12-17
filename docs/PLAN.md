@@ -100,7 +100,7 @@ Success criteria (each a pytest test through FastAPI's `TestClient`):
 
 **Builds:**
 
-- `agent/main.py`: six tools, each one call to the API: `get_claim`, `get_policy`, `get_claim_history`, `get_policy_wording`, `decide_claim` and `pay_claim`. There is no sign-off tool. The read tools raise on an unexpected error. `decide_claim` and `pay_claim` return the backend's refusal message to the model instead of crashing, so a payment blocked at the limit is something the agent reads and reports.
+- `agent/main.py`: six tools, each one call to the API: `get_claim`, `get_policy`, `get_claim_history`, `get_policy_wording`, `decide_claim` and `pay_claim`. There is no sign-off tool. Every tool returns the backend's answer to the model, refusals included, instead of crashing. A wrong id gets "not found", which the model can correct, and a payment blocked at the limit is something the agent reads and reports. (Changed during the build: the first live run showed the model passing a claim id as a customer id.)
 - `run(claim_id, thread_id)`, the one entry point. It fetches the instructions from the API, starts the claim, runs `create_agent` with `agent.stream(...)` and posts each step to the backend as it happens. It returns the final reply. The model is set up as it is now: `openai/gpt-6-luna` with low reasoning effort, or `MODEL_NAME`.
 - `agent/__main__.py`: `uv run -m agent` works every waiting claim in queue order, and `uv run -m agent CLM-1001` works one claim. Each run gets a new thread id and prints one line per claim: the id, the outcome, the payout and the status.
 - `backend/instructions.md`, refined. It covers the role; reading the claim, the policy, the claim history and the wording before deciding; checking the trip dates, the exclusions and the required documents; working out the payout with the wording's section 10; referring a claim when it needs judgment or a missing document; writing a reason of two or three sentences with the policy section; and paying an approval, accepting that a payout over $1,000 waits for sign-off.
@@ -109,17 +109,18 @@ Success criteria (each a pytest test through FastAPI's `TestClient`):
 
 Success criteria:
 
-- [ ] Stub-model tests (no real model), with the agent's HTTP client pointed at the test backend:
-  - [ ] an approval of $420.00 on CLM-1001: the agent calls the four read tools, decides and pays, and the claim ends `decided` with the payment recorded
-  - [ ] an approval of $1,250.00: the agent's `pay_claim` gets the 403 message back, the claim ends `awaiting_sign_off` and no payment is recorded
-  - [ ] a decline: the claim ends `decided`, with the reason and policy section stored
-  - [ ] every tool call, tool result and the final reply appear in `list_steps` with the run's thread id
-  - [ ] the CLI with no argument works only the waiting claims, in queue order; with an id, it works that claim
-- [ ] A test checks that the agent's tools are exactly the six above, with no sign-off tool
-- [ ] `test_model_name` still passes (the default model and the `MODEL_NAME` override)
-- [ ] Live, with `npm run dev` running: `uv run -m agent CLM-1001` prints a decision, and `GET /api/claims/CLM-1001` then shows a decision with a reason and a policy section, and the steps the run recorded
-- [ ] `uv run -m backend.seed` resets CLM-1001 to `waiting`
-- [ ] `npm run check:python` passes with coverage of at least 80%
+- [x] Stub-model tests (no real model), with the agent's HTTP client pointed at the test backend:
+  - [x] an approval of $420.00 on CLM-1001: the agent calls the four read tools, decides and pays, and the claim ends `decided` with the payment recorded
+  - [x] an approval of $1,250.00: the agent's `pay_claim` gets the 403 message back, the claim ends `awaiting_sign_off` and no payment is recorded
+  - [x] a decline: the claim ends `decided`, with the reason and policy section stored
+  - [x] a read with a wrong id returns "not found" to the model instead of ending the run
+  - [x] every tool call, tool result and the final reply appear in `list_steps` with the run's thread id
+  - [x] the CLI with no argument works only the waiting claims, in queue order; with an id, it works that claim
+- [x] A test checks that the agent's tools are exactly the six above, with no sign-off tool
+- [x] `test_model_name` still passes (the default model and the `MODEL_NAME` override)
+- [x] Live, with `npm run dev` running: `uv run -m agent CLM-1001` prints a decision, and `GET /api/claims/CLM-1001` then shows a decision with a reason and a policy section, and the steps the run recorded
+- [x] `uv run -m backend.seed` resets CLM-1001 to `waiting`
+- [x] `npm run check:python` passes with coverage of at least 80%
 
 ## Phase 4: The dashboard: layout, queue and instructions
 
