@@ -2,7 +2,7 @@
 
 Repository: https://github.com/lvdlrs/undercover/tree/week1day3-lenmuel
 
-My plan is in [PLAN.md](PLAN.md).
+My plan is in [PLAN.md](PLAN.md). It is the plan I approved before the build, so it does not include the dashboard changes I asked for afterwards (see below).
 
 ## What I did
 
@@ -14,6 +14,20 @@ I planned the pilot in six phases, then had the coding agent build and check eac
 - **Checks**: 31 Python tests (99% coverage), 20 Vitest tests (100% of statements) and 6 Playwright tests. No test calls a model.
 
 In a trial on the first eight claims, the agent approved seven and referred one. One approval, CLM-1003 at $3,750, waited for sign-off. I have not scored these against `data/evals/`.
+
+## Changes after the plan
+
+Once the pilot worked, I asked for these changes to the dashboard, one at a time, and each one was checked and committed:
+
+- A more compact layout, a status row for the queue, and cleaner claim information.
+- Customer name and submitted date in the queue. This needed the backend's `list_claims` to return the customer's name; the agent's own tools do not see it.
+- A maximum page width of 1400px.
+- A new look for the header, status tiles and table, matching a design I liked.
+- A more readable claim page: a title, three tiles (claimed, decision, payout), and two columns.
+- Pagination with a rows-per-page choice.
+- Light mode only.
+
+Where the build now differs from the plan: the "Waiting" chip is Cerulean and "In progress" is Marigold (the plan had them the other way round), the queue is paged, and the dark mode in the plan is gone. `docs/STATUS.md` in my repo describes the product as it is now.
 
 ## Takeaways
 
