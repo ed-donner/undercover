@@ -10,22 +10,22 @@ From Google Fonts:
 
 ## Colors
 
-- **Primary**: Sea Green `#06D6A0`, Midnight text
-- **Secondary**: Marigold `#FFC145`, Midnight text
-- **Tertiary**: Coral `#F78C6B`, Midnight text
-- **Information**: Cerulean `#118AB2`, white text
-- **Highlight or alert**: Raspberry `#EF476F`, white text
-- **Ink on light backgrounds**: Midnight `#073B4C`
-- **Ink on dark backgrounds**: Sea Mist `#CDD8DB`
+- **Primary**: Pine Green `#2D6A4F`, white text
+- **Secondary**: Sand Tan `#E6CCB2`, Navy Ink text
+- **Tertiary**: Steel Navy `#274C77`, white text
+- **Information**: Ocean Blue `#3D7A9E`, white text
+- **Highlight or alert**: Rust Crimson `#B9382C`, white text
+- **Ink on light backgrounds**: Navy Ink `#102542`
+- **Ink on dark backgrounds**: Linen Mist `#E8E4DC`
 
-Use Sea Green, Marigold and Coral when three things sit side by side, such as a claim's states or chart series. Add Cerulean fourth and Raspberry fifth.
+Use Pine Green, Sand Tan and Steel Navy when three things sit side by side, such as a claim's states or chart series. Add Ocean Blue fourth and Rust Crimson fifth.
 
 ## Surfaces
 
-- **Light mode**: page background `#F0F4F5`, white panels and cards
-- **Dark mode**: page background `#04232E`, black panels and cards
+- **Light mode**: page background `#F4F3EF`, white panels and cards
+- **Dark mode**: page background `#0D1B2A`, `#16283D` panels and cards
 
-Panels are rounded with no outline. Sea Green and Marigold are too bright for small text, so darken them for headings and body text on light backgrounds and lighten them on dark ones.
+Panels are rounded with no outline. Sand Tan is too light for small text on light backgrounds, so use Navy Ink for headings and body text on light backgrounds and Linen Mist on dark ones.
 
 ## Avoid
 
