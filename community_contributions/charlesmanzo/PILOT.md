@@ -23,6 +23,11 @@ Then I ran the agent over the whole queue (`uv run -m agent`) and reviewed its d
 ## Takeaways
 - (escribe aquí lo que aprendiste)
 - (por ejemplo: qué funcionó bien al trabajar por fases, qué te sorprendió del agente)
+## Takeaways
+- Splitting the build into small phases from a written PLAN.md kept Claude Code focused and made each step easy to review.
+- Having `npm run check` and end-to-end tests early meant I could trust changes without checking everything by hand.
+- Reading the agent's reasoning on each claim was the best way to spot where the policy wording was ambiguous.
+
 
 ## My repo
 https://github.com/charlesmanzo/undercover/tree/week1day3-cmanzo
