@@ -101,18 +101,18 @@ Each prints one line per claim, taken from the backend after the run, such as `C
 
 **Success criteria**
 
-- [ ] `uv run -m backend.seed` prints `Seeded 25 claims, 50 policies, 49 customers and 3 handlers into undercover.db`.
-- [ ] With the backend running, `curl -s localhost:8000/api/claims | jq 'length, ([.[].status] | unique), .[0].claim_id, .[-1].claim_id'` prints `25`, `["waiting"]`, `"CLM-1001"` and `"CLM-1025"`.
-- [ ] `curl -s localhost:8000/api/claims/CLM-1001 | jq '.status, (.items | length), (.documents | length), .decision'` prints `"waiting"`, `3`, `4` and `null`.
-- [ ] `curl -s -o /dev/null -w '%{http_code}' localhost:8000/api/claims/CLM-9999` prints `404`, and the same holds for an unknown policy and customer.
-- [ ] `curl -s localhost:8000/api/policies/POL-2001 | jq '.plan, .travelers'` prints `"premium"` and `["Maya Patel"]`.
-- [ ] `curl -s localhost:8000/api/customers/CUS-3001/history | jq 'keys, .name, [.previous_claims[].claim_id]'` shows only `customer_id`, `name` and `previous_claims`, then `"Maya Patel"` and `["CLM-0412"]`.
-- [ ] `curl -s localhost:8000/api/policy-wording | jq -r '.version, (.text | split("\n")[0])'` prints `2026.1` and `# UnderCover Travel Insurance: Policy Wording`.
-- [ ] `curl -s localhost:8000/api/handlers | jq length` prints `3`.
-- [ ] After deleting `undercover.db`, starting the backend recreates it and `/api/claims` lists 25 claims.
-- [ ] The contract test passes: every operation has an `operation_id`, a one-line description and only required inputs.
-- [ ] A test confirms the seeded database holds exactly the 25 queue claims, and `grep -rn "evals" backend agent` prints nothing.
-- [ ] `npm run check:python` passes with coverage of at least 80%.
+- [x] `uv run -m backend.seed` prints `Seeded 25 claims, 50 policies, 49 customers and 3 handlers into undercover.db`.
+- [x] With the backend running, `curl -s localhost:8000/api/claims | jq 'length, ([.[].status] | unique), .[0].claim_id, .[-1].claim_id'` prints `25`, `["waiting"]`, `"CLM-1001"` and `"CLM-1025"`.
+- [x] `curl -s localhost:8000/api/claims/CLM-1001 | jq '.status, (.items | length), (.documents | length), .decision'` prints `"waiting"`, `3`, `4` and `null`.
+- [x] `curl -s -o /dev/null -w '%{http_code}' localhost:8000/api/claims/CLM-9999` prints `404`, and the same holds for an unknown policy and customer.
+- [x] `curl -s localhost:8000/api/policies/POL-2001 | jq '.plan, .travelers'` prints `"premium"` and `["Maya Patel"]`.
+- [x] `curl -s localhost:8000/api/customers/CUS-3001/history | jq 'keys, .name, [.previous_claims[].claim_id]'` shows only `customer_id`, `name` and `previous_claims`, then `"Maya Patel"` and `["CLM-0412"]`.
+- [x] `curl -s localhost:8000/api/policy-wording | jq -r '.version, (.text | split("\n")[0])'` prints `2026.1` and `# UnderCover Travel Insurance: Policy Wording`.
+- [x] `curl -s localhost:8000/api/handlers | jq length` prints `3`.
+- [x] After deleting `undercover.db`, starting the backend recreates it and `/api/claims` lists 25 claims.
+- [x] The contract test passes: every operation has an `operation_id`, a one-line description and only required inputs.
+- [x] A test confirms the seeded database holds exactly the 25 queue claims, and `grep -rn "evals" backend agent` prints nothing.
+- [x] `npm run check:python` passes with coverage of at least 80%.
 
 ## Phase 2: Decisions, payments and the sign-off rule
 
