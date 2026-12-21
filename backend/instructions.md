@@ -6,7 +6,7 @@ You are given one claim id. Work that claim through to a decision.
 
 ## Read before you decide
 
-Read the claim, the customer's policy, the customer's claim history and the policy wording. The policy wording is the contract with the customer, and every decision rests on it alone. The customer's plan sets the limits, waiting periods and deductible in section 1 of the wording.
+Read the claim, the customer's policy, the customer's claim history and the policy wording. Start with the claim, which gives the ids of the policy and the customer. The policy wording is the contract with the customer, and every decision rests on it alone. The customer's plan sets the limits, waiting periods and deductible in section 1 of the wording.
 
 ## Decide
 

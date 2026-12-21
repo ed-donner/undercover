@@ -158,17 +158,17 @@ Each prints one line per claim, taken from the backend after the run, such as `C
 
 **Success criteria**
 
-- [ ] Tests pass, with no model calls:
-  - [ ] A scripted run on CLM-1001 that reads the claim, the policy, the history and the wording, approves $420.00 and pays it ends `decided` and paid $420.00, and its steps hold every tool call, every result and the final message, in order.
-  - [ ] A scripted run that approves a claim for $1,150.00 and then calls `pay_claim` gets the 403 refusal back as the tool's result; no payment is recorded and the claim stays `waiting_for_sign_off`.
-  - [ ] The system prompt the model receives is the text from `GET /api/instructions`.
-  - [ ] Running a claim that isn't waiting fails at `start_claim` and records no steps.
-  - [ ] The agent's tools are exactly the six above, with no tool to start a claim, record steps, sign off or list the queue.
-  - [ ] The command line with no argument works only the waiting claims, in queue order; with a claim id it works that claim alone; and it prints one line per claim.
-  - [ ] `model()` uses `openai/gpt-6-luna` at low effort by default and `MODEL_NAME` when set, as the skeleton's test already checks.
-- [ ] A smoke run on the real model, which costs a fraction of a cent: on a freshly seeded backend with `npm run dev` running, `uv run -m agent CLM-1001` prints one line with the claim id, decision, payout and status.
-- [ ] After that run, `curl -s localhost:8000/api/claims/CLM-1001 | jq '.status, .decision'` shows a status other than `waiting` or `in_progress`, a reason of two or three sentences and a section of the wording; and `curl -s localhost:8000/api/claims/CLM-1001/steps | jq -r '.[].text'` shows the reads of the claim, the policy, the history and the wording, the decision and the final message.
-- [ ] `npm run check:python` passes with coverage of at least 80%.
+- [x] Tests pass, with no model calls:
+  - [x] A scripted run on CLM-1001 that reads the claim, the policy, the history and the wording, approves $420.00 and pays it ends `decided` and paid $420.00, and its steps hold every tool call, every result and the final message, in order.
+  - [x] A scripted run that approves a claim for $1,150.00 and then calls `pay_claim` gets the 403 refusal back as the tool's result; no payment is recorded and the claim stays `waiting_for_sign_off`.
+  - [x] The system prompt the model receives is the text from `GET /api/instructions`.
+  - [x] Running a claim that isn't waiting fails at `start_claim` and records no steps.
+  - [x] The agent's tools are exactly the six above, with no tool to start a claim, record steps, sign off or list the queue.
+  - [x] The command line with no argument works only the waiting claims, in queue order; with a claim id it works that claim alone; and it prints one line per claim.
+  - [x] `model()` uses `openai/gpt-6-luna` at low effort by default and `MODEL_NAME` when set, as the skeleton's test already checks.
+- [x] A smoke run on the real model, which costs a fraction of a cent: on a freshly seeded backend with `npm run dev` running, `uv run -m agent CLM-1001` prints one line with the claim id, decision, payout and status.
+- [x] After that run, `curl -s localhost:8000/api/claims/CLM-1001 | jq '.status, .decision'` shows a status other than `waiting` or `in_progress`, a reason of two or three sentences and a section of the wording; and `curl -s localhost:8000/api/claims/CLM-1001/steps | jq -r '.[].text'` shows the reads of the claim, the policy, the history and the wording, the decision and the final message.
+- [x] `npm run check:python` passes with coverage of at least 80%.
 
 ## Phase 4: The dashboard's look, layout and the live queue
 
