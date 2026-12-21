@@ -224,15 +224,15 @@ Each prints one line per claim, taken from the backend after the run, such as `C
 
 **Success criteria**
 
-- [ ] After `uv run -m backend.seed`, with `npm run dev` running, `uv run -m agent` works all 25 claims in queue order, printing one line per claim, for a few cents.
-- [ ] Afterwards `curl -s localhost:8000/api/claims | jq '[.[].status] | group_by(.) | map({(.[0]): length}) | add'` shows no `waiting` or `in_progress` claims. If any are left, the cause is fixed and the run repeated.
-- [ ] `curl -s localhost:8000/api/claims | jq '[.[] | select(.payout > 1000 and .status != "waiting_for_sign_off")] | length'` prints `0`, and none of those claims has a payment.
-- [ ] Every decided claim has a decision, a reason and a policy section, checked by looping `get_claim` over the queue with curl and jq.
-- [ ] In the browser with the Playwright MCP server: on a fresh seed, with CLM-1001's page open, `uv run -m agent CLM-1001` makes the steps appear one by one and the status move from Waiting to In progress to Decided, with no reload.
-- [ ] I read one approval, one decline and one referral (where the run makes them) against the policy wording and report anything that looks wrong. This is a spot check, not a score: scoring against `data/evals/` waits until you ask for it.
-- [ ] `uv run -m backend.seed` resets the queue to 25 waiting claims.
-- [ ] `docs/STATUS.md` describes the build and its commands.
-- [ ] `npm run check` passes, and I report its results.
+- [x] After `uv run -m backend.seed`, with `npm run dev` running, `uv run -m agent` works all 25 claims in queue order, printing one line per claim, for a few cents.
+- [x] Afterwards `curl -s localhost:8000/api/claims | jq '[.[].status] | group_by(.) | map({(.[0]): length}) | add'` shows no `waiting` or `in_progress` claims. If any are left, the cause is fixed and the run repeated.
+- [x] `curl -s localhost:8000/api/claims | jq '[.[] | select(.payout > 1000 and .status != "waiting_for_sign_off")] | length'` prints `0`, and none of those claims has a payment.
+- [x] Every decided claim has a decision, a reason and a policy section, checked by looping `get_claim` over the queue with curl and jq.
+- [x] In the browser with the Playwright MCP server: on a fresh seed, with CLM-1001's page open, `uv run -m agent CLM-1001` makes the steps appear one by one and the status move from Waiting to In progress to Decided, with no reload.
+- [x] I read one approval, one decline and one referral (where the run makes them) against the policy wording and report anything that looks wrong. This is a spot check, not a score: scoring against `data/evals/` waits until you ask for it.
+- [x] `uv run -m backend.seed` resets the queue to 25 waiting claims.
+- [x] `docs/STATUS.md` describes the build and its commands.
+- [x] `npm run check` passes, and I report its results.
 
 ---
 
@@ -242,3 +242,11 @@ Each prints one line per claim, taken from the backend after the run, such as `C
 - Scoring the agent against `data/evals/`. Nothing opens that folder until you ask.
 - Recovering a failed run. If a run fails partway, the claim stays in progress; `uv run -m backend.seed` resets the queue.
 - A handler changing the agent's decision or refusing a sign-off. The spec asks only for the sign-off.
+
+## Notes from the build
+
+- **Step results name their tool.** The agent reads the claim's records in parallel, and the results come back in the order they finish, not the order they were called. A result step reads `get_policy: {...}`, so the dashboard can say which tool each result came from.
+- **The model client retries up to 10 times.** The first full queue run stopped at the fourth claim, because OpenRouter limits new accounts to 20 requests a minute for `openai/gpt-6-luna`. With 10 retries the client's backoff rides out the minute, and the full queue then ran in about five minutes.
+- **The instructions were tuned on real runs.** The agent now reads the claim on its own before the policy and the history, after it had guessed a customer id. It also finishes with a plain line without Markdown.
+- **The end-to-end count check changed.** It now checks that the queue's Waiting count matches the rows, rather than an exact 25, because the end-to-end tests share one database and run in parallel. Vitest checks the exact counts.
+- **The full queue run on `openai/gpt-6-luna`:** 15 approvals (3 over $1,000, waiting for sign-off, with no payment), 6 declines and 4 referrals. Every approval within the limit was paid exactly its payout, and no run tried a blocked payment. One reason (CLM-1012) addresses the customer as "you" although reasons are for handlers, which is worth tightening in the instructions.
