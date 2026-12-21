@@ -1,6 +1,6 @@
 # Status
 
-The pilot from `docs/SPEC.md`, built to `docs/PLAN.md`. Phases 1 to 3 of 6 are done.
+The pilot from `docs/SPEC.md`, built to `docs/PLAN.md`. Phases 1 to 4 of 6 are done.
 
 ## Built
 
@@ -9,8 +9,8 @@ The pilot from `docs/SPEC.md`, built to `docs/PLAN.md`. Phases 1 to 3 of 6 are d
   - Writes: start a claim, record the agent's steps, record a decision, pay a claim, and a handler's sign-off.
   - Rules: an approval over the limit in `data/company.json` ($1,000) waits for a handler's sign-off, and `pay_claim` refuses it with a 403 until then. The sign-off pays it.
 - `agent/`: the UnderCover Agent, LangChain's `create_agent` on OpenRouter (`openai/gpt-6-luna` at low effort, or `MODEL_NAME`). `run(claim_id, thread_id)` loads its instructions from the API, starts the claim and records each model message, tool call and tool result as a step. Its six tools read the claim, the policy, the claim history and the wording, record the decision and pay.
-- `dashboard/`: the skeleton's page that shows whether the backend is up
-- `e2e/`: one test of that page
+- `dashboard/`: React in the brand's fonts and colors, light and dark. The queue page shows the counts per status and every claim in queue order, refreshing every 2 seconds. Hash routes: `#/` and `#/claims/<id>` (a placeholder for now).
+- `e2e/`: Playwright tests of the queue. They run their own backend on port 8001, with a freshly seeded database in the system temp folder, and their own dashboard on port 5174, so they never touch the dev servers or their data.
 
 ## Commands
 

@@ -184,13 +184,13 @@ Each prints one line per claim, taken from the backend after the run, such as `C
 
 **Success criteria**
 
-- [ ] Vitest tests pass: the queue renders claims in order with their status labels, money as $1,150.00 and the counts per status; it fetches again on its interval (with fake timers); and a failed fetch shows a message in place of the table.
-- [ ] End-to-end tests pass: the queue shows 25 claims and "Waiting 25"; clicking CLM-1001 opens `#/claims/CLM-1001`; and a claim started through the API shows "In progress" in the queue without a reload.
-- [ ] With `npm run dev` running and a claim started in the dev database, `npm run e2e` passes and that claim is still in progress in the dev database afterwards.
-- [ ] In the browser with the Playwright MCP server, in light mode: the page background is `#F4F3EF`, panels are white and rounded with no outline, headings and body text are in Instrument Sans, and claim ids and amounts are in JetBrains Mono. A screenshot looks like the brand, with no one-edge borders, no thin line across the top and no heavy gradients.
-- [ ] With dark mode emulated: the page background is `#0D1B2A`, panels are `#16283D` and text is Linen Mist.
-- [ ] The browser console shows no errors.
-- [ ] `npm run check:ts` and `npm run e2e` pass.
+- [x] Vitest tests pass: the queue renders claims in order with their status labels, money as $1,150.00 and the counts per status; it fetches again on its interval (with fake timers); and a failed fetch shows a message in place of the table.
+- [x] End-to-end tests pass: the queue shows 25 claims in order, and its Waiting count matches the rows showing Waiting (the exact counts are checked in vitest, because the end-to-end tests share one database and run in parallel); clicking CLM-1001 opens `#/claims/CLM-1001`; and a claim started through the API shows "In progress" in the queue without a reload.
+- [x] With `npm run dev` running and a claim started in the dev database, `npm run e2e` passes and that claim is still in progress in the dev database afterwards.
+- [x] In the browser with the Playwright MCP server, in light mode: the page background is `#F4F3EF`, panels are white and rounded with no outline, headings and body text are in Instrument Sans, and claim ids and amounts are in JetBrains Mono. A screenshot looks like the brand, with no one-edge borders, no thin line across the top and no heavy gradients.
+- [x] With dark mode emulated: the page background is `#0D1B2A`, panels are `#16283D` and text is Linen Mist.
+- [x] The browser console shows no errors.
+- [x] `npm run check:ts` and `npm run e2e` pass.
 
 ## Phase 5: The claim page, the agent's steps, sign-off and the instructions
 
