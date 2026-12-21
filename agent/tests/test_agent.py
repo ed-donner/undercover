@@ -158,3 +158,12 @@ def test_model_name(monkeypatch):
     monkeypatch.setenv("MODEL_NAME", "openrouter/free")
     assert main.model().model_name == "openrouter/free"
     assert main.model().reasoning_effort is None
+
+
+def test_steps_keep_the_text_as_written():
+    message = AIMessage(
+        content="", tool_calls=[call("decide_claim", "1", reason="The plan’s limit")]
+    )
+    assert main.steps(message) == [
+        ("tool_call", 'decide_claim(reason="The plan’s limit")')
+    ]

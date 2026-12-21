@@ -24,3 +24,20 @@ export function label(code: string): string {
   const words = code.replaceAll("_", " ");
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
+
+/** Format a calendar date such as 2026-06-18 as Jun 18, 2026. */
+export const day = (date: string) =>
+  new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", {
+    dateStyle: "medium",
+    timeZone: "UTC",
+  });
+
+/** Format a moment in the handler's own time zone. */
+export const when = (iso: string) =>
+  new Date(iso).toLocaleString("en-US", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+
+export const errorMessage = (reason: unknown) =>
+  reason instanceof Error ? reason.message : String(reason);

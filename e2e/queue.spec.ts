@@ -7,14 +7,12 @@ test("the queue lists every claim in order", async ({ page }) => {
   await expect(rows.nth(1)).toContainText("CLM-1001");
   await expect(rows.nth(25)).toContainText("CLM-1025");
 
-  const waitingRows = rows.filter({ has: page.locator(".status-waiting") });
-  const waitingCount = page
-    .getByRole("list", { name: "Claims by status" })
-    .getByRole("listitem")
-    .filter({ hasText: /^Waiting\d/ });
-  await expect(waitingCount).toHaveText(
-    `Waiting${String(await waitingRows.count())}`,
-  );
+  // Read the count and the rows together, as other tests change claims meanwhile.
+  const waiting = await page.getByRole("main").evaluate((main) => ({
+    count: main.querySelector(".counts .status-waiting + .number")?.textContent,
+    rows: String(main.querySelectorAll("tbody .status-waiting").length),
+  }));
+  expect(waiting.count).toBe(waiting.rows);
 });
 
 test("a claim opens from the queue", async ({ page }) => {

@@ -20,4 +20,4 @@ Record it with `decide_claim`: the decision, the payout in US dollars (0 for a d
 
 The response gives the claim's status. If you approved the claim and its status is `decided`, pay the payout with `pay_claim`. If its status is `waiting_for_sign_off`, do not pay it: a handler signs off the payout and the payment follows.
 
-Finish with one line that gives the decision and the payout.
+Finish with one line of plain text, without Markdown, that gives the decision and the payout.

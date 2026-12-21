@@ -1,9 +1,22 @@
 import { useCallback, useEffect, useState } from "react";
+import { errorMessage } from "./format";
 
 export const REFRESH_MS = 2000;
 
-/** Load data now and again every REFRESH_MS, so the page follows the agent's work. */
-export function usePolling<T>(load: () => Promise<T>) {
+export interface Loading<T> {
+  data?: T;
+  error?: string;
+  refresh: () => void;
+}
+
+/**
+ * Load data now and again every refreshMs, so the page follows the agent's work.
+ * With refreshMs null it loads once.
+ */
+export function usePolling<T>(
+  load: () => Promise<T>,
+  refreshMs: number | null = REFRESH_MS,
+): Loading<T> {
   const [data, setData] = useState<T>();
   const [error, setError] = useState<string>();
 
@@ -14,18 +27,19 @@ export function usePolling<T>(load: () => Promise<T>) {
         setError(undefined);
       },
       (reason: unknown) => {
-        setError(reason instanceof Error ? reason.message : String(reason));
+        setError(errorMessage(reason));
       },
     );
   }, [load]);
 
   useEffect(() => {
     refresh();
-    const timer = setInterval(refresh, REFRESH_MS);
+    if (refreshMs === null) return;
+    const timer = setInterval(refresh, refreshMs);
     return () => {
       clearInterval(timer);
     };
-  }, [refresh]);
+  }, [refresh, refreshMs]);
 
   return { data, error, refresh };
 }

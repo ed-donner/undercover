@@ -206,12 +206,12 @@ Each prints one line per claim, taken from the backend after the run, such as `C
 
 **Success criteria**
 
-- [ ] Vitest tests pass: the claim page renders the story, the items with their total, the documents, the policy and the history; the decision panel renders approve, decline and refer; payment and sign-off details appear once recorded; steps show in order with results folded; the sign-off form sends the chosen handler and refreshes the claim; and the instructions page shows the text with no input, text area or button.
-- [ ] End-to-end test, "the agent at work": after starting CLM-1004 and adding two steps through the API, its page shows "In progress" and both steps appear without a reload; after a decision through the API, it shows "Decided" with the reason and the section.
-- [ ] End-to-end test, "sign-off": after an approval of $1,150.00 on CLM-1002 through the API, its page shows "Waiting for sign-off"; a payment through the API returns 403; choosing Dana Whitfield and signing off in the page shows "Decided", "Paid $1,150.00" and "Signed off by Dana Whitfield"; and the queue shows CLM-1002 as decided.
-- [ ] End-to-end test: the instructions page shows the agent's instructions and nothing to edit.
-- [ ] In the browser with the Playwright MCP server: a decided claim's page and a claim waiting for sign-off look right in light and dark mode, and the console shows no errors.
-- [ ] `npm run check` passes.
+- [x] Vitest tests pass: the claim page renders the story, the items with their total, the documents, the policy and the history; the decision panel renders approve, decline and refer; payment and sign-off details appear once recorded; steps show in order with results folded; the sign-off form sends the chosen handler and refreshes the claim; and the instructions page shows the text with no input, text area or button.
+- [x] End-to-end test, "the agent at work": after starting CLM-1004 and adding two steps through the API, its page shows "In progress" and both steps appear without a reload; after a decision through the API, it shows "Decided" with the reason and the section.
+- [x] End-to-end test, "sign-off": after an approval of $1,150.00 on CLM-1002 through the API, its page shows "Waiting for sign-off"; a payment through the API returns 403; choosing Dana Whitfield and signing off in the page shows "Decided", "Paid $1,150.00" and "Signed off by Dana Whitfield"; and the queue shows CLM-1002 as decided.
+- [x] End-to-end test: the instructions page shows the agent's instructions and nothing to edit.
+- [x] In the browser with the Playwright MCP server: a decided claim's page and a claim waiting for sign-off look right in light and dark mode, and the console shows no errors.
+- [x] `npm run check` passes.
 
 ## Phase 6: The pilot end to end on the real model
 

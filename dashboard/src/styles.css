@@ -210,3 +210,162 @@ tbody tr:nth-child(odd) {
   text-align: right;
   white-space: nowrap;
 }
+
+.title {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.title h1 {
+  margin: 0;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.column {
+  display: grid;
+  gap: 20px;
+}
+
+@media (max-width: 960px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.summary {
+  font-weight: 600;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 16px;
+  margin: 16px 0 0;
+}
+
+.facts dt {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.facts dd {
+  margin: 0;
+}
+
+.document + .document {
+  margin-top: 20px;
+}
+
+.document h3 {
+  font-size: 1rem;
+  margin: 0;
+}
+
+.document p {
+  margin: 4px 0 0;
+}
+
+tfoot th {
+  text-align: left;
+  color: var(--ink);
+}
+
+.decision-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.payout {
+  font-size: 1.5rem;
+  font-weight: 500;
+}
+
+.sign-off {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  margin-top: 20px;
+  padding: 16px 20px;
+  border-radius: 12px;
+  background: var(--stripe);
+}
+
+.sign-off p {
+  margin: 0;
+}
+
+select,
+button {
+  font: inherit;
+}
+
+select {
+  padding: 6px 10px;
+  border: 1px solid var(--muted);
+  border-radius: 8px;
+  color: var(--ink);
+  background: var(--panel);
+}
+
+button {
+  padding: 8px 18px;
+  border: 0;
+  border-radius: 999px;
+  font-weight: 600;
+  color: #ffffff;
+  background: var(--pine-green);
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.steps {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding-left: 28px;
+}
+
+.steps code {
+  font-size: 0.8125rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.steps summary {
+  color: var(--link);
+  cursor: pointer;
+}
+
+.steps pre {
+  max-height: 320px;
+  overflow: auto;
+  margin: 8px 0 0;
+  padding: 12px;
+  border-radius: 8px;
+  font-size: 0.75rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--stripe);
+}
+
+.steps .message {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.instructions {
+  max-width: 80ch;
+  white-space: pre-wrap;
+}

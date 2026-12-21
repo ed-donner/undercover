@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { ClaimPage } from "./ClaimPage";
+import { InstructionsPage } from "./InstructionsPage";
 import { QueuePage } from "./QueuePage";
 
 function useHash() {
@@ -19,6 +20,7 @@ function useHash() {
 function Page({ hash }: Readonly<{ hash: string }>) {
   const claimId = /^#\/claims\/(.+)$/.exec(hash)?.[1];
   if (claimId) return <ClaimPage key={claimId} claimId={claimId} />;
+  if (hash.startsWith("#/instructions")) return <InstructionsPage />;
   return <QueuePage />;
 }
 

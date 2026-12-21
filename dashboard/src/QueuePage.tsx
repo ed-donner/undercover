@@ -1,21 +1,21 @@
-import { listClaims, type Status } from "./api";
+import { type ClaimSummary, listClaims, type Status } from "./api";
 import { DecisionChip, StatusChip } from "./Chips";
 import { label, money, STATUSES } from "./format";
+import { Loaded } from "./Loaded";
 import { usePolling } from "./usePolling";
 
+const statuses = Object.keys(STATUSES) as Status[];
+
 export function QueuePage() {
-  const { data: claims, error } = usePolling(listClaims);
+  const queue = usePolling(listClaims);
+  return (
+    <Loaded state={queue} what="the queue">
+      {(claims) => <Queue claims={claims} />}
+    </Loaded>
+  );
+}
 
-  if (error) {
-    return (
-      <p role="alert" className="alert">
-        The queue could not be loaded. {error}
-      </p>
-    );
-  }
-  if (!claims) return <p>Loading the queue…</p>;
-
-  const statuses = Object.keys(STATUSES) as Status[];
+function Queue({ claims }: Readonly<{ claims: ClaimSummary[] }>) {
   return (
     <>
       <h1>Claims queue</h1>

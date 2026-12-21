@@ -1,7 +1,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { App } from "./App";
-import { QUEUE, stubApi } from "./test-utils";
+import { CLAIM, claimRoutes, QUEUE, stubApi } from "./test-utils";
 
 afterEach(() => {
   cleanup();
@@ -21,7 +21,10 @@ it("opens on the queue", async () => {
 });
 
 it("follows the address to a claim and back to the queue", async () => {
-  stubApi({ "GET /api/claims": QUEUE });
+  stubApi({
+    "GET /api/claims": QUEUE,
+    ...claimRoutes({ ...CLAIM, claim_id: "CLM-1002" }),
+  });
   window.location.hash = "#/claims/CLM-1002";
   render(<App />);
   expect(
@@ -34,10 +37,11 @@ it("follows the address to a claim and back to the queue", async () => {
   ).toBeDefined();
 });
 
-it("marks the instructions link when it is open", () => {
-  stubApi({});
+it("opens the instructions", async () => {
+  stubApi({ "GET /api/instructions": { text: "You decide claims." } });
   window.location.hash = "#/instructions";
   render(<App />);
+  expect(await screen.findByText("You decide claims.")).toBeDefined();
   expect(
     screen
       .getByRole("link", { name: "Instructions" })
