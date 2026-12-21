@@ -1,11 +1,50 @@
 """The shapes of the backend API's inputs and outputs."""
 
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator
 
 Status = Literal["waiting", "in_progress", "waiting_for_sign_off", "decided"]
 DecisionKind = Literal["approve", "decline", "refer"]
+StepKind = Literal["message", "tool_call", "tool_result"]
+
+
+class NewDecision(BaseModel):
+    decision: DecisionKind
+    payout: float
+    reason: str
+    policy_section: str
+
+    @model_validator(mode="after")
+    def payout_fits_decision(self) -> Self:
+        """Only an approval pays, and it pays more than nothing."""
+        if self.decision == "approve" and self.payout <= 0:
+            raise ValueError("An approval needs a payout above $0.00")
+        if self.decision != "approve" and self.payout != 0:
+            raise ValueError("A decline or a referral pays $0.00")
+        return self
+
+
+class NewPayment(BaseModel):
+    amount: float
+
+
+class NewSignOff(BaseModel):
+    handler_id: str
+
+
+class NewStep(BaseModel):
+    kind: StepKind
+    text: str
+
+
+class Step(NewStep):
+    step_id: int
+    created_at: str
+
+
+class Instructions(BaseModel):
+    text: str
 
 
 class Item(BaseModel):
@@ -20,11 +59,7 @@ class Document(BaseModel):
     content: str
 
 
-class Decision(BaseModel):
-    decision: DecisionKind
-    payout: float
-    reason: str
-    policy_section: str
+class Decision(NewDecision):
     decided_at: str
 
 

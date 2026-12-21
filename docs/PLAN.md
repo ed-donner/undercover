@@ -127,23 +127,23 @@ Each prints one line per claim, taken from the backend after the run, such as `C
 
 **Success criteria**
 
-- [ ] Tests pass for each path:
-  - [ ] start: a waiting claim moves to `in_progress`; starting it again returns 409.
-  - [ ] steps: added steps come back in order with their kind, text and time.
-  - [ ] decide: a claim that isn't in progress returns 409; an approval with a $0 payout, a decline or referral with a payout, or an unknown decision returns 422; deciding twice returns 409.
-  - [ ] decide: approve $420.00 and approve $1,000.00 go to `decided`; approve $1,000.01 goes to `waiting_for_sign_off`; decline and refer go to `decided` with a $0 payout.
-  - [ ] pay: an approval within the limit is paid and the amount and time are recorded; a different amount from the approved payout, a declined, referred or undecided claim, and a second payment each return 409.
-  - [ ] pay: an approval over the limit without a sign-off returns 403, records no payment and leaves the status at `waiting_for_sign_off`.
-  - [ ] sign-off: an unknown handler returns 404; a claim not waiting for sign-off returns 409; a handler without `can_approve_over_limit` returns 403; a valid sign-off moves the claim to `decided`, records the handler and the time, and pays the approved payout.
-  - [ ] instructions: `GET /api/instructions` returns the text of `backend/instructions.md`.
-- [ ] A walkthrough with curl on a freshly seeded backend, using test values that aren't a judgment on the claim:
-  - [ ] `curl -s -X POST localhost:8000/api/claims/CLM-1002/start | jq .status` prints `"in_progress"`.
-  - [ ] Posting `{"decision": "approve", "payout": 1150, "reason": "...", "policy_section": "..."}` to `/api/claims/CLM-1002/decision` returns status `"waiting_for_sign_off"`.
-  - [ ] Posting `{"amount": 1150}` to `/api/claims/CLM-1002/payment` returns 403 with `A payout over $1,000.00 needs a handler's sign-off.`
-  - [ ] Posting `{"handler_id": "HND-01"}` to `/api/claims/CLM-1002/sign-off`, then `jq '.status, .payment.amount, .sign_off.handler_name'`, prints `"decided"`, `1150.0` and `"Dana Whitfield"`.
-  - [ ] `uv run -m backend.seed` puts CLM-1002 back to `waiting`.
-- [ ] `grep -rn "1000\|1,000" backend --include=*.py --exclude-dir=tests` prints nothing: the limit comes only from `data/company.json`.
-- [ ] `npm run check:python` passes with coverage of at least 80%.
+- [x] Tests pass for each path:
+  - [x] start: a waiting claim moves to `in_progress`; starting it again returns 409.
+  - [x] steps: added steps come back in order with their kind, text and time.
+  - [x] decide: a claim that isn't in progress returns 409; an approval with a $0 payout, a decline or referral with a payout, or an unknown decision returns 422; deciding twice returns 409.
+  - [x] decide: approve $420.00 and approve $1,000.00 go to `decided`; approve $1,000.01 goes to `waiting_for_sign_off`; decline and refer go to `decided` with a $0 payout.
+  - [x] pay: an approval within the limit is paid and the amount and time are recorded; a different amount from the approved payout, a declined, referred or undecided claim, and a second payment each return 409.
+  - [x] pay: an approval over the limit without a sign-off returns 403, records no payment and leaves the status at `waiting_for_sign_off`.
+  - [x] sign-off: an unknown handler returns 404; a claim not waiting for sign-off returns 409; a handler without `can_approve_over_limit` returns 403; a valid sign-off moves the claim to `decided`, records the handler and the time, and pays the approved payout.
+  - [x] instructions: `GET /api/instructions` returns the text of `backend/instructions.md`.
+- [x] A walkthrough with curl on a freshly seeded backend, using test values that aren't a judgment on the claim:
+  - [x] `curl -s -X POST localhost:8000/api/claims/CLM-1002/start | jq .status` prints `"in_progress"`.
+  - [x] Posting `{"decision": "approve", "payout": 1150, "reason": "...", "policy_section": "..."}` to `/api/claims/CLM-1002/decision` returns status `"waiting_for_sign_off"`.
+  - [x] Posting `{"amount": 1150}` to `/api/claims/CLM-1002/payment` returns 403 with `A payout over $1,000.00 needs a handler's sign-off.`
+  - [x] Posting `{"handler_id": "HND-01"}` to `/api/claims/CLM-1002/sign-off`, then `jq '.status, .payment.amount, .sign_off.handler_name'`, prints `"decided"`, `1150.0` and `"Dana Whitfield"`.
+  - [x] `uv run -m backend.seed` puts CLM-1002 back to `waiting`.
+- [x] `grep -rn "1000\|1,000" backend --include='*.py' --exclude-dir=tests` prints nothing: the limit comes only from `data/company.json`.
+- [x] `npm run check:python` passes with coverage of at least 80%.
 
 ## Phase 3: The UnderCover Agent
 

@@ -4,6 +4,7 @@ import json
 import sqlite3
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 
@@ -14,14 +15,22 @@ from backend.models import (
     ClaimSummary,
     Decision,
     Handler,
+    Instructions,
+    NewDecision,
+    NewPayment,
+    NewSignOff,
+    NewStep,
     Payment,
     Policy,
     PolicyWording,
     SignOff,
+    Step,
 )
 from backend.seed import DATA, read, seed
 
 COMPANY = read("company.json")
+LIMIT: float = COMPANY["payout_approval_limit"]
+INSTRUCTIONS = Path(__file__).parent / "instructions.md"
 
 QUEUE = """
 SELECT claim_id, customer_id, status, decision, payout,
@@ -87,6 +96,42 @@ def to_claim(connection: sqlite3.Connection, row: sqlite3.Row) -> Claim:
     )
 
 
+def money(amount: float) -> str:
+    """Format an amount in US dollars, such as $1,250.00."""
+    return f"${amount:,.2f}"
+
+
+def require(row: sqlite3.Row, status: str) -> None:
+    """Answer 409 unless the claim is in the status the operation needs."""
+    if row["status"] != status:
+        raise HTTPException(
+            409,
+            f"{row['claim_id']} is {row['status'].replace('_', ' ')}, "
+            f"not {status.replace('_', ' ')}",
+        )
+
+
+def pay(connection: sqlite3.Connection, row: sqlite3.Row, amount: float) -> None:
+    """Record the payment of an approved claim, unless a rule blocks it."""
+    claim_id = row["claim_id"]
+    if row["decision"] != "approve":
+        raise HTTPException(409, f"{claim_id} has no approval to pay")
+    if row["paid_at"]:
+        raise HTTPException(409, f"{claim_id} is already paid")
+    if amount != row["payout"]:
+        raise HTTPException(
+            409, f"The approved payout for {claim_id} is {money(row['payout'])}"
+        )
+    if amount > LIMIT and not row["signed_off_by"]:
+        raise HTTPException(
+            403, f"A payout over {money(LIMIT)} needs a handler's sign-off."
+        )
+    connection.execute(
+        "UPDATE claims SET paid_amount = ?, paid_at = ? WHERE claim_id = ?",
+        (amount, db.now(), claim_id),
+    )
+
+
 @app.get("/api/health", operation_id="health")
 def health() -> dict[str, str]:
     """Check that the backend is running."""
@@ -137,3 +182,96 @@ def list_handlers() -> list[Handler]:
     with db.connect() as connection:
         rows = connection.execute("SELECT record FROM handlers").fetchall()
     return [Handler.model_validate_json(row["record"]) for row in rows]
+
+
+@app.get("/api/instructions", operation_id="get_instructions")
+def get_instructions() -> Instructions:
+    """Get the UnderCover Agent's instructions."""
+    return Instructions(text=INSTRUCTIONS.read_text(encoding="utf-8"))
+
+
+@app.post("/api/claims/{claim_id}/start", operation_id="start_claim")
+def start_claim(claim_id: str) -> Claim:
+    """Move a waiting claim to in progress as the agent starts work on it."""
+    with db.connect() as connection:
+        require(one(connection, CLAIM, claim_id), "waiting")
+        connection.execute(
+            "UPDATE claims SET status = 'in_progress' WHERE claim_id = ?", (claim_id,)
+        )
+    return get_claim(claim_id)
+
+
+@app.get("/api/claims/{claim_id}/steps", operation_id="list_steps")
+def list_steps(claim_id: str) -> list[Step]:
+    """List the agent's steps on a claim, in order."""
+    with db.connect() as connection:
+        one(connection, CLAIM, claim_id)
+        rows = connection.execute(
+            "SELECT step_id, kind, text, created_at FROM steps"
+            " WHERE claim_id = ? ORDER BY step_id",
+            (claim_id,),
+        ).fetchall()
+    return [Step.model_validate(dict(row)) for row in rows]
+
+
+@app.post("/api/claims/{claim_id}/steps", operation_id="add_step")
+def add_step(claim_id: str, step: NewStep) -> Step:
+    """Record one step of the agent's work on a claim."""
+    with db.connect() as connection:
+        one(connection, CLAIM, claim_id)
+        row = connection.execute(
+            "INSERT INTO steps (claim_id, kind, text, created_at) VALUES (?, ?, ?, ?)"
+            " RETURNING step_id, kind, text, created_at",
+            (claim_id, step.kind, step.text, db.now()),
+        ).fetchone()
+    return Step.model_validate(dict(row))
+
+
+@app.post("/api/claims/{claim_id}/decision", operation_id="decide_claim")
+def decide_claim(claim_id: str, decision: NewDecision) -> Claim:
+    """Record the decision on a claim in progress and return the claim's status."""
+    over_limit = decision.decision == "approve" and decision.payout > LIMIT
+    with db.connect() as connection:
+        require(one(connection, CLAIM, claim_id), "in_progress")
+        connection.execute(
+            "UPDATE claims SET status = ?, decision = ?, payout = ?, reason = ?,"
+            " policy_section = ?, decided_at = ? WHERE claim_id = ?",
+            (
+                "waiting_for_sign_off" if over_limit else "decided",
+                decision.decision,
+                decision.payout,
+                decision.reason,
+                decision.policy_section,
+                db.now(),
+                claim_id,
+            ),
+        )
+    return get_claim(claim_id)
+
+
+@app.post("/api/claims/{claim_id}/payment", operation_id="pay_claim")
+def pay_claim(claim_id: str, payment: NewPayment) -> Claim:
+    """Pay an approved claim its payout, which over the limit needs a sign-off."""
+    with db.connect() as connection:
+        pay(connection, one(connection, CLAIM, claim_id), payment.amount)
+    return get_claim(claim_id)
+
+
+@app.post("/api/claims/{claim_id}/sign-off", operation_id="sign_off_claim")
+def sign_off_claim(claim_id: str, sign_off: NewSignOff) -> Claim:
+    """Sign off an approval over the limit for a handler, which pays it."""
+    with db.connect() as connection:
+        row = one(connection, CLAIM, claim_id)
+        handler = record(connection, HANDLER, sign_off.handler_id)
+        require(row, "waiting_for_sign_off")
+        if not handler["can_approve_over_limit"]:
+            raise HTTPException(
+                403, f"{handler['name']} can't sign off payouts over {money(LIMIT)}"
+            )
+        connection.execute(
+            "UPDATE claims SET status = 'decided', signed_off_by = ?,"
+            " signed_off_at = ? WHERE claim_id = ?",
+            (sign_off.handler_id, db.now(), claim_id),
+        )
+        pay(connection, one(connection, CLAIM, claim_id), row["payout"])
+    return get_claim(claim_id)
