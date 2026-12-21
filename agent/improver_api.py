@@ -1,8 +1,10 @@
 """Backend client used only by the improvement agent and its tools."""
 
+import os
+
 import httpx
 
-BACKEND_URL = "http://localhost:8000"
+BACKEND_URL = os.getenv("UNDERCOVER_BACKEND", "http://localhost:8000")
 
 
 class ImproverBackend:
@@ -13,7 +15,7 @@ class ImproverBackend:
 
     def get_round(self) -> dict:
         """Read the persisted state for this round."""
-        return self._request("GET", f"/api/improvements/{self.round_id}")
+        return self._request("GET", f"/api/service/improvements/{self.round_id}")
 
     def current_recipe(self) -> dict:
         """Read the recipe currently assigned to new improvement rounds."""
@@ -70,6 +72,20 @@ class ImproverBackend:
         """Read a completed evaluation's result measures."""
         return self._request("GET", f"/api/evaluations/{evaluation_id}")
 
+    def get_run(self, run_id: str) -> dict:
+        """Read the persisted dispatch items for an evaluation run."""
+        return self._request("GET", f"/api/runs/{run_id}")
+
+    def complete_run(self, run_id: str, message: str) -> dict:
+        """Complete a run whose items were already persisted as done."""
+        return self._request(
+            "POST", f"/api/runs/{run_id}/complete", {"message": message}
+        )
+
+    def clear_evaluation(self, evaluation_id: str) -> dict:
+        """Clear isolated claim copies after a recovered evaluation."""
+        return self._request("POST", f"/api/evaluations/{evaluation_id}/clear")
+
     def save_verdict(self, verdict: dict) -> dict:
         """Persist one candidate verdict and promote a kept configuration."""
         return self._request(
@@ -81,7 +97,10 @@ class ImproverBackend:
         return self._request("POST", "/api/model-usage", usage)
 
     def _request(self, method: str, path: str, payload: dict | None = None) -> dict:
-        with httpx.Client(base_url=BACKEND_URL, timeout=60) as client:
-            response = client.request(method, path, json=payload)
+        with httpx.Client(base_url=BACKEND_URL, timeout=180) as client:
+            try:
+                response = client.request(method, path, json=payload)
+            except httpx.TimeoutException as error:
+                raise TimeoutError(f"Backend {method} {path} timed out") from error
             response.raise_for_status()
             return response.json()

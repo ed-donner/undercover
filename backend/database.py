@@ -78,6 +78,8 @@ def create_database(url: str | None = None, initialize_schema: bool = True) -> D
             url,
             pool_size=4,
             max_overflow=0,
+            pool_pre_ping=True,
+            pool_recycle=300,
             connect_args={"options": "-c search_path=undercover"},
         )
     else:

@@ -42,8 +42,8 @@ def test_improver_client_routes_every_round_operation(monkeypatch):
     backend.record_model_usage({"cost": 0.01})
 
     assert len(calls) == 24
-    assert calls[0] == ("client", "http://localhost:8000", 60)
-    assert calls[1] == ("GET", "/api/improvements/round-7", None)
+    assert calls[0] == ("client", "http://localhost:8000", 180)
+    assert calls[1] == ("GET", "/api/service/improvements/round-7", None)
     assert calls[5] == (
         "POST",
         "/api/improvements/round-7/estimate",

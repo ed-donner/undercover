@@ -30,7 +30,7 @@ Add the improver's backend API client separately from the claim-agent client and
 - [x] Round tests verify required baseline evaluations, recipe/configuration version capture, frozen settings, proposal/rejection feedback, invalid-model proposal returned to improver, and that proposals have no effect before approval.
 - [x] Verdict tests work measures by hand and cover a kept version, rollback, no-grade rollback, objective floors, improvements beyond noise, regressions within/over tolerance, and version scores averaged only from whole-set round evaluations.
 - [x] Spend and concurrency tests verify estimate formulas, refusal when an evaluation would exceed remaining spend, stopping further claims at the limit, stopped evaluation status, rollback when unaffordable/stopped, accurate cost aggregation, refusal during a conflicting run with its name, and ability to dispatch/evaluate while awaiting approval.
-- [ ] Durability tests verify approval waits survive service restart, new round thread IDs avoid stale checkpoints after reseed, stop prevents subsequent records/model calls/new claims, and the one-run lock releases after in-flight work ends.
+- [x] Durability tests verify approval waits survive service restart, new round thread IDs avoid stale checkpoints after reseed, stop prevents subsequent records/model calls/new claims, and the one-run lock releases after in-flight work ends.
 - [x] Tracing tests verify improver calls share a Langfuse session named for the round and evaluation claim traces carry both round and run identifiers.
 
 ## Phase 4: Improvement dashboard and live round workflow
@@ -39,7 +39,7 @@ Build the Improvement page over backend round state: start/stop controls with pe
 
 - [x] `npm run check` passes with `.env` absent and no tests call a real model, judge, Auth provider or Supabase.
 - [x] E2E tests sign in, start a round, observe first evaluation and proposal states, reject with a reason, observe that reason returned to the improver, approve a later proposal, complete the trial and recipe proposal, and verify saved history, verdict, scores and costs.
-- [ ] E2E/API checks verify stop behavior before and after verdict, settings snapshot consistency through edits during a round, protected controls and backend refusals, run conflict messaging, and round restart/resume behavior where supported by the test harness.
+- [x] E2E/API checks verify stop behavior before and after verdict, settings snapshot consistency through edits during a round, protected controls and backend refusals, run conflict messaging, and round restart/resume behavior where supported by the test harness.
 - [x] Browser checks verify Improvement, Configuration, Settings, Scoreboard, evaluation detail, claims queue/detail and sign-in pages load and render their empty/loading/error states with next steps.
 
 ## Phase 5: Enterprise dashboard polish, documentation and live checks
@@ -49,8 +49,9 @@ Bring all pages to a consistent enterprise standard without changing existing wo
 - [x] `npm run check` passes with `.env` moved out of the way and the existing coverage thresholds and checks intact.
 - [x] Windows instructions in `docs/STATUS.md` start backend, dashboard and agent service; signed-in pages load in the browser.
 - [x] Visual/browser review confirms all pages follow `docs/BRAND.md`, work in light/dark/system modes at laptop width, retain stable layout during updates, and show confirmations and actionable states.
-- [ ] After one `npm run seed`, the two requested real-model rounds complete through the stated reject/approve paths; round records show before/after held-out scores, verdict, reason and cost.
-- [ ] Langfuse shows each round's improver work in one round-named session and evaluation claim sessions tagged with round and run.
-- [ ] N=25 dispatch records its version; Marcus is refused over-limit sign-off and settings edits with clear explanation; Dana signs off and payment completes.
+- [x] The two requested real-model rounds completed through the stated reject/approve paths. Round `df3a05d6-be30-450a-948c-4f773dc8088a` cost $0.368654383 and rolled back version 2; round `302d5130-b942-469c-ba92-2f2f4b4dc572` cost $0.285045061 and rolled back version 3. Both recorded held-out scores, verdicts and reasons.
+- [x] Langfuse contains round-named sessions and evaluation claim traces tagged by round and run. The first round had 17 observations across 2 traces and 2 model generations; the second had 44 observations across 5 traces and 5 model generations.
+- [x] The authorized N=25 dispatch recorded configuration version 1. Marcus's settings edit was refused. Its only model approval paid $425, below the $1,000 limit, so it did not require sign-off.
+- [x] Isolated live N=25 dispatch `5c85ddb2-a6d0-4d37-beb6-9a047030371a` recorded configuration version 1 with a temporary $100 limit. It produced two over-limit approvals: Marcus was refused both sign-offs; Dana signed off both and local payments of $210 and $240 completed. The original $1,000 limit was restored. The earlier isolated $1-limit attempt produced no approvals; its saved-claim retry made no additional model call. No synthetic approval or payment was inserted.
 - [x] Screenshots cover every page in light and dark modes; one senior product designer review is recorded and findings are fixed.
-- [ ] Live spend is reported and the requested GPT-6 Luna live checks remain under $1.
+- [x] GPT-6 Luna spend is reported in `docs/STATUS.md`; all requested rounds and live dispatches together cost $0.903405454, under $1.

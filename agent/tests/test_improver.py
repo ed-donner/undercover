@@ -83,10 +83,19 @@ class StubBackend:
         }
 
     def start_evaluation(self, dataset: str, configuration_version: int) -> dict:
-        return {"run_id": f"{dataset}-run", "claim_ids": []}
+        return {"run_id": f"{dataset}-run", "claim_ids": ["copy-1"]}
 
     def get_evaluation(self, evaluation_id: str) -> dict:
         return {"run_id": evaluation_id, "status": "complete", "metrics": {}}
+
+    def get_run(self, run_id: str) -> dict:
+        return {"run_id": run_id, "status": "complete", "items": []}
+
+    def complete_run(self, run_id: str, message: str) -> dict:
+        return {"run_id": run_id, "message": message}
+
+    def clear_evaluation(self, evaluation_id: str) -> dict:
+        return {"run_id": evaluation_id, "cleared": True}
 
     def save_verdict(self, verdict: dict) -> dict:
         self.verdicts.append(verdict)
@@ -217,7 +226,7 @@ def test_round_evaluations_use_test_version_and_stop_on_budget(monkeypatch):
     backend = StubBackend()
     calls = []
 
-    def run(_client, version, dataset):
+    def run(_client, version, dataset, occurrence=0):
         calls.append((version, dataset))
         return {"status": "complete", "metrics": {"decision_accuracy": 0.8}}
 
@@ -228,7 +237,7 @@ def test_round_evaluations_use_test_version_and_stop_on_budget(monkeypatch):
 
     calls.clear()
 
-    def stopped(_client, version, dataset):
+    def stopped(_client, version, dataset, occurrence=0):
         calls.append((version, dataset))
         return {"status": "stopped", "metrics": {}}
 
@@ -327,6 +336,9 @@ def test_interrupt_and_invoke_persist_pending_proposal_and_completion(monkeypatc
             self.result = result
             self.calls = []
 
+        def get_state(self, _config):
+            return SimpleNamespace(next=())
+
         def invoke(self, state, config, durability):
             self.calls.append((state, config, durability))
             return self.result
@@ -352,6 +364,7 @@ def test_interrupt_and_invoke_persist_pending_proposal_and_completion(monkeypatc
     monkeypatch.setattr(improver, "_agent", lambda _round_id: complete)
     improver._invoke("round-1", {"decision": "reject", "reason": "Try again."})
     assert isinstance(complete.calls[0][0], improver.Command)
+    assert complete.calls[0][1]["configurable"]["thread_id"] == "thread-12"
     assert backend.saved[-1] == {"status": "complete", "stage": "complete"}
 
 
@@ -368,7 +381,7 @@ def test_evaluation_uses_fresh_context_and_round_tags(monkeypatch):
     monkeypatch.setattr(improver.dispatcher, "dispatch", dispatch)
     result = improver._run_evaluation(backend, 2, "held_out")
     assert calls[0][1] == "fresh"
-    assert calls[0][0] == ("held_out-run", 4, [], True, "round-1")
+    assert calls[0][0] == ("held_out-run", 4, ["copy-1"], True, "round-1")
     assert result["status"] == "complete"
 
 

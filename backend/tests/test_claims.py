@@ -26,6 +26,12 @@ AUTH_HANDLER = {
     "can_approve_over_limit": True,
 }
 MARCUS_EMAIL = "marcus.oyelaran@undercover.example"
+MARCUS_HANDLER = {
+    "handler_id": "HND-02",
+    "name": "Marcus Oyelaran",
+    "email": MARCUS_EMAIL,
+    "can_approve_over_limit": False,
+}
 
 
 @pytest.fixture(autouse=True)
@@ -1055,3 +1061,167 @@ def test_improvement_trial_freezes_settings_and_only_approved_versions_promote(
     )
     assert verdict["verdict_reached"] is True
     assert main.current_configuration()["version"] == 2
+
+
+def test_approval_pause_survives_restart_and_reseed_uses_a_fresh_thread(monkeypatch):
+    class AgentResponse:
+        status_code = 202
+        is_error = False
+
+    monkeypatch.setattr(main.httpx, "post", lambda *args, **kwargs: AgentResponse())
+    first = main.start_improvement(AUTH_HANDLER)
+    first.update(
+        status="awaiting_approval",
+        proposal={"type": "propose_change", "instructions": "Check exclusions."},
+    )
+    main.save_improvement_round(first)
+
+    assert client.post("/api/improvements/stop-interrupted").json() == {"stopped": 0}
+    recovered = main.read_improvement_round(first["round_id"])
+    assert recovered is not None
+    assert recovered["status"] == "awaiting_approval"
+    assert recovered["thread_id"] == first["thread_id"]
+    assert recovered["proposal"] == first["proposal"]
+
+    main.seed()
+    second = main.start_improvement(AUTH_HANDLER)
+    assert second["round_id"] != first["round_id"]
+    assert second["thread_id"] != first["thread_id"]
+
+
+def test_stopping_before_verdict_blocks_new_work_and_keeps_current_version(
+    monkeypatch,
+):
+    class AgentResponse:
+        status_code = 202
+        is_error = False
+
+    monkeypatch.setattr(main.httpx, "post", lambda *args, **kwargs: AgentResponse())
+    record = main.start_improvement(AUTH_HANDLER)
+    round_id = record["round_id"]
+    main.save_improvement_state(
+        round_id,
+        {
+            "status": "awaiting_approval",
+            "proposal": {"type": "propose_change"},
+            "history": [],
+        },
+    )
+    run = {
+        "run_id": "round-stop-evaluation",
+        "created_at": "2026-01-01T00:00:00+00:00",
+        "status": "in_progress",
+        "run_type": "evaluation",
+        "dataset": "queue",
+        "configuration_version": 1,
+        "round_id": round_id,
+        "items": [],
+    }
+    main.save_run(run)
+    main.stop_improvement(round_id, AUTH_HANDLER)
+
+    with pytest.raises(main.HTTPException) as stopped_write:
+        main.save_improvement_state(round_id, {"status": "working"})
+    assert stopped_write.value.status_code == 409
+    with pytest.raises(main.HTTPException) as stopped_verdict:
+        main.record_improvement_verdict(
+            round_id, {"version": 2, "kept": True, "reason": "Not run."}
+        )
+    assert stopped_verdict.value.status_code == 409
+    with pytest.raises(main.HTTPException) as stopped_evaluation:
+        main.create_round_evaluation(
+            round_id,
+            main.ImprovementEvaluationStart(
+                dataset="queue",
+                size="tiny",
+                concurrency=1,
+                configuration_version=1,
+            ),
+        )
+    assert stopped_evaluation.value.status_code == 409
+    with pytest.raises(main.HTTPException) as stopped_claim:
+        main.reserve_improvement_claim_budget(
+            round_id,
+            main.ImprovementClaimBudget(
+                action="reserve",
+                run_id=run["run_id"],
+                claim_id="evaluation-copy",
+                configuration_version=1,
+            ),
+        )
+    assert stopped_claim.value.status_code == 409
+    assert main.current_configuration()["version"] == 1
+    stopped_round = main.read_improvement_round(round_id)
+    assert stopped_round is not None
+    assert stopped_round["status"] == "stopping"
+
+
+def test_stopping_after_verdict_keeps_promoted_version(monkeypatch):
+    class AgentResponse:
+        status_code = 202
+        is_error = False
+
+    monkeypatch.setattr(main.httpx, "post", lambda *args, **kwargs: AgentResponse())
+    record = main.start_improvement(AUTH_HANDLER)
+    round_id = record["round_id"]
+    main.save_improvement_state(
+        round_id,
+        {
+            "status": "awaiting_recipe_approval",
+            "tried_version": 2,
+            "verdict_reached": True,
+            "proposal": {"type": "propose_recipe"},
+        },
+    )
+    main.DB.execute(
+        "INSERT INTO configuration_versions VALUES (?, ?)",
+        (
+            2,
+            json.dumps(
+                {
+                    **main.current_configuration(),
+                    "version": 2,
+                    "reason": "Approved candidate.",
+                }
+            ),
+        ),
+    )
+    main.record_improvement_verdict(
+        round_id, {"version": 2, "kept": True, "reason": "Met the rule."}
+    )
+    main.stop_improvement(round_id, AUTH_HANDLER)
+    completed = main.save_improvement_state(round_id, {"status": "complete"})
+
+    assert completed["status"] == "complete"
+    assert completed["verdict_reached"] is True
+    assert main.current_configuration()["version"] == 2
+
+
+def test_marcus_cannot_start_stop_or_review_an_improvement_round(monkeypatch):
+    record = {
+        "round_id": "round-marcus",
+        "status": "awaiting_approval",
+        "started_by": "Dana Whitfield",
+        "history": [],
+        "proposal": {"type": "propose_change"},
+        "settings": client.get("/api/settings").json(),
+    }
+    main.save_improvement_round(record)
+
+    with pytest.raises(main.HTTPException) as start_error:
+        main.start_improvement(MARCUS_HANDLER)
+    with pytest.raises(main.HTTPException) as stop_error:
+        main.stop_improvement("round-marcus", MARCUS_HANDLER)
+    with pytest.raises(main.HTTPException) as review_error:
+        main.decide_improvement_proposal(
+            "round-marcus",
+            main.ImprovementDecision(decision="approve", reason="Proceed."),
+            MARCUS_HANDLER,
+        )
+
+    assert start_error.value.status_code == 403
+    assert stop_error.value.status_code == 403
+    assert review_error.value.status_code == 403
+    saved = main.read_improvement_round("round-marcus")
+    assert saved is not None
+    assert saved["status"] == "awaiting_approval"

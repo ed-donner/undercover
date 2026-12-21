@@ -814,6 +814,15 @@ def get_improvement(
     return round_record
 
 
+@app.get("/api/service/improvements/{round_id}", operation_id="get_service_improvement")
+def get_service_improvement(round_id: str) -> dict:
+    """Read persisted round state for the internal agent service."""
+    round_record = read_improvement_round(round_id)
+    if round_record is None:
+        raise HTTPException(404, "Improvement round not found")
+    return round_record
+
+
 @app.post("/api/improvements/start", operation_id="start_improvement")
 def start_improvement(handler: Annotated[dict, Depends(get_handler)]) -> dict:
     """Start a round using the signed-in senior handler's frozen settings."""
@@ -1232,9 +1241,12 @@ def read_improvement_context(round_id: str) -> dict:
             key=lambda run: run.get("created_at", ""),
         )
     ]
+    evaluation_scores = (
+        score_evaluation(latest_evaluation) if latest_evaluation else None
+    )
     learning_claims = []
-    if latest_evaluation:
-        comparisons = score_evaluation(latest_evaluation)["claims"]
+    if evaluation_scores:
+        comparisons = evaluation_scores["claims"]
         misses = [item for item in comparisons if not item["accuracy"]]
         correct = sorted(
             (item for item in comparisons if item["accuracy"]),
@@ -1262,8 +1274,8 @@ def read_improvement_context(round_id: str) -> dict:
     ]
     return {
         "current_configuration": current_configuration(),
-        "evaluation_scores": score_evaluation(latest_evaluation)["metrics"]
-        if latest_evaluation
+        "evaluation_scores": evaluation_scores["metrics"]
+        if evaluation_scores
         else None,
         "evaluation_set": learning_claims,
         "held_out_scores": held_out_scores,
@@ -1868,30 +1880,47 @@ def clear_evaluation_progress(evaluation_id: str) -> dict[str, int]:
 
 def score_evaluation(run: dict) -> dict:
     """Score stored agent results against the separate answer-key table."""
-    rows = DB.execute(
-        "SELECT claim_id, answer FROM evaluation_answers WHERE evaluation_id = ?",
-        (run["run_id"],),
+    rows = list(
+        DB.execute(
+            "SELECT claim_id, answer FROM evaluation_answers WHERE evaluation_id = ?",
+            (run["run_id"],),
+        )
     )
+    claim_ids = [row["claim_id"] for row in rows]
+    claims_by_id = {}
+    grades_by_id = {}
+    if claim_ids:
+        requested_claims = set(claim_ids)
+        claims_by_id = {
+            row["id"]: json.loads(row["payload"])
+            for row in DB.execute("SELECT id, payload FROM claims")
+            if row["id"] in requested_claims
+        }
+        grades_by_id = {
+            row["claim_id"]: json.loads(row["payload"])
+            for row in DB.execute(
+                "SELECT claim_id, payload FROM evaluation_grades "
+                "WHERE evaluation_id = ?",
+                (run["run_id"],),
+            )
+            if row["claim_id"] in requested_claims
+        }
     comparisons = []
     for row in rows:
         expected = json.loads(row["answer"])
-        claim = get_claim(row["claim_id"])
-        grade_row = DB.execute(
-            "SELECT payload FROM evaluation_grades WHERE evaluation_id = ? "
-            "AND claim_id = ?",
-            (run["run_id"], row["claim_id"]),
-        ).fetchone()
-        grade = (
-            json.loads(grade_row["payload"])
-            if grade_row
-            else {
+        claim = claims_by_id.get(row["claim_id"])
+        if claim is None:
+            raise HTTPException(404, "Claim not found")
+        grade = grades_by_id.get(
+            row["claim_id"],
+            {
                 "grade": None,
                 "letter": None,
                 "same_grounds": None,
                 "same_section": None,
                 "judge_cost": 0.0,
                 "graded": False,
-            }
+            },
         )
         actual = claim.get("decision") or {
             "decision": "refer",

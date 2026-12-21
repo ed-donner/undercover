@@ -1,5 +1,7 @@
 """Tests for the agent service boundary."""
 
+import threading
+import time
 from types import SimpleNamespace
 
 import httpx
@@ -291,7 +293,7 @@ def test_improvement_service_rejects_conflicts_and_records_failed_round(monkeypa
         lambda _round_id: (_ for _ in ()).throw(RuntimeError("stub failure")),
     )
     service.run_improvement("round-2")
-    assert states == [{"status": "failed", "error": "stub failure"}]
+    assert states == [{"status": "failed", "error": "RuntimeError: stub failure"}]
     assert service.RUN_ACTIVE["value"] is False
 
 
@@ -370,3 +372,33 @@ def test_improvement_service_stop_ack_and_startup_recovery(monkeypatch):
     monkeypatch.setattr(service.httpx, "Client", Client)
     service.stop_interrupted_runs()
     assert calls[1:] == ["/api/runs/stop-active", "/api/improvements/stop-interrupted"]
+
+
+def test_run_lock_stays_held_until_in_flight_improvement_finishes(monkeypatch):
+    service.RUN_ACTIVE["value"] = False
+    service.RUN_KIND["value"] = ""
+    entered = threading.Event()
+    release = threading.Event()
+
+    def in_flight(_round_id):
+        entered.set()
+        assert release.wait(3)
+
+    monkeypatch.setattr(service.improver, "run_round", in_flight)
+    client = TestClient(service.app)
+    assert (
+        client.post(
+            "/improvements/start", json={"round_id": "round-in-flight"}
+        ).status_code
+        == 200
+    )
+    assert entered.wait(2)
+    assert client.post("/dispatch", json={"concurrency": 2}).status_code == 409
+    assert service.RUN_ACTIVE["value"] is True
+
+    release.set()
+    deadline = time.monotonic() + 2
+    while service.RUN_ACTIVE["value"] and time.monotonic() < deadline:
+        time.sleep(0.005)
+    assert service.RUN_ACTIVE["value"] is False
+    assert service.RUN_KIND["value"] == ""

@@ -17,6 +17,7 @@ from langchain_core.messages import HumanMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool, tool
 from langchain_openai import ChatOpenAI
+from langfuse import propagate_attributes
 from langfuse.langchain import CallbackHandler
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.checkpoint.postgres import PostgresSaver
@@ -129,6 +130,12 @@ class ImproverClient(Protocol):
 
     def get_evaluation(self, evaluation_id: str) -> dict: ...
 
+    def get_run(self, run_id: str) -> dict: ...
+
+    def complete_run(self, run_id: str, message: str) -> dict: ...
+
+    def clear_evaluation(self, evaluation_id: str) -> dict: ...
+
     def save_verdict(self, verdict: dict) -> dict: ...
 
 
@@ -161,33 +168,38 @@ def _evaluate_candidate(client: ImproverClient, round_id: str) -> str:
         for item in record.get("evaluation_runs", [])
         if item.get("version") == version
     ]
-    if any(item.get("dataset") == "held_out" for item in existing):
+    completed = {"queue": 0, "held_out": 0}
+    for item in existing:
+        if client.get_run(item["run_id"]).get("status") == "complete":
+            completed[item["dataset"]] = completed.get(item["dataset"], 0) + 1
+    if completed["queue"] >= 1 and completed["held_out"] >= HELD_OUT_BASELINE_RUNS:
         return (
             "This version has already been tested. Review its saved verdict "
             "and propose the recipe."
         )
-    estimates = [
-        client.estimate_evaluations("queue", version),
-        client.estimate_evaluations("held_out", version, HELD_OUT_BASELINE_RUNS),
-    ]
-    estimate = sum(item["estimated_cost"] for item in estimates)
-    budget_left = estimates[0]["budget_left"]
-    if estimate > budget_left:
-        verdict = {
-            "version": version,
-            "kept": False,
-            "reason": (
-                f"Evaluation refused: estimated cost is ${estimate:.2f}; "
-                f"the round budget has ${budget_left:.2f} remaining."
-            ),
-            "held_out_before": None,
-            "held_out_after": None,
-            "evaluation_after": None,
-            "held_out_runs": [],
-            "recipe_version": record["recipe_version"],
-        }
-        client.save_verdict(verdict)
-        return json.dumps(verdict, indent=2)
+    if not existing:
+        estimates = [
+            client.estimate_evaluations("queue", version),
+            client.estimate_evaluations("held_out", version, HELD_OUT_BASELINE_RUNS),
+        ]
+        estimate = sum(item["estimated_cost"] for item in estimates)
+        budget_left = estimates[0]["budget_left"]
+        if estimate > budget_left:
+            verdict = {
+                "version": version,
+                "kept": False,
+                "reason": (
+                    f"Evaluation refused: estimated cost is ${estimate:.2f}; "
+                    f"the round budget has ${budget_left:.2f} remaining."
+                ),
+                "held_out_before": None,
+                "held_out_after": None,
+                "evaluation_after": None,
+                "held_out_runs": [],
+                "recipe_version": record["recipe_version"],
+            }
+            client.save_verdict(verdict)
+            return json.dumps(verdict, indent=2)
     evaluation = _run_round_evaluations(client, version)
     if evaluation.get("stopped"):
         verdict = {
@@ -364,9 +376,16 @@ def _invoke(round_id: str, resume: dict | None = None) -> dict:
                 "decisions": [{"type": resume["decision"], "message": resume["reason"]}]
             }
         )
+    elif graph.get_state(config).next:
+        state = None
     else:
         state = {"messages": [HumanMessage("Start the improvement round.")]}
-    result = graph.invoke(state, config=config, durability="sync")
+    with propagate_attributes(
+        session_id=f"UnderCover-Improvement-{round_id}",
+        trace_name=f"UnderCover Improvement {round_id}",
+        tags=[round_id],
+    ):
+        result = graph.invoke(state, config=config, durability="sync")
     _save_interrupt(round_id, result)
     if not result.get("__interrupt__"):
         current = client.get_round()
@@ -375,29 +394,51 @@ def _invoke(round_id: str, resume: dict | None = None) -> dict:
     return result
 
 
-def _run_evaluation(client: ImproverClient, version: int, dataset: str) -> dict:
-    """Create and synchronously dispatch an evaluation pinned to one version."""
+def _run_evaluation(
+    client: ImproverClient, version: int, dataset: str, occurrence: int = 0
+) -> dict:
+    """Run or resume one evaluation pinned to a configuration version."""
     round_record = client.get_round()
-    run = client.start_evaluation(dataset, version)
-    contextvars.Context().run(
-        dispatcher.dispatch,
-        run["run_id"],
-        round_record["settings"]["evaluation_concurrency"],
-        run["claim_ids"],
-        True,
-        client.round_id,
-    )
+    matching_runs = [
+        item
+        for item in round_record.get("evaluation_runs", [])
+        if item.get("dataset") == dataset and item.get("version") == version
+    ]
+    if occurrence < len(matching_runs):
+        run = client.get_run(matching_runs[occurrence]["run_id"])
+        pending_claim_ids = [
+            item["claim_id"]
+            for item in run.get("items", [])
+            if item.get("status") not in ("done", "handler")
+        ]
+    else:
+        run = client.start_evaluation(dataset, version)
+        pending_claim_ids = run.get("claim_ids", [])
+    if pending_claim_ids:
+        contextvars.Context().run(
+            dispatcher.dispatch,
+            run["run_id"],
+            round_record["settings"]["evaluation_concurrency"],
+            pending_claim_ids,
+            True,
+            client.round_id,
+        )
+    elif run.get("status") == "in_progress":
+        client.complete_run(
+            run["run_id"], "Recovered evaluation with all claims already complete."
+        )
+        client.clear_evaluation(run["run_id"])
     return client.get_evaluation(run["run_id"])
 
 
 def _run_round_evaluations(client: ImproverClient, version: int) -> dict:
     """Run one evaluation-set and two held-out evaluations for a candidate."""
-    evaluation = _run_evaluation(client, version, "queue")
+    evaluation = _run_evaluation(client, version, "queue", occurrence=0)
     if evaluation["status"] == "stopped":
         return {"evaluation": evaluation, "held_out": [], "stopped": True}
     held_out = []
-    for _ in range(HELD_OUT_BASELINE_RUNS):
-        result = _run_evaluation(client, version, "held_out")
+    for occurrence in range(HELD_OUT_BASELINE_RUNS):
+        result = _run_evaluation(client, version, "held_out", occurrence=occurrence)
         held_out.append(result["metrics"])
         if result["status"] == "stopped":
             return {"evaluation": evaluation, "held_out": held_out, "stopped": True}

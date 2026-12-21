@@ -15,6 +15,7 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 from langchain_openai import ChatOpenAI
+from langfuse import propagate_attributes
 from langfuse.langchain import CallbackHandler
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.checkpoint.postgres import PostgresSaver
@@ -26,7 +27,7 @@ from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, Field, SecretStr
 
-BACKEND_URL = "http://localhost:8000"
+BACKEND_URL = os.getenv("UNDERCOVER_BACKEND", "http://localhost:8000")
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 DEFAULT_MODEL = "openai/gpt-6-luna"
 MAX_MODEL_CALLS = 30
@@ -127,7 +128,7 @@ ACTIVE_CLAIMS_LOCK = threading.Lock()
 
 def backend() -> httpx.Client:
     """Return a client for the UnderCover backend."""
-    return httpx.Client(base_url=BACKEND_URL, timeout=60)
+    return httpx.Client(base_url=BACKEND_URL, timeout=180)
 
 
 @tool
@@ -223,6 +224,8 @@ def model(configuration: dict | None = None) -> ChatOpenAI:
         base_url=OPENROUTER_BASE_URL,
         api_key=SecretStr(os.environ["OPENROUTER_API_KEY"]),
         reasoning_effort=effort,
+        timeout=300,
+        max_retries=0,
     )
 
 
@@ -336,7 +339,12 @@ def work_claim(
         """Run one active graph interval and record its time, including failures."""
         started = monotonic()
         try:
-            return graph.invoke(state, config=config, durability="sync")
+            with propagate_attributes(
+                session_id=f"{claim_id}:{thread_id}",
+                trace_name=f"{claim_id} {thread_id}",
+                tags=[tag for tag in (round_id, run_id) if tag],
+            ):
+                return graph.invoke(state, config=config, durability="sync")
         finally:
             with backend() as client:
                 client.post(

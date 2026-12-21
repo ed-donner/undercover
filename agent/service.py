@@ -16,7 +16,7 @@ from agent import main as agent
 from agent.improver_api import ImproverBackend
 
 app = FastAPI(title="UnderCover Agent")
-BACKEND_URL = "http://127.0.0.1:8000"
+BACKEND_URL = os.getenv("UNDERCOVER_BACKEND", "http://127.0.0.1:8000")
 RUN_LOCK = threading.Lock()
 RUN_ACTIVE = {"value": False}
 RUN_KIND = {"value": ""}
@@ -186,7 +186,9 @@ def run_improvement(
                 )
                 client.save_state({"status": status})
             else:
-                client.save_state({"status": "failed", "error": str(error)})
+                client.save_state(
+                    {"status": "failed", "error": f"{type(error).__name__}: {error}"}
+                )
         except httpx.HTTPError:
             pass
     finally:
