@@ -4,6 +4,7 @@ import difflib
 import json
 import os
 import re
+import secrets
 import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -14,7 +15,8 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 import httpx
-from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
 
 from agent.main import CLAIM_PROMPT
@@ -440,6 +442,111 @@ def get_handler(email: Annotated[str, Depends(verify_supabase_token)]) -> dict:
     if row is None:
         raise HTTPException(403, "Your account is not an UnderCover handler")
     return json.loads(row["payload"])
+
+
+AGENT_ONLY_ROUTES = {
+    ("GET", "/api/recipes/current"),
+    ("POST", "/api/improvements/stop-interrupted"),
+    ("GET", "/api/service/improvements/{round_id}"),
+    ("POST", "/api/improvements/{round_id}/state"),
+    ("POST", "/api/improvements/{round_id}/configuration"),
+    ("POST", "/api/improvements/{round_id}/recipe"),
+    ("POST", "/api/improvements/{round_id}/evaluations"),
+    ("POST", "/api/improvements/{round_id}/estimate"),
+    ("POST", "/api/improvements/{round_id}/claim-budget"),
+    ("POST", "/api/improvements/{round_id}/verdict"),
+    ("POST", "/api/improvements/{round_id}/context"),
+    ("POST", "/api/payout"),
+    ("POST", "/api/claims/{claim_id}/start"),
+    ("POST", "/api/claims/{claim_id}/configuration"),
+    ("POST", "/api/claims/{claim_id}/progress"),
+    ("POST", "/api/claims/{claim_id}/decision"),
+    ("POST", "/api/claims/{claim_id}/pay"),
+    ("POST", "/api/claims/{claim_id}/evidence"),
+    ("POST", "/api/claims/{claim_id}/retry"),
+    ("POST", "/api/model-usage"),
+    ("POST", "/api/runs"),
+    ("POST", "/api/runs/{run_id}/items/{claim_id}"),
+    ("POST", "/api/runs/{run_id}/items"),
+    ("POST", "/api/runs/{run_id}/complete"),
+    ("POST", "/api/runs/stop-active"),
+    ("POST", "/api/evaluations/create"),
+    ("POST", "/api/evaluations/{evaluation_id}/clear"),
+    ("GET", "/api/references/{source}"),
+    ("GET", "/api/references/{source}/section"),
+}
+SHARED_READ_ROUTES = {
+    ("GET", "/api/claims"),
+    ("GET", "/api/claims/{claim_id}"),
+    ("GET", "/api/runs/{run_id}"),
+    ("GET", "/api/evaluations/{evaluation_id}"),
+    ("GET", "/api/evaluations/{evaluation_id}/claims"),
+    ("GET", "/api/agent/openapi.json"),
+}
+
+
+def _path_matches_template(path: str, template: str) -> bool:
+    """Match a FastAPI route template without depending on route internals."""
+    pattern = "/".join(
+        "[^/]+" if part.startswith("{") and part.endswith("}") else re.escape(part)
+        for part in template.split("/")
+    )
+    return re.fullmatch(pattern, path) is not None
+
+
+def _api_key_matches(candidate: str | None) -> bool:
+    """Compare an agent key without leaking how many characters matched."""
+    expected = os.getenv("UNDERCOVER_API_KEY")
+    return bool(expected and candidate and secrets.compare_digest(expected, candidate))
+
+
+def _request_has_handler(request: Request) -> bool:
+    """Verify the handler or use the app's handler dependency override in tests."""
+    override = request.app.dependency_overrides.get(get_handler)
+    try:
+        if override is not None:
+            override()
+        else:
+            email = verify_supabase_token(request.headers.get("authorization"))
+            get_handler(email)
+    except HTTPException:
+        return False
+    return True
+
+
+@app.middleware("http")
+async def protect_api(request: Request, call_next):
+    """Enforce agent-key and handler access rules before API operations run."""
+    if request.url.path == "/api/health" and request.method == "GET":
+        return await call_next(request)
+    path = request.url.path
+    if not path.startswith("/api/") or not any(
+        route.path.startswith("/api/") and _path_matches_template(path, route.path)
+        for route in request.app.routes
+    ):
+        return await call_next(request)
+    agent_only = any(
+        method == request.method and _path_matches_template(path, template)
+        for method, template in AGENT_ONLY_ROUTES
+    )
+    shared_read = any(
+        method == request.method and _path_matches_template(path, template)
+        for method, template in SHARED_READ_ROUTES
+    )
+    has_key = _api_key_matches(request.headers.get("x-api-key"))
+    if agent_only:
+        if not has_key:
+            return JSONResponse(
+                {"detail": "A valid agent API key is required"}, status_code=401
+            )
+    elif shared_read:
+        if not has_key and not _request_has_handler(request):
+            return JSONResponse(
+                {"detail": "Sign in or provide a valid agent API key"}, status_code=401
+            )
+    elif not _request_has_handler(request):
+        return JSONResponse({"detail": "Sign in to continue"}, status_code=401)
+    return await call_next(request)
 
 
 def approval_limit() -> float:

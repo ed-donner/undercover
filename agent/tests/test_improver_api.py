@@ -14,8 +14,8 @@ def test_improver_client_routes_every_round_operation(monkeypatch):
             return {"settings": {"evaluation_concurrency": 5}}
 
     class Client:
-        def __init__(self, *, base_url, timeout):
-            calls.append(("client", base_url, timeout))
+        def __init__(self, *, base_url, timeout, auth):
+            calls.append(("client", base_url, timeout, auth))
 
         def __enter__(self):
             return self
@@ -42,7 +42,7 @@ def test_improver_client_routes_every_round_operation(monkeypatch):
     backend.record_model_usage({"cost": 0.01})
 
     assert len(calls) == 24
-    assert calls[0] == ("client", "http://localhost:8000", 180)
+    assert calls[0][:3] == ("client", "http://localhost:8000", 180)
     assert calls[1] == ("GET", "/api/service/improvements/round-7", None)
     assert calls[5] == (
         "POST",

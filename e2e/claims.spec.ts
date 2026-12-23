@@ -56,22 +56,9 @@ async function signIn(page: import("@playwright/test").Page): Promise<void> {
   await expect(page.getByText("Signed in as Dana Whitfield")).toBeVisible();
 }
 
-async function authHeaders(
-  request: import("@playwright/test").APIRequestContext,
-) {
-  const response = await request.post(
-    "http://127.0.0.1:8003/auth/v1/token?grant_type=password",
-    {
-      headers: { apikey: "e2e-publishable-key" },
-      data: {
-        email: "dana.whitfield@undercover.example",
-        password: "test-password",
-      },
-    },
-  );
-  const session = (await response.json()) as { access_token: string };
-  return { Authorization: `Bearer ${session.access_token}` };
-}
+const agentHeaders = {
+  "X-API-Key": "e2e-undercover-api-key-32-characters-long",
+};
 
 test("handler reviews a claim and signs off and pays the approved amount", async ({
   page,
@@ -236,9 +223,9 @@ test("a dashboard sign-off reaches the agent stand-in and records payment", asyn
   request,
 }) => {
   const base = "http://127.0.0.1:8000/api/claims/CLM-1001";
-  const headers = await authHeaders(request);
-  await request.post(`${base}/start`, { headers });
+  await request.post(`${base}/start`, { headers: agentHeaders });
   const decision = await request.post(`${base}/decision`, {
+    headers: agentHeaders,
     data: {
       decision: "approve",
       payout: 1200,
@@ -256,7 +243,9 @@ test("a dashboard sign-off reaches the agent stand-in and records payment", asyn
       timeout: 5000,
     },
   );
-  const claim = (await (await request.get(base)).json()) as E2EClaim;
+  const claim = (await (
+    await request.get(base, { headers: agentHeaders })
+  ).json()) as E2EClaim;
   expect(claim.signed_off).toBe(true);
   expect(claim.paid_amount).toBe(1200);
   expect(claim.paid_by).toBe("Dana Whitfield");
@@ -306,10 +295,12 @@ test("Scoreboard shows an evaluation played out through the backend API", async 
   request,
 }) => {
   const api = "http://127.0.0.1:8000/api";
-  const headers = await authHeaders(request);
-  const queueResponseBefore = await request.get(`${api}/claims`);
+  const queueResponseBefore = await request.get(`${api}/claims`, {
+    headers: agentHeaders,
+  });
   const queueBefore = (await queueResponseBefore.json()) as unknown[];
   const created = await request.post(`${api}/evaluations/create`, {
+    headers: agentHeaders,
     data: { dataset: "queue", size: "tiny", concurrency: 3 },
   });
   expect(created.ok()).toBeTruthy();
@@ -320,7 +311,9 @@ test("Scoreboard shows an evaluation played out through the backend API", async 
 
   for (const claimId of evaluation.claim_ids) {
     const result = (await (
-      await request.get(`${api}/evaluations/${evaluation.run_id}`)
+      await request.get(`${api}/evaluations/${evaluation.run_id}`, {
+        headers: agentHeaders,
+      })
     ).json()) as {
       claims: {
         claim: { claim_id: string };
@@ -332,8 +325,11 @@ test("Scoreboard shows an evaluation played out through the backend API", async 
     )?.handler;
     expect(expected).toBeDefined();
     if (!expected) throw new Error(`Missing handler result for ${claimId}`);
-    await request.post(`${api}/claims/${claimId}/start`, { headers });
+    await request.post(`${api}/claims/${claimId}/start`, {
+      headers: agentHeaders,
+    });
     const decision = await request.post(`${api}/claims/${claimId}/decision`, {
+      headers: agentHeaders,
       data: {
         decision: expected.decision,
         payout: expected.payout,
@@ -344,9 +340,12 @@ test("Scoreboard shows an evaluation played out through the backend API", async 
     expect(decision.ok()).toBeTruthy();
   }
   await request.post(`${api}/runs/${evaluation.run_id}/complete`, {
+    headers: agentHeaders,
     data: { message: "Evaluation completed." },
   });
-  const queueResponseAfter = await request.get(`${api}/claims`);
+  const queueResponseAfter = await request.get(`${api}/claims`, {
+    headers: agentHeaders,
+  });
   const queueAfter = (await queueResponseAfter.json()) as unknown[];
   expect(queueAfter).toHaveLength(queueBefore.length);
 

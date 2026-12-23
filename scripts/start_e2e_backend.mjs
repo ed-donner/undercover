@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 const environment = {
   ...process.env,
   UNDERCOVER_AGENT: "http://127.0.0.1:8003",
+  UNDERCOVER_API_KEY: "e2e-undercover-api-key-32-characters-long",
   VITE_SUPABASE_URL: "http://127.0.0.1:8003",
   VITE_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
 };

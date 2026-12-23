@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 
 from agent import dispatcher, improver
 from agent import main as agent
+from agent.connection import backend_client
 from agent.improver_api import ImproverBackend
 
 app = FastAPI(title="UnderCover Agent")
@@ -53,7 +54,7 @@ def run_thread(claim_id: str) -> str:
     with agent.ACTIVE_CLAIMS_LOCK:
         agent.ACTIVE_CLAIMS.add(claim_id)
     try:
-        with httpx.Client(base_url=BACKEND_URL, timeout=10) as client:
+        with backend_client(BACKEND_URL, timeout=10) as client:
             claim = client.get(f"/api/claims/{claim_id}")
             claim.raise_for_status()
             details = claim.json()
@@ -140,7 +141,7 @@ def start_evaluation(request: EvaluationRequest) -> dict:
         RUN_ACTIVE["value"] = True
         RUN_KIND["value"] = "evaluation"
     try:
-        with httpx.Client(base_url=BACKEND_URL, timeout=60) as client:
+        with backend_client(BACKEND_URL, timeout=60) as client:
             response = client.post("/api/evaluations/create", json=request.model_dump())
             response.raise_for_status()
             run = response.json()
@@ -278,7 +279,7 @@ def request_improvement_stop(round_id: str) -> dict:
 def stop_interrupted_runs() -> None:
     """Close stale run records before accepting new work after a restart."""
     try:
-        with httpx.Client(base_url=BACKEND_URL, timeout=5) as client:
+        with backend_client(BACKEND_URL, timeout=5) as client:
             client.post("/api/runs/stop-active").raise_for_status()
             client.post("/api/improvements/stop-interrupted").raise_for_status()
     except httpx.HTTPError:
@@ -288,6 +289,10 @@ def stop_interrupted_runs() -> None:
 def main() -> None:
     """Load local environment and run the agent service."""
     load_dotenv(override=True)
+    if not os.getenv("UNDERCOVER_API_KEY"):
+        raise SystemExit(
+            "UNDERCOVER_API_KEY is missing; add it to .env to start the agent service"
+        )
     uvicorn.run(
         "agent.service:app",
         host="127.0.0.1",

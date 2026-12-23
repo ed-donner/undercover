@@ -4,6 +4,8 @@ import os
 
 import httpx
 
+from agent.connection import backend_client
+
 BACKEND_URL = os.getenv("UNDERCOVER_BACKEND", "http://localhost:8000")
 
 
@@ -97,7 +99,7 @@ class ImproverBackend:
         return self._request("POST", "/api/model-usage", usage)
 
     def _request(self, method: str, path: str, payload: dict | None = None) -> dict:
-        with httpx.Client(base_url=BACKEND_URL, timeout=180) as client:
+        with backend_client(BACKEND_URL, timeout=180) as client:
             try:
                 response = client.request(method, path, json=payload)
             except httpx.TimeoutException as error:

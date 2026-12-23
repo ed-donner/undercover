@@ -11,6 +11,24 @@ from langchain_core.runnables import RunnableConfig, RunnableLambda
 from agent import main
 from backend import main as api
 
+TEST_API_KEY = "test-undercover-api-key-for-agent-calls"
+
+
+def api_client():
+    """Create a test backend client authenticated as the agent."""
+    api.app.dependency_overrides[api.get_handler] = lambda: {
+        "handler_id": "HND-01",
+        "name": "Dana Whitfield",
+        "email": "dana.whitfield@undercover.example",
+        "can_approve_over_limit": True,
+    }
+    return TestClient(api.app, headers={"X-API-Key": TEST_API_KEY})
+
+
+@pytest.fixture(autouse=True)
+def set_test_api_key(monkeypatch):
+    monkeypatch.setenv("UNDERCOVER_API_KEY", TEST_API_KEY)
+
 
 class StubModel(GenericFakeChatModel):
     """A chat model that gives scripted replies in place of a real model."""
@@ -21,8 +39,8 @@ class StubModel(GenericFakeChatModel):
 
 def test_reference_tools_return_sections_and_record_reads(monkeypatch):
     api.seed()
-    monkeypatch.setattr(main, "backend", lambda: TestClient(api.app))
-    client = TestClient(api.app)
+    monkeypatch.setattr(main, "backend", api_client)
+    client = api_client()
     client.post("/api/claims/CLM-1001/start")
     found = main.search_reference.invoke({"source": "policy", "query": "Trip Delay"})
     assert "Trip Delay" in found
@@ -50,7 +68,7 @@ def test_reference_tools_return_sections_and_record_reads(monkeypatch):
 
 def test_claim_worker_uses_a_fresh_thread_and_has_no_payment_tool(monkeypatch):
     api.seed()
-    monkeypatch.setattr(main, "backend", lambda: TestClient(api.app))
+    monkeypatch.setattr(main, "backend", api_client)
     tools = [
         main.get_claim_context,
         main.search_reference,
@@ -98,7 +116,7 @@ def test_claim_worker_uses_a_fresh_thread_and_has_no_payment_tool(monkeypatch):
 
 def test_usage_callback_records_openrouter_tokens_and_cost(monkeypatch):
     api.seed()
-    client = TestClient(api.app)
+    client = api_client()
     monkeypatch.setattr(main, "backend", lambda: client)
     message = AIMessage(
         content="done",
@@ -132,7 +150,7 @@ def test_usage_callback_records_openrouter_tokens_and_cost(monkeypatch):
 
 def test_claim_work_time_excludes_pause_between_graph_invocations(monkeypatch):
     api.seed()
-    client = TestClient(api.app)
+    client = api_client()
     monkeypatch.setattr(main, "backend", lambda: client)
     run = client.post(
         "/api/runs",
@@ -175,7 +193,7 @@ def test_claim_work_time_excludes_pause_between_graph_invocations(monkeypatch):
 
 def test_failed_claim_attempt_still_records_active_work_time(monkeypatch):
     api.seed()
-    client = TestClient(api.app)
+    client = api_client()
     monkeypatch.setattr(main, "backend", lambda: client)
     run = client.post(
         "/api/runs",
@@ -222,7 +240,7 @@ def test_prompt_uses_wording_only_and_model_configuration(monkeypatch):
 
 def test_graph_pays_under_limit_and_resumes_signed_off_claim_once(monkeypatch):
     api.seed()
-    client = TestClient(api.app)
+    client = api_client()
     monkeypatch.setattr(main, "backend", lambda: client)
 
     class ScriptedModel(StubModel):
@@ -279,7 +297,7 @@ def test_graph_pays_under_limit_and_resumes_signed_off_claim_once(monkeypatch):
 
 def test_graph_restart_resumes_saved_tool_step_without_new_attempt(monkeypatch):
     api.seed()
-    client = TestClient(api.app)
+    client = api_client()
     monkeypatch.setattr(main, "backend", lambda: client)
     started = client.post("/api/claims/CLM-1001/start").json()
     before = client.post("/api/claims/CLM-1001/retry", json={"attempt": 1}).json()
@@ -353,7 +371,7 @@ def test_graph_restart_resumes_saved_tool_step_without_new_attempt(monkeypatch):
 
 def test_graph_stops_after_thirty_model_calls(monkeypatch):
     api.seed()
-    client = TestClient(api.app)
+    client = api_client()
     monkeypatch.setattr(main, "backend", lambda: client)
     client.post("/api/claims/CLM-1001/start")
 
@@ -420,7 +438,7 @@ def test_graph_stops_after_thirty_model_calls(monkeypatch):
 
 def test_backend_tool_refusal_is_returned_to_the_model(monkeypatch):
     api.seed()
-    client = TestClient(api.app)
+    client = api_client()
     monkeypatch.setattr(main, "backend", lambda: client)
     client.post("/api/claims/CLM-1001/start")
 

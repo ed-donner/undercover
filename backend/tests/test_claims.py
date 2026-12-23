@@ -17,7 +17,8 @@ from backend import auth, main
 from backend.database import create_database
 from backend.payout import Line, work_out_payout
 
-client = TestClient(main.app)
+TEST_API_KEY = "test-undercover-api-key-for-agent-calls"
+client = TestClient(main.app, headers={"X-API-Key": TEST_API_KEY})
 get_handler = main.get_handler
 AUTH_HANDLER = {
     "handler_id": "HND-01",
@@ -35,9 +36,72 @@ MARCUS_HANDLER = {
 
 
 @pytest.fixture(autouse=True)
-def reset_data():
+def reset_data(monkeypatch):
+    monkeypatch.setenv("UNDERCOVER_API_KEY", TEST_API_KEY)
     main.app.dependency_overrides[get_handler] = lambda: AUTH_HANDLER
     main.seed()
+    yield
+    main.app.dependency_overrides.clear()
+
+
+def test_api_key_and_shared_read_authentication(monkeypatch):
+    assert (
+        client.post("/api/claims/CLM-1001/start", headers={"X-API-Key": ""}).status_code
+        == 401
+    )
+    assert (
+        client.post(
+            "/api/claims/CLM-1001/start", headers={"X-API-Key": "wrong-key"}
+        ).status_code
+        == 401
+    )
+    assert (
+        client.post(
+            "/api/claims/CLM-1001/start", headers={"X-API-Key": TEST_API_KEY}
+        ).status_code
+        == 200
+    )
+    assert (
+        client.get("/api/claims", headers={"X-API-Key": TEST_API_KEY}).status_code
+        == 200
+    )
+
+    main.app.dependency_overrides.pop(get_handler)
+    assert client.get("/api/claims", headers={"X-API-Key": ""}).status_code == 401
+    assert (
+        client.post(
+            "/api/dispatch",
+            json={"concurrency": 3},
+            headers={"X-API-Key": TEST_API_KEY},
+        ).status_code
+        == 401
+    )
+    handler_token = f"Bearer {AUTH_HANDLER['email']}"
+    monkeypatch.setattr(
+        main, "verify_supabase_token", lambda _token: AUTH_HANDLER["email"]
+    )
+    assert (
+        client.get(
+            "/api/claims",
+            headers={"X-API-Key": "", "Authorization": handler_token},
+        ).status_code
+        == 200
+    )
+
+
+def test_backend_without_api_key_starts_and_refuses_agent_routes(monkeypatch):
+    monkeypatch.delenv("UNDERCOVER_API_KEY", raising=False)
+    assert client.get("/api/health").status_code == 200
+    assert (
+        client.get("/api/claims", headers={"X-API-Key": TEST_API_KEY}).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            "/api/claims/CLM-1001/start", headers={"X-API-Key": TEST_API_KEY}
+        ).status_code
+        == 401
+    )
 
 
 def decide(claim_id: str, decision: str, payout: float) -> None:

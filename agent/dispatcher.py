@@ -11,6 +11,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import RetryPolicy, Send
 
 from agent import main as agent
+from agent.connection import backend_client
 
 BACKEND_URL = os.getenv("UNDERCOVER_BACKEND", "http://localhost:8000")
 
@@ -28,7 +29,7 @@ class DispatchState(TypedDict, total=False):
 
 def backend() -> httpx.Client:
     """Return a client for backend dispatch operations."""
-    return httpx.Client(base_url=BACKEND_URL, timeout=180)
+    return backend_client(BACKEND_URL, timeout=180)
 
 
 def list_claims(state: DispatchState) -> dict:

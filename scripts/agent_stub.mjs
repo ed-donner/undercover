@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import { generateKeyPairSync, sign } from "node:crypto";
 
 const backend = "http://127.0.0.1:8000";
+const apiKey = "e2e-undercover-api-key-32-characters-long";
 let lastCall = null;
 const { privateKey, publicKey } = generateKeyPairSync("ec", {
   namedCurve: "P-256",
@@ -100,11 +101,16 @@ const server = createServer(async (request, response) => {
   }
   if (request.method === "POST" && request.url?.endsWith("/resume")) {
     const claimId = request.url.split("/")[2];
-    const claimResponse = await fetch(`${backend}/api/claims/${claimId}`);
+    const claimResponse = await fetch(`${backend}/api/claims/${claimId}`, {
+      headers: { "X-API-Key": apiKey },
+    });
     const claim = await claimResponse.json();
     const payment = await fetch(`${backend}/api/claims/${claimId}/pay`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "X-API-Key": apiKey,
+      },
       body: JSON.stringify({ amount: claim.decision.payout }),
     });
     response.writeHead(payment.ok ? 200 : 409, {

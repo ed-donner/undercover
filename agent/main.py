@@ -27,6 +27,8 @@ from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, Field, SecretStr
 
+from agent.connection import backend_client
+
 BACKEND_URL = os.getenv("UNDERCOVER_BACKEND", "http://localhost:8000")
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 DEFAULT_MODEL = "openai/gpt-6-luna"
@@ -128,7 +130,7 @@ ACTIVE_CLAIMS_LOCK = threading.Lock()
 
 def backend() -> httpx.Client:
     """Return a client for the UnderCover backend."""
-    return httpx.Client(base_url=BACKEND_URL, timeout=180)
+    return backend_client(BACKEND_URL, timeout=180)
 
 
 @tool

@@ -5,6 +5,7 @@ import time
 from types import SimpleNamespace
 
 import httpx
+import pytest
 from fastapi.testclient import TestClient
 
 from agent import service
@@ -21,6 +22,13 @@ def test_agent_service_accepts_work_and_resume(monkeypatch):
         "result": "resumed"
     }
     assert calls == ["CLM-1001", "CLM-1001"]
+
+
+def test_agent_service_requires_api_key_to_start(monkeypatch):
+    monkeypatch.setattr(service, "load_dotenv", lambda **_kwargs: None)
+    monkeypatch.delenv("UNDERCOVER_API_KEY", raising=False)
+    with pytest.raises(SystemExit, match="UNDERCOVER_API_KEY is missing"):
+        service.main()
 
 
 def test_agent_service_reads_thread_and_returns_backend_errors(monkeypatch):
@@ -70,6 +78,7 @@ def test_agent_service_main_loads_env_and_uses_configured_port(monkeypatch):
     monkeypatch.setattr(
         service.uvicorn, "run", lambda *args, **kwargs: calls.append(kwargs)
     )
+    monkeypatch.setenv("UNDERCOVER_API_KEY", "test-undercover-api-key")
     monkeypatch.setenv("UNDERCOVER_AGENT_PORT", "8003")
     service.main()
     assert calls[0]["port"] == 8003
