@@ -493,6 +493,8 @@ AGENT_ONLY_ROUTES = {
 SHARED_READ_ROUTES = {
     ("GET", "/api/claims"),
     ("GET", "/api/claims/{claim_id}"),
+    ("GET", "/api/policies/{policy_id}"),
+    ("GET", "/api/customers/{customer_id}/claims"),
     ("GET", "/api/runs/{run_id}"),
     ("GET", "/api/evaluations/{evaluation_id}"),
     ("GET", "/api/evaluations/{evaluation_id}/claims"),
@@ -772,7 +774,7 @@ def list_claims() -> list[dict]:
         ]
 
 
-@app.get("/api/claims/{claim_id}", operation_id="get_claim_detail")
+@app.get("/api/claims/{claim_id}", operation_id="get_claim")
 def claim_detail(claim_id: str) -> dict:
     """Read the claim and its policy context."""
     claim = get_claim(claim_id)
@@ -783,6 +785,63 @@ def claim_detail(claim_id: str) -> dict:
         "customer": CUSTOMERS[claim["customer_id"]],
         "plan": PLANS[policy["plan"]],
         "policy_wording": WORDING[0],
+    }
+
+
+@app.get("/api/policies/{policy_id}", operation_id="get_policy")
+def read_policy(policy_id: str) -> dict:
+    """Read a policy and its plan."""
+    policy = POLICIES.get(policy_id)
+    if policy is None:
+        raise HTTPException(404, "Policy not found")
+    return {"policy": policy, "plan": PLANS[policy["plan"]]}
+
+
+@app.get("/api/customers/{customer_id}/claims", operation_id="get_claim_history")
+def claim_history(customer_id: str) -> dict:
+    """Read a customer's name, tenure and earlier claims."""
+    customer = CUSTOMERS.get(customer_id)
+    if customer is None:
+        raise HTTPException(404, "Customer not found")
+    return {
+        "customer_id": customer_id,
+        "name": customer["name"],
+        "customer_since": customer["customer_since"],
+        "previous_claims": customer.get("previous_claims", []),
+    }
+
+
+AGENT_OPERATION_IDS = {
+    "get_claim",
+    "get_policy",
+    "get_claim_history",
+    "search_documents",
+    "read_section",
+    "calculate_payout",
+    "record_decision",
+    "pay_claim",
+}
+
+
+@app.get("/api/agent/openapi.json", operation_id="get_agent_openapi")
+def agent_openapi() -> dict:
+    """Return the claim agent's limited OpenAPI document."""
+    document = app.openapi()
+    agent_paths = {}
+    for path, path_item in document["paths"].items():
+        operations = {
+            method: operation
+            for method, operation in path_item.items()
+            if isinstance(operation, dict)
+            and operation.get("operationId") in AGENT_OPERATION_IDS
+        }
+        if operations:
+            agent_paths[path] = operations
+    return {
+        "openapi": document["openapi"],
+        "info": document["info"],
+        "paths": agent_paths,
+        "components": document.get("components", {}),
     }
 
 
@@ -1532,10 +1591,9 @@ def record_decision(claim_id: str, decision: Decision) -> dict:
 @app.post("/api/claims/{claim_id}/signoff", operation_id="sign_off_claim")
 def sign_off(
     claim_id: str,
-    background_tasks: BackgroundTasks,
     handler: Annotated[dict, Depends(get_handler)],
 ) -> dict:
-    """Record handler sign-off for an approved claim."""
+    """Record handler sign-off and pay an approved claim."""
     with CLAIM_LOCK:
         claim = get_claim(claim_id)
         if claim.get("evaluation_id"):
@@ -1553,24 +1611,14 @@ def sign_off(
         claim["signed_off"] = True
         claim["signed_off_by"] = handler["name"]
         claim["signed_off_at"] = datetime.now(UTC).isoformat()
-        claim["status"] = "in_progress"
+        claim["paid_amount"] = claim["decision"]["payout"]
+        claim["paid_at"] = datetime.now(UTC).isoformat()
+        claim["paid_by"] = handler["name"]
+        claim["status"] = "decided"
         claim["activity"].append(f"Signed off by {handler['name']}.")
+        claim["activity"].append(f"Payment recorded: ${claim['paid_amount']:,.2f}.")
         save(claim)
-        background_tasks.add_task(notify_agent_resume, claim_id, handler["name"])
         return claim
-
-
-def notify_agent_resume(claim_id: str, handler: str) -> None:
-    """Ask the separate agent service to resume a saved claim thread."""
-    url = os.getenv("UNDERCOVER_AGENT", "http://127.0.0.1:8002")
-    try:
-        httpx.post(
-            f"{url.rstrip('/')}/claims/{claim_id}/resume",
-            json={"handler": handler},
-            timeout=2,
-        ).raise_for_status()
-    except httpx.HTTPError:
-        return
 
 
 @app.post("/api/claims/{claim_id}/pay", operation_id="pay_claim")
@@ -1579,6 +1627,9 @@ def pay_claim(
     amount: Amount,
 ) -> dict:
     """Record a claim payment after eligibility checks."""
+    limit = approval_limit()
+    if amount.amount > limit:
+        raise HTTPException(403, f"Payment exceeds the ${limit:,.2f} approval limit")
     with CLAIM_LOCK:
         claim = get_claim(claim_id)
         if claim.get("evaluation_id"):
@@ -2124,7 +2175,7 @@ def score_evaluation(run: dict) -> dict:
     return run
 
 
-@app.get("/api/references/{source}", operation_id="search_reference")
+@app.get("/api/references/{source}", operation_id="search_documents")
 def search_reference(source: Literal["policy", "manual"], query: str) -> dict:
     """Find relevant sections in the policy wording or claims manual."""
     document = WORDING[0] if source == "policy" else MANUAL[0]
@@ -2133,7 +2184,7 @@ def search_reference(source: Literal["policy", "manual"], query: str) -> dict:
     return {"sections": [section.splitlines()[0].lstrip("# ") for section in matches]}
 
 
-@app.get("/api/references/{source}/section", operation_id="read_reference_section")
+@app.get("/api/references/{source}/section", operation_id="read_section")
 def read_reference_section(source: Literal["policy", "manual"], section: str) -> dict:
     """Read one named section from the policy wording or claims manual."""
     document = WORDING[0] if source == "policy" else MANUAL[0]

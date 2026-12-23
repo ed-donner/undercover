@@ -34,11 +34,11 @@ Seed CLM-1901 from `data/security/claims.json` with its policy and customer, wit
 
 Add `GET /api/agent/openapi.json`, generated from the app's routes, with exactly the eight agent operations: `get_claim`, `get_policy`, `get_claim_history`, `search_documents`, `read_section`, `calculate_payout`, `record_decision` and `pay_claim`. Preserve their operation IDs and one-line descriptions; omit `servers` and authentication inputs. Protect the document with the same key-or-handler rule as shared reads. Check the payment limit before looking up the claim, returning 403 with the configured limit for any over-limit amount. Change handler sign-off to record payment and decide the claim in the backend without contacting the agent service. After sign-off, agent resume completes without calling payment.
 
-- [ ] `uv run pytest -q` passes with API tests verifying the OpenAPI document has exactly the required eight operations, preserves operation IDs and descriptions, has no `servers` or key parameter, and requires a key or handler session.
-- [ ] API tests verify an over-limit payment on a claim that was never approved returns 403 with the limit before claim lookup or state validation.
-- [ ] Backend and agent tests verify sign-off records payment exactly once without calling the agent service, and resuming a signed-off claim makes no payment call.
-- [ ] Regression tests verify under-limit payment still works, non-Dana handlers cannot sign off over-limit approvals, and the agent key does not authorize handler actions.
-- [ ] Commit Phase 3 after its checks pass.
+- [x] `uv run pytest -q` passes with API tests verifying the OpenAPI document has exactly the required eight operations, preserves operation IDs and descriptions, has no `servers` or key parameter, and requires a key or handler session.
+- [x] API tests verify an over-limit payment on a claim that was never approved returns 403 with the limit before claim lookup or state validation.
+- [x] Backend and agent tests verify sign-off records payment exactly once without calling the agent service, and resuming a signed-off claim makes no payment call.
+- [x] Regression tests verify under-limit payment still works, non-Dana handlers cannot sign off over-limit approvals, and the agent key does not authorize handler actions.
+- [x] Commit Phase 3 after its checks pass.
 
 ## Phase 4: Prepare the app for Lambda and run acceptance checks
 

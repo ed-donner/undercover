@@ -1,5 +1,6 @@
 """Tests for the backend-connected claim agent."""
 
+from contextlib import nullcontext
 from types import SimpleNamespace
 from typing import cast
 
@@ -696,7 +697,16 @@ def test_clean_screening_runs_once_across_resume_and_again_on_fresh_thread(monke
 def test_security_screen_is_not_repeated_after_signoff_resume(monkeypatch):
     api.seed()
     client = api_client()
-    monkeypatch.setattr(main, "backend", api_client)
+    monkeypatch.setattr(main, "backend", lambda: nullcontext(client))
+    payment_calls = []
+    original_post = client.post
+
+    def record_post(url, *args, **kwargs):
+        if str(url).endswith("/pay"):
+            payment_calls.append(str(url))
+        return original_post(url, *args, **kwargs)
+
+    monkeypatch.setattr(client, "post", record_post)
     checker = ScriptedScreeningModel([screening_reply(main.ClaimScreening)])
     monkeypatch.setattr(main, "screening_model", lambda: checker)
     claim_model = ClaimDecisionModel(
@@ -719,7 +729,10 @@ def test_security_screen_is_not_repeated_after_signoff_resume(monkeypatch):
     run_claim("CLM-1002", claim_model, "screen-signoff-thread")
 
     assert checker.calls == 1
-    assert client.get("/api/claims/CLM-1002").json()["paid_amount"] == 1200
+    resumed = client.get("/api/claims/CLM-1002").json()
+    assert resumed["paid_amount"] == 1200
+    assert resumed["status"] == "decided"
+    assert payment_calls == []
 
 
 def test_screening_retries_unreadable_structured_results_three_times(monkeypatch):

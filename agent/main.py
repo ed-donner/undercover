@@ -654,6 +654,12 @@ class ClaimGraphBuilder:
         )
         return {"handler": answer["handler"]}
 
+    def route_after_approval(self, state: ClaimState) -> str:
+        """Finish if backend sign-off already recorded the payment."""
+        with backend() as client:
+            claim = client.get(f"/api/claims/{state.get('claim_id', '')}").json()
+        return END if claim.get("paid_amount") is not None else "pay"
+
     def pay_node(self, state: ClaimState) -> dict:
         """Record the approved payout through the backend exactly once."""
         with backend() as client:
@@ -682,7 +688,9 @@ class ClaimGraphBuilder:
         builder.add_conditional_edges(
             "decide", self.route_decision, ["agent", "approval", "pay", END]
         )
-        builder.add_edge("approval", "pay")
+        builder.add_conditional_edges(
+            "approval", self.route_after_approval, ["pay", END]
+        )
         builder.add_edge("pay", END)
         return builder.compile(checkpointer=checkpointer(self.thread_id))
 

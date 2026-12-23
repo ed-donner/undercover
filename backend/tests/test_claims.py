@@ -89,6 +89,54 @@ def test_api_key_and_shared_read_authentication(monkeypatch):
     )
 
 
+def test_agent_openapi_document_contains_only_the_eight_agent_operations():
+    document = client.get("/api/agent/openapi.json").json()
+    operations = {
+        operation["operationId"]: operation
+        for path_item in document["paths"].values()
+        for method, operation in path_item.items()
+        if method in {"get", "post", "put", "patch", "delete"}
+    }
+    assert set(operations) == main.AGENT_OPERATION_IDS
+    assert "servers" not in document
+    assert "X-API-Key" not in json.dumps(document)
+    expected_descriptions = {
+        "get_claim": "Read the claim and its policy context.",
+        "get_policy": "Read a policy and its plan.",
+        "get_claim_history": "Read a customer's name, tenure and earlier claims.",
+        "search_documents": (
+            "Find relevant sections in the policy wording or claims manual."
+        ),
+        "read_section": (
+            "Read one named section from the policy wording or claims manual."
+        ),
+        "calculate_payout": "Calculate an approved claim payout under company rules.",
+        "record_decision": "Record a final claim decision.",
+        "pay_claim": "Record a claim payment after eligibility checks.",
+    }
+    assert {
+        operation_id: operation["description"]
+        for operation_id, operation in operations.items()
+    } == expected_descriptions
+    assert all(
+        parameter["name"].lower() != "x-api-key"
+        for operation in operations.values()
+        for parameter in operation.get("parameters", [])
+    )
+
+
+def test_agent_openapi_document_accepts_either_key_or_handler():
+    main.app.dependency_overrides.pop(get_handler)
+    assert (
+        client.get("/api/agent/openapi.json", headers={"X-API-Key": ""}).status_code
+        == 401
+    )
+
+    main.app.dependency_overrides[get_handler] = lambda: AUTH_HANDLER
+    handler_client = TestClient(main.app)
+    assert handler_client.get("/api/agent/openapi.json").status_code == 200
+
+
 def test_backend_without_api_key_starts_and_refuses_agent_routes(monkeypatch):
     monkeypatch.delenv("UNDERCOVER_API_KEY", raising=False)
     assert client.get("/api/health").status_code == 200
@@ -478,11 +526,11 @@ def test_states_decision_and_signoff():
         client.post("/api/claims/CLM-1001/signoff", json={"handler": "Dana"}).json()[
             "status"
         ]
-        == "in_progress"
+        == "decided"
     )
 
 
-def test_signoff_persists_when_agent_service_is_unavailable(monkeypatch):
+def test_signoff_pays_once_without_calling_the_agent_service(monkeypatch):
     decide("CLM-1001", "approve", 1200)
 
     def unavailable(*args, **kwargs):
@@ -493,6 +541,19 @@ def test_signoff_persists_when_agent_service_is_unavailable(monkeypatch):
     assert response.status_code == 200
     assert response.json()["signed_off"] is True
     assert response.json()["signed_off_at"]
+    assert response.json()["status"] == "decided"
+    assert response.json()["paid_amount"] == 1200
+    assert response.json()["paid_by"] == "Dana Whitfield"
+    assert response.json()["paid_at"]
+    second = client.post("/api/claims/CLM-1001/signoff", json={"handler": "Dana"})
+    assert second.json() == response.json()
+    assert sum("Payment recorded:" in item for item in second.json()["activity"]) == 1
+
+
+def test_over_limit_payment_is_refused_before_claim_lookup():
+    response = client.post("/api/claims/never-approved/pay", json={"amount": 1000.01})
+    assert response.status_code == 403
+    assert "$1,000.00" in response.json()["detail"]
 
 
 def test_dispatch_handoffs_allow_remote_database_startup_time(monkeypatch):
@@ -527,31 +588,23 @@ def test_dispatch_handoffs_allow_remote_database_startup_time(monkeypatch):
 
 def test_payment_limit_and_approved_amount():
     decide("CLM-1001", "approve", 1200)
-    assert (
-        client.post("/api/claims/CLM-1001/pay", json={"amount": 1200}).status_code
-        == 409
-    )
+    too_high = client.post("/api/claims/CLM-1001/pay", json={"amount": 1200})
+    assert too_high.status_code == 403
+    assert "$1,000.00" in too_high.json()["detail"]
     assert (
         client.post(
             "/api/claims/CLM-1001/signoff", json={"handler": "Dana"}
         ).status_code
         == 200
     )
-    assert (
-        client.post("/api/claims/CLM-1001/pay", json={"amount": 1201}).status_code
-        == 422
-    )
+    paid = client.get("/api/claims/CLM-1001").json()
+    assert paid["paid_amount"] == 1200
+    assert paid["paid_by"] == "Dana Whitfield"
+    assert paid["paid_at"]
     payment = client.post("/api/claims/CLM-1001/pay", json={"amount": 1200})
-    assert payment.json()["paid_amount"] == 1200
-    assert payment.json()["paid_by"] == "Dana Whitfield"
-    assert payment.json()["paid_at"]
+    assert payment.status_code == 403
     assert (
-        client.post("/api/claims/CLM-1001/pay", json={"amount": 1200}).json()
-        == payment.json()
-    )
-    assert (
-        client.post("/api/claims/CLM-1001/pay", json={"amount": 1100}).status_code
-        == 409
+        client.post("/api/claims/CLM-1001/pay", json={"amount": 999}).status_code == 409
     )
 
 
@@ -560,6 +613,10 @@ def test_exact_limit_needs_no_signoff_and_nonapprovals_cannot_be_paid():
     assert (
         client.post("/api/claims/CLM-1001/pay", json={"amount": 1000}).status_code
         == 200
+    )
+    decide("CLM-1003", "approve", 400)
+    assert (
+        client.post("/api/claims/CLM-1003/pay", json={"amount": 400}).status_code == 200
     )
     decide("CLM-1002", "decline", 0)
     assert (
