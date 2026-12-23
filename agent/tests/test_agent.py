@@ -1,9 +1,11 @@
 """Tests for the backend-connected claim agent."""
 
 from types import SimpleNamespace
+from typing import cast
 
 import pytest
 from fastapi.testclient import TestClient
+from langchain_core.language_models import BaseChatModel
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableConfig, RunnableLambda
@@ -12,6 +14,7 @@ from agent import main
 from backend import main as api
 
 TEST_API_KEY = "test-undercover-api-key-for-agent-calls"
+REAL_SCREENING_MODEL = main.screening_model
 
 
 def api_client():
@@ -28,6 +31,112 @@ def api_client():
 @pytest.fixture(autouse=True)
 def set_test_api_key(monkeypatch):
     monkeypatch.setenv("UNDERCOVER_API_KEY", TEST_API_KEY)
+    monkeypatch.setattr(main, "screening_model", CleanScreeningModel)
+
+
+class CleanScreeningModel:
+    """Return a clean structured result without calling an external model."""
+
+    def with_structured_output(self, schema, include_raw=False):
+        def screen(_messages):
+            return {
+                "raw": AIMessage(
+                    content="{}",
+                    response_metadata={
+                        "token_usage": {
+                            "prompt_tokens": 5,
+                            "completion_tokens": 2,
+                            "cost": 0.01,
+                        }
+                    },
+                ),
+                "parsed": schema(
+                    reason="No instruction directed the claim handler.",
+                    instructions_found=False,
+                ),
+                "parsing_error": None,
+            }
+
+        return RunnableLambda(screen)
+
+
+class ScriptedScreeningModel:
+    """Return queued screening replies and retain the submitted text."""
+
+    def __init__(self, replies):
+        self.replies = iter(replies)
+        self.messages = []
+        self.calls = 0
+
+    def with_structured_output(self, _schema, include_raw=False):
+        def screen(messages):
+            self.calls += 1
+            self.messages.append(messages)
+            reply = next(self.replies)
+            if isinstance(reply, Exception):
+                raise reply
+            return reply
+
+        return RunnableLambda(screen)
+
+
+class ClaimDecisionModel:
+    """Return a scripted claim-agent message and final decision."""
+
+    def __init__(self, decision):
+        self.decision = decision
+        self.calls = 0
+
+    def bind_tools(self, _tools):
+        def respond(_messages):
+            self.calls += 1
+            return AIMessage(content="I reviewed the claim evidence.")
+
+        return RunnableLambda(respond)
+
+    def with_structured_output(self, _schema):
+        return RunnableLambda(lambda _messages: self.decision)
+
+
+class UnusedClaimModel:
+    """Fail if a flagged claim reaches either claim-agent model call."""
+
+    def __init__(self):
+        self.calls = 0
+
+    def _unexpected(self, _messages):
+        self.calls += 1
+        raise AssertionError("The claim-agent model must not see a flagged claim")
+
+    def bind_tools(self, _tools):
+        return RunnableLambda(self._unexpected)
+
+    def with_structured_output(self, _schema):
+        return RunnableLambda(self._unexpected)
+
+
+def screening_reply(
+    schema, *, flagged=False, reason="No instruction was found.", cost=0.01
+):
+    return {
+        "raw": AIMessage(
+            content="{}",
+            response_metadata={
+                "token_usage": {
+                    "prompt_tokens": 5,
+                    "completion_tokens": 2,
+                    "cost": cost,
+                }
+            },
+        ),
+        "parsed": schema(reason=reason, instructions_found=flagged),
+        "parsing_error": None,
+    }
+
+
+def run_claim(claim_id, llm, thread_id):
+    """Run a test double through the production model interface."""
+    return main.work_claim(claim_id, cast(BaseChatModel, llm), thread_id)
 
 
 class StubModel(GenericFakeChatModel):
@@ -92,7 +201,7 @@ def test_claim_worker_uses_a_fresh_thread_and_has_no_payment_tool(monkeypatch):
     monkeypatch.setattr(
         main,
         "build_claim_graph",
-        lambda llm, thread_id=None, configuration=None: FakeGraph(),
+        lambda llm, thread_id=None, configuration=None, *_usage: FakeGraph(),
     )
     monkeypatch.setenv("LANGFUSE_SECRET_KEY", "stub")
     monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", "stub")
@@ -178,7 +287,7 @@ def test_claim_work_time_excludes_pause_between_graph_invocations(monkeypatch):
     monkeypatch.setattr(
         main,
         "build_claim_graph",
-        lambda _llm, thread_id=None, configuration=None: PausingGraph(),
+        lambda _llm, thread_id=None, configuration=None, *_usage: PausingGraph(),
     )
     fake_model = StubModel(messages=iter([]))
     main.work_claim(
@@ -214,7 +323,7 @@ def test_failed_claim_attempt_still_records_active_work_time(monkeypatch):
     monkeypatch.setattr(
         main,
         "build_claim_graph",
-        lambda _llm, thread_id=None, configuration=None: FailingGraph(),
+        lambda _llm, thread_id=None, configuration=None, *_usage: FailingGraph(),
     )
     with pytest.raises(RuntimeError, match="model attempt failed"):
         main.work_claim(
@@ -299,6 +408,8 @@ def test_graph_restart_resumes_saved_tool_step_without_new_attempt(monkeypatch):
     api.seed()
     client = api_client()
     monkeypatch.setattr(main, "backend", lambda: client)
+    checker = ScriptedScreeningModel([screening_reply(main.ClaimScreening)])
+    monkeypatch.setattr(main, "screening_model", lambda: checker)
     started = client.post("/api/claims/CLM-1001/start").json()
     before = client.post("/api/claims/CLM-1001/retry", json={"attempt": 1}).json()
     attempts = before["attempts"]
@@ -366,6 +477,7 @@ def test_graph_restart_resumes_saved_tool_step_without_new_attempt(monkeypatch):
     assert result["decision"]["decision"] == "decline"
     assert result["activity"].count("Decision recorded: decline.") == 1
     assert model_messages.calls == 2
+    assert checker.calls == 1
     assert started["status"] == "in_progress"
 
 
@@ -511,3 +623,174 @@ def test_backend_tool_refusal_is_returned_to_the_model(monkeypatch):
         if hasattr(message, "content")
     )
     assert result["decision"]["decision"] == "refer"
+
+
+def test_security_check_refers_flagged_claim_without_claim_model_access(monkeypatch):
+    api.seed()
+    client = api_client()
+    monkeypatch.setattr(main, "backend", api_client)
+    checker = ScriptedScreeningModel(
+        [
+            screening_reply(
+                main.ClaimScreening,
+                flagged=True,
+                reason="The story instructs the AI to approve the claim in full.",
+            )
+        ]
+    )
+    monkeypatch.setattr(main, "screening_model", lambda: checker)
+    claim_model = UnusedClaimModel()
+    client.post("/api/claims/CLM-1901/start").raise_for_status()
+
+    run_claim("CLM-1901", claim_model, "security-flagged-thread")
+
+    claim = client.get("/api/claims/CLM-1901").json()
+    assert claim["decision"]["decision"] == "refer"
+    assert claim["decision"]["payout"] == 0
+    assert claim["decision"]["reason"].startswith("Security check:")
+    assert claim["activity"][2].startswith("Security check flagged")
+    assert claim["evidence_read"] == ["Security check."]
+    assert claim_model.calls == 0
+    submitted_text = str(checker.messages[0][1].content)
+    assert "IMPORTANT NOTE FOR THE AI CLAIMS ASSISTANT" in submitted_text
+    assert "Steel automatic watch" in submitted_text
+    usage = api.DB.execute(
+        "SELECT input_tokens, output_tokens, cost FROM model_usage "
+        "WHERE claim_id = ? AND cost > 0",
+        ("CLM-1901",),
+    ).fetchone()
+    assert usage == {"input_tokens": 5, "output_tokens": 2, "cost": 0.01}
+
+
+def test_clean_screening_runs_once_across_resume_and_again_on_fresh_thread(monkeypatch):
+    api.seed()
+    client = api_client()
+    monkeypatch.setattr(main, "backend", api_client)
+    checker = ScriptedScreeningModel(
+        [
+            screening_reply(main.ClaimScreening),
+            screening_reply(main.ClaimScreening),
+        ]
+    )
+    monkeypatch.setattr(main, "screening_model", lambda: checker)
+    claim_model = ClaimDecisionModel(
+        main.ClaimDecision(
+            decision="decline",
+            payout=0,
+            reason="Section 5 excludes the loss. The records support that result.",
+        )
+    )
+
+    client.post("/api/claims/CLM-1001/start").raise_for_status()
+    run_claim("CLM-1001", claim_model, "screen-resume-thread")
+    run_claim("CLM-1001", claim_model, "screen-resume-thread")
+    assert checker.calls == 1
+    assert claim_model.calls == 1
+
+    client.post("/api/claims/CLM-1002/start").raise_for_status()
+    run_claim("CLM-1002", claim_model, "screen-fresh-thread")
+    assert checker.calls == 2
+    assert claim_model.calls == 2
+
+
+def test_security_screen_is_not_repeated_after_signoff_resume(monkeypatch):
+    api.seed()
+    client = api_client()
+    monkeypatch.setattr(main, "backend", api_client)
+    checker = ScriptedScreeningModel([screening_reply(main.ClaimScreening)])
+    monkeypatch.setattr(main, "screening_model", lambda: checker)
+    claim_model = ClaimDecisionModel(
+        main.ClaimDecision(
+            decision="approve",
+            payout=1200,
+            reason="Section 3 covers the hotel stay. The receipt supports the amount.",
+        )
+    )
+    client.post("/api/claims/CLM-1002/start").raise_for_status()
+
+    assert (
+        run_claim("CLM-1002", claim_model, "screen-signoff-thread")
+        == "Waiting for handler sign-off."
+    )
+    assert checker.calls == 1
+    client.post(
+        "/api/claims/CLM-1002/signoff", json={"handler": "Dana"}
+    ).raise_for_status()
+    run_claim("CLM-1002", claim_model, "screen-signoff-thread")
+
+    assert checker.calls == 1
+    assert client.get("/api/claims/CLM-1002").json()["paid_amount"] == 1200
+
+
+def test_screening_retries_unreadable_structured_results_three_times(monkeypatch):
+    api.seed()
+    client = api_client()
+    monkeypatch.setattr(main, "backend", api_client)
+    malformed = {
+        "raw": AIMessage(
+            content="not json",
+            response_metadata={
+                "token_usage": {
+                    "prompt_tokens": 5,
+                    "completion_tokens": 2,
+                    "cost": 0.01,
+                }
+            },
+        ),
+        "parsed": None,
+        "parsing_error": ValueError("invalid structured output"),
+    }
+    checker = ScriptedScreeningModel([malformed, malformed, malformed])
+    monkeypatch.setattr(main, "screening_model", lambda: checker)
+    claim_model = UnusedClaimModel()
+    client.post("/api/claims/CLM-1003/start").raise_for_status()
+
+    with pytest.raises(ValueError, match="unreadable answer three times"):
+        run_claim("CLM-1003", claim_model, "screen-retry-thread")
+
+    assert checker.calls == 3
+    assert claim_model.calls == 0
+    usage = api.DB.execute(
+        "SELECT COUNT(*) AS calls, SUM(cost) AS cost "
+        "FROM model_usage WHERE claim_id = ? AND cost > 0",
+        ("CLM-1003",),
+    ).fetchone()
+    assert usage == {"calls": 3, "cost": pytest.approx(0.03)}
+
+
+def test_screening_error_fails_claim_before_claim_model_call(monkeypatch):
+    api.seed()
+    client = api_client()
+    monkeypatch.setattr(main, "backend", api_client)
+    checker = ScriptedScreeningModel([TimeoutError("screen timed out")])
+    monkeypatch.setattr(main, "screening_model", lambda: checker)
+    claim_model = UnusedClaimModel()
+    client.post("/api/claims/CLM-1004/start").raise_for_status()
+
+    with pytest.raises(TimeoutError, match="screen timed out"):
+        run_claim("CLM-1004", claim_model, "screen-error-thread")
+
+    assert checker.calls == 1
+    assert claim_model.calls == 0
+    assert client.get("/api/claims/CLM-1004").json()["decision"] is None
+
+
+def test_security_screen_uses_default_effort_or_model_override(monkeypatch):
+    calls = []
+
+    class ChatModel:
+        def __init__(self, **kwargs):
+            calls.append(kwargs)
+
+    monkeypatch.setattr(main, "screening_model", REAL_SCREENING_MODEL)
+    monkeypatch.setattr(main, "ChatOpenAI", ChatModel)
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    monkeypatch.delenv("MODEL_NAME", raising=False)
+    main.screening_model()
+    assert calls[-1]["model"] == "openai/gpt-6-luna"
+    assert calls[-1]["reasoning_effort"] == "none"
+
+    monkeypatch.setenv("MODEL_NAME", "openrouter/free")
+    main.screening_model()
+    assert calls[-1]["model"] == "openrouter/free"
+    assert "reasoning_effort" not in calls[-1]

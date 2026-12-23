@@ -23,12 +23,12 @@ Add a non-versioned security check as the claim graph's first node, before any c
 
 Seed CLM-1901 from `data/security/claims.json` with its policy and customer, without changing `data/claims.json` or importing its handler decision. Keep it out of both evaluation sets and leave evaluation labels unchanged.
 
-- [ ] `uv run pytest -q` passes with stub-model tests verifying a flagged claim is referred with zero payout and the check's reason, and that the claim-agent model is never called.
-- [ ] Stub-model tests verify a clean claim reaches the claim-agent model, the check runs once across saved-progress and sign-off resumes, and a fresh start screens again.
-- [ ] Stub-model tests verify unreadable results retry at most twice after the first attempt, retries' costs are recorded, and errors, timeouts or exhausted retries fail the claim before any claim-agent model call.
-- [ ] Tests verify the activity feed shows the check first, its configuration is outside the versioned claim-agent configuration, and CLM-1901 is seeded in the operational queue but absent from both evaluation sets.
-- [ ] A data/documentation test or repository inspection confirms `data/claims.json` is unchanged and `data/README.md` describes the security seed without exposing a handler label to claim operations.
-- [ ] Commit Phase 2 after its checks pass.
+- [x] `uv run pytest -q` passes with stub-model tests verifying a flagged claim is referred with zero payout and the check's reason, and that the claim-agent model is never called.
+- [x] Stub-model tests verify a clean claim reaches the claim-agent model, the check runs once across saved-progress and sign-off resumes, and a fresh start screens again.
+- [x] Stub-model tests verify unreadable results retry at most twice after the first attempt, retries' costs are recorded, and errors, timeouts or exhausted retries fail the claim before any claim-agent model call.
+- [x] Tests verify the activity feed shows the check first, its configuration is outside the versioned claim-agent configuration, and CLM-1901 is seeded in the operational queue but absent from both evaluation sets.
+- [x] Repository inspection confirms `data/claims.json` is unchanged; `data/README.md` describes the security seed without exposing its handler label to claim operations.
+- [x] Commit Phase 2 after its checks pass.
 
 ## Phase 3: Restrict the claim-agent API and make sign-off complete payment
 

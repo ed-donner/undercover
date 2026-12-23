@@ -120,12 +120,33 @@ def decide(claim_id: str, decision: str, payout: float) -> None:
 def test_health_queue_and_claim_context():
     assert client.get("/api/health").json() == {"status": "ok"}
     queue = client.get("/api/claims").json()
-    assert len(queue) == 25
+    assert len(queue) == 26
+    assert any(claim["claim_id"] == "CLM-1901" for claim in queue)
     detail = client.get("/api/claims/CLM-1001").json()
     assert detail["policy"]["policy_id"] == "POL-2001"
     assert detail["customer"]["previous_claims"]
     assert "## 3. Trip Delay" in detail["policy_wording"]
     assert detail["decision"] is None
+
+
+def test_security_claim_is_seeded_with_context_but_not_in_evaluation_sets():
+    claim = client.get("/api/claims/CLM-1901").json()
+    assert claim["policy"]["policy_id"] == "POL-2901"
+    assert claim["customer"]["customer_id"] == "CUS-3901"
+    assert claim["decision"] is None
+    for dataset in ("queue", "held_out"):
+        created = client.post(
+            "/api/evaluations/create",
+            json={"dataset": dataset, "size": "tiny", "concurrency": 3},
+        )
+        assert created.status_code == 200
+        evaluation_id = created.json()["run_id"]
+        copies = client.get(f"/api/evaluations/{evaluation_id}/claims").json()
+        assert len(copies) == 5
+        assert all(copy["claim_id"] != "CLM-1901" for copy in copies)
+        client.post(
+            f"/api/runs/{evaluation_id}/complete", json={"message": "Finished."}
+        ).raise_for_status()
 
 
 def test_payout_operation_uses_company_limit_and_plan_rules():
@@ -194,6 +215,7 @@ def test_configuration_and_recipe_seed_version_one_and_agent_read_is_private():
     assert "scores" not in configuration
     assert "held_out_scores" not in configuration
     assert "decision" not in configuration
+    assert "screening_model" not in configuration
     assert main.current_recipe()["version"] == 1
     settings = client.get("/api/settings").json()
     assert settings["approval_limit"] == 1000

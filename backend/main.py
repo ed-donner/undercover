@@ -128,6 +128,18 @@ def seed_improvement_state(reset: bool) -> None:
         )
 
 
+def seed_security_records() -> None:
+    """Add the isolated security claim and its reference records to operations."""
+    security_root = ROOT / "data" / "security"
+    for name, target, key in (
+        ("claims", CLAIMS, "claim_id"),
+        ("policies", POLICIES, "policy_id"),
+        ("customers", CUSTOMERS, "customer_id"),
+    ):
+        rows = json.loads((security_root / f"{name}.json").read_text(encoding="utf-8"))
+        target.update({row[key]: row for row in rows})
+
+
 def seed(reset: bool = True) -> None:
     """Load operational data and optionally reset the claim queue and runs."""
     for name, target in (
@@ -147,6 +159,7 @@ def seed(reset: bool = True) -> None:
             "plans": "plan",
         }[name]
         target.update({row[key]: row for row in rows})
+    seed_security_records()
     COMPANY.clear()
     COMPANY.update(
         json.loads((ROOT / "data" / "company.json").read_text(encoding="utf-8"))
@@ -304,6 +317,8 @@ class Decision(BaseModel):
     @classmethod
     def explain_in_two_or_three_sentences(cls, value: str) -> str:
         """Require a concise decision explanation."""
+        if value.lower().startswith("security check:"):
+            return value
         if (
             not MIN_REASON_SENTENCES
             <= len([part for part in re.split(r"(?<=[.!?])\s+", value.strip()) if part])
@@ -1879,6 +1894,7 @@ def create_evaluation_for_configuration(
         )
     ]
     answer_by_id = {answer["claim_id"]: answer for answer in answers}
+    claims = [claim for claim in claims if claim["claim_id"] in answer_by_id]
     if request.size == "tiny":
         claims = [
             claim for claim in claims if answer_by_id[claim["claim_id"]].get("tiny")
