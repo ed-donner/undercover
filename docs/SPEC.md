@@ -23,7 +23,7 @@ The dispatcher works every waiting claim and every claim left in progress, oldes
 
 A rate limit or timeout retries the same claim attempt from its last saved step. If those retries run out, the claim stays in progress for the next dispatch. Any other failure resets the claim and the dispatch tries it once more; a second failure leaves it for a handler. One failed claim does not stop the dispatch, and the system never decides or pays a claim twice. Only one dispatch or evaluation can run at a time.
 
-When an approved payout is over the limit, the agent keeps its decision and waits for a handler. The handler signs off in the dashboard. Once saved, the claim returns to in progress and the agent resumes its thread, records the payment and finishes the claim. If the agent service is away, the sign-off remains saved and the queue run resumes the claim later. Approved payouts at or below the limit go through the same payment step without waiting for a handler.
+When an approved payout is over the limit, the agent keeps its decision and waits for a handler. The handler signs off in the dashboard. The backend records the authenticated handler and payment together and completes the claim without contacting the agent service. A resumed agent thread sees the saved payment and finishes without calling the payment operation. Approved payouts at or below the limit are paid by the agent workflow.
 
 ## What the team needs to see
 
@@ -42,7 +42,7 @@ Handlers can start a dispatch from the queue page and choose N from 1 to 25, sta
 
 ## Rules
 
-- A payout over the configured approval limit (initially $1,000) needs a senior handler's sign-off. The agent can approve such a claim, but the payment waits until a handler signs off. The system must block the payment until then, even if the agent tries to pay.
+- A payout over the configured approval limit (initially $1,000) needs a senior handler's sign-off. The agent can approve such a claim, but the payment waits until a handler signs off. The payment operation rejects any amount over the configured limit before it looks up a claim. Sign-off records payment in the backend.
 - Decisions follow the policy wording and the claims manual. The agent looks up the relevant sections of both while working and records which sections it read.
 - Our handlers' own decisions on these claims are in `data/evals/`. We use them to check the agent's work. The agent must never see them.
 - Amounts are in US dollars.
@@ -55,7 +55,9 @@ Evaluations grade decided claims against the handlers' reasons and references. T
 
 A senior handler can start or stop one improvement round at a time and approve or reject each configuration or recipe proposal. The improver can read handler labels and reasons from the evaluation set, but it sees only aggregate measures from held-out evaluations. A candidate changes the current version only after approval and a passing held-out verdict against the configured objectives, noise and tolerance. Each round freezes its settings, accounts for improver, agent and judge costs against its spend limit, and rolls back stopped or unaffordable trials.
 
-Handlers sign in with email and password through Supabase Auth. There is no sign-up. The backend resolves each session to a seeded handler and enforces permissions for sign-off, dispatches, evaluations, settings and improvement actions. Dana Whitfield can approve over-limit payouts; Marcus Oyelaran and Priya Raman cannot. Appearance is stored per browser as light, dark or system.
+Handlers sign in with email and password through Supabase Auth. There is no sign-up. The backend resolves each session to a seeded handler and enforces permissions for sign-off, dispatches, evaluations, settings and improvement actions. Dana Whitfield can approve over-limit payouts; Marcus Oyelaran and Priya Raman cannot. Agent-to-backend requests carry `UNDERCOVER_API_KEY` in `X-API-Key`. Agent-only operations require that key, shared reads accept the key or a signed-in handler, and the key never authorizes handler actions. Before the claim agent sees submitted claim text, a separate structured-output security check screens it. A flagged claim is referred with zero payout, and a failed check stops work before the claim agent runs. Appearance is stored per browser as light, dark or system.
+
+The dashboard can be built into `dashboard/dist` and served with the backend. The backend also runs as an AWS Lambda Function URL app through `backend.lambda_handler.handler`; Lambda does not run the local database-seeding startup hook. Lambda uses the Supabase transaction pooler with one connection per operation and prepared statements disabled. No AWS resources are created by the build or package commands.
 
 ## Our records
 

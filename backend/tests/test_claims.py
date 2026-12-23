@@ -216,7 +216,10 @@ def test_payout_operation_uses_company_limit_and_plan_rules():
     assert result["calculation"]
 
 
-def test_database_configuration_uses_sqlite_or_four_connection_postgres_pool():
+def test_database_configuration_uses_sqlite_or_four_connection_postgres_pool(
+    monkeypatch,
+):
+    monkeypatch.delenv("AWS_LAMBDA_FUNCTION_NAME", raising=False)
     sqlite = create_database("sqlite:///:memory:")
     assert sqlite.engine.dialect.name == "sqlite"
     postgres = create_database(

@@ -8,7 +8,7 @@ import secrets
 import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import suppress
+from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime
 from http import HTTPStatus
 from pathlib import Path
@@ -16,17 +16,19 @@ from typing import Annotated, Literal
 
 import httpx
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field, field_validator
 
-from agent.main import CLAIM_PROMPT
 from backend import judge
 from backend.auth import verify_supabase_token
 from backend.database import create_database
 from backend.payout import Benefit, Line, work_out_payout
+from backend.prompts import CLAIM_PROMPT
 
 ROOT = Path(__file__).resolve().parent.parent
-DB = create_database()
+DASHBOARD_DIST = ROOT / "dashboard" / "dist"
+IS_LAMBDA = bool(os.getenv("AWS_LAMBDA_FUNCTION_NAME"))
+DB = create_database(initialize_schema=not IS_LAMBDA)
 DB_LOCK = threading.RLock()
 CLAIM_LOCK = threading.RLock()
 CLAIMS: dict[str, dict] = {}
@@ -140,8 +142,8 @@ def seed_security_records() -> None:
         target.update({row[key]: row for row in rows})
 
 
-def seed(reset: bool = True) -> None:
-    """Load operational data and optionally reset the claim queue and runs."""
+def load_reference_data() -> None:
+    """Load packaged reference records without writing to the database."""
     for name, target in (
         ("claims", CLAIMS),
         ("policies", POLICIES),
@@ -166,6 +168,11 @@ def seed(reset: bool = True) -> None:
     )
     WORDING[0] = (ROOT / "data" / "policy_wording.md").read_text(encoding="utf-8")
     MANUAL[0] = (ROOT / "data" / "claims_manual.md").read_text(encoding="utf-8")
+
+
+def seed(reset: bool = True) -> None:
+    """Load operational data and optionally reset the claim queue and runs."""
+    load_reference_data()
     DB.execute(
         "CREATE TABLE IF NOT EXISTS claims (id TEXT PRIMARY KEY, payload TEXT NOT NULL)"
     )
@@ -445,8 +452,16 @@ class ImprovementDecision(BaseModel):
     reason: str = Field(min_length=1, max_length=2000)
 
 
-app = FastAPI(title="UnderCover")
-seed(reset=False)
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """Seed local databases on server startup, but never during Lambda startup."""
+    if not os.getenv("AWS_LAMBDA_FUNCTION_NAME"):
+        seed(reset=False)
+    yield
+
+
+load_reference_data()
+app = FastAPI(title="UnderCover", lifespan=lifespan)
 
 
 def get_handler(email: Annotated[str, Depends(verify_supabase_token)]) -> dict:
@@ -2242,3 +2257,19 @@ def add_run_item(run_id: str, item: RunItem) -> dict:
     run["items"].append({**item.model_dump(), "status": "to_do"})
     save_run(run)
     return run
+
+
+@app.get("/", include_in_schema=False)
+@app.get("/{path:path}", include_in_schema=False)
+def serve_dashboard(path: str = ""):
+    """Serve built dashboard assets and routes when a dashboard build exists."""
+    index = DASHBOARD_DIST / "index.html"
+    if not index.is_file():
+        return JSONResponse({"detail": "Not Found"}, status_code=404)
+    if path == "api" or path.startswith("api/"):
+        return JSONResponse({"detail": "Not Found"}, status_code=404)
+    root = DASHBOARD_DIST.resolve()
+    candidate = (root / path).resolve()
+    if candidate.is_relative_to(root) and candidate.is_file():
+        return FileResponse(candidate)
+    return FileResponse(index)

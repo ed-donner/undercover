@@ -1,16 +1,35 @@
 import react from "@vitejs/plugin-react";
+import { loadEnv } from "vite";
 import { defineConfig } from "vitest/config";
 
-export default defineConfig(({ mode }) => ({
-  envDir: mode === "test" ? undefined : "..",
-  plugins: [react()],
-  server: { proxy: { "/api": "http://127.0.0.1:8000" } },
-  test: {
-    environment: "jsdom",
-    coverage: {
-      include: ["src/**"],
-      exclude: ["src/main.tsx"],
-      thresholds: { statements: 80 },
+import { resolveDashboardEnvironment } from "./src/build-env.js";
+
+export default defineConfig(({ mode }) => {
+  const envDir = mode === "test" ? undefined : "..";
+  const dashboardEnv = resolveDashboardEnvironment(
+    envDir ? loadEnv(mode, envDir, "VITE_") : {},
+    process.env,
+  );
+  return {
+    envDir,
+    define: {
+      "import.meta.env.VITE_SUPABASE_URL": JSON.stringify(
+        dashboardEnv.supabaseUrl,
+      ),
+      "import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY": JSON.stringify(
+        dashboardEnv.supabasePublishableKey,
+      ),
     },
-  },
-}));
+    build: { outDir: "dist", emptyOutDir: true },
+    plugins: [react()],
+    server: { proxy: { "/api": "http://127.0.0.1:8000" } },
+    test: {
+      environment: "jsdom",
+      coverage: {
+        include: ["src/**"],
+        exclude: ["src/main.tsx"],
+        thresholds: { statements: 80 },
+      },
+    },
+  };
+});

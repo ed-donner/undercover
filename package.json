@@ -11,9 +11,12 @@
     "dev:backend": "uv run -m backend",
     "dev:agent": "node scripts/start_agent.mjs",
     "dev:dashboard": "vite dashboard",
+    "build": "vite build dashboard",
     "seed": "uv run --env-file .env python -c \"from backend.main import seed; seed()\"",
+    "check:server": "node scripts/run_uv_temp_cache.mjs check_server_import.py",
+    "package:lambda": "node scripts/run_uv_temp_cache.mjs package_lambda.py",
     "format": "uv run ruff format && prettier --write -u dashboard e2e *.config.*",
-    "check": "npm run check:python && npm run check:ts && npm run e2e",
+    "check": "npm run check:python && npm run check:ts && npm run e2e && npm run check:server",
     "check:python": "uv run ruff format --check && uv run ruff check && pyright && uv run pytest -q",
     "check:ts": "prettier --check -u dashboard e2e *.config.* && eslint dashboard e2e *.config.* && tsc && vitest run --root dashboard --coverage",
     "e2e": "playwright test"

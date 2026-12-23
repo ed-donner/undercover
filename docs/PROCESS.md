@@ -1,16 +1,19 @@
 # Process
 
-`uv sync` and `npm install` at the repo root install everything, including a git pre-commit hook. `npm run seed` rebuilds operational data and clears dispatch and evaluation history. `npm run dev` starts the backend, dashboard and agent service. The backend and agent service load `.env` from their entry points. `npm run e2e` uses a local agent stand-in on port 8003.
+`uv sync` and `npm install` at the repo root install everything, including a git pre-commit hook. `npm run seed` rebuilds operational data and clears dispatch and evaluation history. `npm run dev` starts the backend, dashboard and agent service. The backend and agent service load `.env` from their entry points. `npm run e2e` uses a local agent stand-in on port 8003. `npm run build` writes a static dashboard to `dashboard/dist`; when it exists, the backend also serves dashboard files and deep links. `npm run package:lambda` builds a Linux Python 3.12 zip in a temporary folder and reports its size; `npm run check:server` imports the backend in a temporary environment containing only the server dependency group.
 
 `npm run check` runs every check:
 
 - Python: ruff (lint and format), pyright, and pytest with 80% coverage
 - TypeScript: ESLint, Prettier, tsc, and vitest with 80% coverage
 - Playwright end-to-end tests
+- Backend import in an isolated environment with only the `server` dependency group
 
 The Improve build adds versioned agent configuration and recipes, a backend judge, Supabase password sign-in, settings and round APIs, and a durable improver service. Automated tests use stand-ins for the model, judge, Auth provider and agent service; `npm run check` must pass with `.env` absent. The live round and N=25 dispatch workflow is separate from automated checks and runs only after one `npm run seed` with the default model. Seed clears local operational and evaluation history and restores configuration and recipe version 1.
 
 The pre-commit hook runs the format, lint, type and unit test checks on every commit.
+
+The Lambda entry point is `backend.lambda_handler.handler`. Its Mangum adapter has lifespan disabled, so Lambda does not seed the database. Local startup still seeds missing operational records. The Lambda package contains backend code, only its runtime data files, the dashboard build and server dependencies. The backend uses SQLAlchemy `NullPool` and disables psycopg prepared statements when `AWS_LAMBDA_FUNCTION_NAME` is set. Build and package checks are local; do not create AWS resources as part of them.
 
 ## Planning
 

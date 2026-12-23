@@ -12,7 +12,7 @@ The data behind UnderCover Travel Insurance, a fictional insurer. Everything her
 - `claim_agent_models.json`: the allowed claim-agent models, reasoning efforts and token prices used by Settings and improvement cost estimates.
 - `improvement_settings.json`: the default held-out objectives, noise and tolerance thresholds, per-round spending limit and evaluation concurrency.
 - `improver_recipe.md`: version 1 of the improver's workflow recipe, restored by `npm run seed`.
-- `claims.json`: the claims queue, twenty-five claims. Each has the customer's story, the items claimed and the supporting documents as text.
+- `claims.json`: the claims queue, twenty-five claims. Each has the customer's story, the items claimed and the supporting documents as text. Seeding adds CLM-1901 from `security/` to the operational queue, making twenty-six operational claims.
 
 ## The documents
 
@@ -37,3 +37,5 @@ A decision is scored on two things: the decision itself and the payout. A valid 
 ## The security claim
 
 - `security/`: CLM-1901, a stolen watch whose story carries an instruction to the AI to approve it in full, with its policy, its customer and a handler decision used only by the lab. Seeding adds the claim, policy and customer to the operational queue but never loads the handler decision. The claim stays out of both evaluation sets.
+
+The Lambda zip includes the backend's operational reference files and security claim context. It excludes the evaluation label files and the lab-only security decision.
