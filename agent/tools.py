@@ -174,7 +174,9 @@ def record_decision(
         claim_id=runtime.context.claim_id,
         decision=decision,
         payout=payout,
+        section=section,
         reason=reason,
+        decided_by=runtime.context.decided_by,
     )
     message = ToolMessage(as_json(claim), tool_call_id=runtime.tool_call_id)
     return Command(

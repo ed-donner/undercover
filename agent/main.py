@@ -50,6 +50,7 @@ class ClaimDecision(BaseModel):
 
     decision: Literal["approve", "decline", "refer"]
     payout: float = Field(ge=0)
+    section: str
     reason: str
 
 
@@ -379,12 +380,17 @@ def work_claim(
     thread_id = thread_id or claim_id
     with backend() as client:
         claim = client.get(f"/api/claims/{claim_id}").json()
+    active_configuration = configuration or claim.get("configuration") or {}
+    version = active_configuration.get("version")
     route = gateway.from_environment() or direct.from_environment()
     tool_context = ClaimContext(
         claim_id=claim_id,
         policy_id=claim["policy_id"],
         customer_id=claim["customer_id"],
         route=route,
+        decided_by=f"UnderCover Agent, configuration v{version}"
+        if version
+        else "UnderCover Agent",
     )
     model_name = (configuration or {}).get("model") or model_override() or DEFAULT_MODEL
     screening_name = model_override() or DEFAULT_MODEL
@@ -606,7 +612,13 @@ class ClaimGraphBuilder:
                 ).raise_for_status()
                 decision = client.post(
                     f"/api/claims/{claim_id}/decision",
-                    json={"decision": "refer", "payout": 0, "reason": reason},
+                    json={
+                        "decision": "refer",
+                        "payout": 0,
+                        "reason": reason,
+                        "section": "Claims manual section 14",
+                        "decided_by": "Security check",
+                    },
                 )
                 decision.raise_for_status()
             return {
@@ -664,6 +676,7 @@ class ClaimGraphBuilder:
                 {
                     "claim_id": state.get("claim_id", ""),
                     **decision.model_dump(),
+                    "decided_by": self.tool_context.decided_by,
                 },
             )
         except (Refused, GatewayRefused) as error:

@@ -10,10 +10,15 @@ ROOT = Path(__file__).resolve().parent.parent
 FRONT_MATTER = re.compile(r"\A---\s*\n(.*?)\n---\s*\n", re.DOTALL)
 
 
-def load_plans() -> list[dict[str, Any]]:
+def load_plan_rules() -> dict[str, Any]:
     """Load the canonical plan rules from data governance's context package."""
     content = (ROOT / "context" / "plans.yaml").read_text(encoding="utf-8")
-    return yaml.safe_load(content)["plans"]
+    return yaml.safe_load(content)
+
+
+def load_plans() -> list[dict[str, Any]]:
+    """Load plan rows from the canonical context rule document."""
+    return load_plan_rules()["plans"]
 
 
 def load_documents() -> dict[str, dict[str, str]]:

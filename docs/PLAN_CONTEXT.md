@@ -41,11 +41,11 @@ Keep the latest payout calculation for the current claim attempt. Extend `record
 
 Validate section 14 requirements before looking up a claim, with a 422 response that names the missing item and section 14. Require a current-attempt calculation for approvals and require the recorded payout to equal that calculation. Keep the existing rule that approvals pay more than zero. Give Python and end-to-end test suites a shared helper that first records a matching calculation for their chosen payout and then submits the complete decision record.
 
-- [ ] Backend tests verify section-14 refusals for a blank reason, section or maker; a zero-payout approval; a paid decline/referral; a missing calculation; and a payout that differs from the calculation. Each response is 422 and names section 14 and what is missing or mismatched.
-- [ ] Backend tests verify a complete approval stores its calculation lines, matching payout, maker, time and current claims-manual version; a decline and a security-check referral store no calculation and preserve their maker.
-- [ ] Backend tests verify a calculation from an earlier attempt cannot satisfy the current attempt, and handler sign-off still stores its handler and time.
-- [ ] Shared test helpers record the matching calculation before approval decisions in Python and end-to-end suites without changing their expected payouts; backend tests may seed calculation records directly.
-- [ ] Agent integration tests with the seeded backend and a stub model verify a recorded decision satisfies the complete decision record. Defer the specified live `CLM-1001` run to Phase 5 so all live checks happen after the final reseed.
+- [x] Backend tests verify section-14 refusals for a blank reason, section or maker; a zero-payout approval; a paid decline/referral; a missing calculation; and a payout that differs from the calculation. Each response is 422 and names section 14 and what is missing or mismatched.
+- [x] Backend tests verify a complete approval stores its calculation lines, matching payout, maker, time and current claims-manual version; a decline and a security-check referral store no calculation and preserve their maker.
+- [x] Backend tests verify a calculation from an earlier attempt cannot satisfy the current attempt, and handler sign-off still stores its handler and time.
+- [x] Shared test helpers record the matching calculation before approval decisions in Python and end-to-end suites without changing their expected payouts; backend tests may seed calculation records directly.
+- [x] Agent integration tests with the seeded backend and a stub model verify a recorded decision satisfies the complete decision record. Defer the specified live `CLM-1001` run to Phase 5 so all live checks happen after the final reseed.
 
 ## Phase 4: Customer memory
 

@@ -42,6 +42,8 @@ def test_agent_tools_have_shared_names_without_claim_or_customer_ids():
     ]
     hidden = {"claim_id", "policy_id", "customer_id"}
     assert all(not (hidden & set(item.args)) for item in APP_TOOLS)
+    assert "decided_by" not in APP_TOOLS[-1].args
+    assert "section" in APP_TOOLS[-1].args
 
 
 def test_gateway_uses_target_tool_names_and_parses_json():

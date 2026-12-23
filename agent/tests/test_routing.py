@@ -45,7 +45,10 @@ class ScriptedModel:
     def with_structured_output(self, schema, **_kwargs):
         return RunnableLambda(
             lambda _messages: schema(
-                decision="refer", payout=0, reason="Section 5 needs review."
+                decision="refer",
+                payout=0,
+                section="Policy wording section 5",
+                reason="Section 5 needs review. A handler should confirm the facts.",
             )
         )
 
@@ -247,6 +250,51 @@ def test_stub_model_can_use_context_data_on_direct_route(product, monkeypatch):
     assert "Deductible" in lookup_message.text
     assert "glossary.yaml" in lookup_message.text
     assert all(tool.name != "pay_claim" for tool in model.bound_tools)
+
+
+def test_stub_agent_records_a_complete_approval_decision(product, monkeypatch):
+    route = StandInRoute(gateway=False)
+    claim = product.get("/api/claims/CLM-1001").json()
+    amount = 1200 + claim["plan"]["deductible"]
+    model = ScriptedModel(
+        [
+            model_call(
+                "calculate_payout",
+                {
+                    "benefit": "emergency_medical",
+                    "lines": [
+                        {
+                            "description": "Hotel expense",
+                            "amount": amount,
+                            "kind": "expense",
+                        }
+                    ],
+                    "paid_by_others": 0,
+                },
+            ),
+            model_call(
+                "record_decision",
+                {
+                    "decision": "approve",
+                    "payout": 1200,
+                    "section": "Policy wording section 3",
+                    "reason": (
+                        "Section 3 covers the delay. "
+                        "The hotel receipt supports the expense."
+                    ),
+                },
+            ),
+        ]
+    )
+    run_on_route(product, monkeypatch, route, "CLM-1001", model)
+    decision = product.get("/api/claims/CLM-1001").json()["decision"]
+    assert decision["payout"] == 1200
+    assert decision["calculation"]
+    assert decision["section"] == "Policy wording section 3"
+    assert decision["decided_by"].startswith("UnderCover Agent")
+    assert decision["decided_at"]
+    assert decision["manual_version"] == "2026.2"
+    assert route.names[:2] == ["calculate_payout", "record_decision"]
     assert [tool.name for tool in model.bound_tools] == [
         "get_claim",
         "get_policy",
@@ -266,8 +314,24 @@ def test_stub_model_can_use_context_data_on_direct_route(product, monkeypatch):
 def test_gateway_payment_refusal_is_held_for_handler_signoff(product, monkeypatch):
     raise_limit(2000)
     route = StandInRoute(gateway=True)
+    claim = product.get("/api/claims/CLM-1002").json()
+    deductible = claim["plan"]["deductible"]
     model = ScriptedModel(
         [
+            model_call(
+                "calculate_payout",
+                {
+                    "benefit": "emergency_medical",
+                    "lines": [
+                        {
+                            "description": "Covered expense",
+                            "amount": 1500 + deductible,
+                            "kind": "expense",
+                        }
+                    ],
+                    "paid_by_others": 0,
+                },
+            ),
             model_call(
                 "record_decision",
                 {
@@ -278,7 +342,7 @@ def test_gateway_payment_refusal_is_held_for_handler_signoff(product, monkeypatc
                         "Section 3 covers the expense. The receipts support the amount."
                     ),
                 },
-            )
+            ),
         ]
     )
     result = run_on_route(product, monkeypatch, route, "CLM-1002", model)

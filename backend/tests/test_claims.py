@@ -16,6 +16,12 @@ from sqlalchemy.pool import QueuePool
 from backend import auth, main
 from backend.database import create_database
 from backend.payout import Line, work_out_payout
+from backend.tests.claim_helpers import (
+    calculate_matching_payout as record_matching_payout,
+)
+from backend.tests.claim_helpers import (
+    submit_decision as submit_complete_decision,
+)
 
 TEST_API_KEY = "test-undercover-api-key-for-agent-calls"
 client = TestClient(main.app, headers={"X-API-Key": TEST_API_KEY})
@@ -146,17 +152,19 @@ def test_backend_without_api_key_starts_and_refuses_agent_routes(monkeypatch):
     )
 
 
-def decide(claim_id: str, decision: str, payout: float) -> None:
+def calculate_matching_payout(claim_id: str, payout: float) -> dict:
+    """Record a matching calculation through the shared test helper."""
+    return record_matching_payout(client, claim_id, payout)
+
+
+def submit_decision(claim_id: str, decision: str, payout: float) -> dict:
+    """Submit a complete section-14 decision using the shared helper."""
+    return submit_complete_decision(client, claim_id, decision, payout)
+
+
+def decide(claim_id: str, decision: str, payout: float) -> dict:
     assert client.post(f"/api/claims/{claim_id}/start").status_code == 200
-    response = client.post(
-        f"/api/claims/{claim_id}/decision",
-        json={
-            "decision": decision,
-            "payout": payout,
-            "reason": "Covered under section 3. The documented costs are eligible.",
-        },
-    )
-    assert response.status_code == 200
+    return submit_decision(claim_id, decision, payout)
 
 
 def test_health_queue_and_claim_context():
@@ -396,16 +404,7 @@ def test_evaluation_judge_scores_and_cost_are_reported_separately(monkeypatch):
     copies = client.get(f"/api/evaluations/{created['run_id']}/claims").json()
     claim_id = copies[0]["claim_id"]
     client.post(f"/api/claims/{claim_id}/start")
-    client.post(
-        f"/api/claims/{claim_id}/decision",
-        json={
-            "decision": "decline",
-            "payout": 0,
-            "reason": (
-                "Section 5 excludes this loss. The documents confirm the exclusion."
-            ),
-        },
-    )
+    submit_decision(claim_id, "decline", 0)
     seen = []
 
     def stub_judge(agent_answer, handler_answer):
@@ -444,16 +443,7 @@ def test_evaluation_judge_failures_are_ungraded_and_excluded(monkeypatch):
     copies = client.get(f"/api/evaluations/{created['run_id']}/claims").json()
     claim_id = copies[0]["claim_id"]
     client.post(f"/api/claims/{claim_id}/start")
-    client.post(
-        f"/api/claims/{claim_id}/decision",
-        json={
-            "decision": "decline",
-            "payout": 0,
-            "reason": (
-                "Section 5 excludes this loss. The documents confirm the exclusion."
-            ),
-        },
-    )
+    submit_decision(claim_id, "decline", 0)
     monkeypatch.delenv("MODEL_NAME", raising=False)
     monkeypatch.setenv("OPENROUTER_API_KEY", "stand-in")
     monkeypatch.setattr(
@@ -510,14 +500,7 @@ def test_states_decision_and_signoff():
         ).status_code
         == 200
     )
-    result = client.post(
-        "/api/claims/CLM-1001/decision",
-        json={
-            "decision": "approve",
-            "payout": 1200,
-            "reason": "Covered under section 3. Receipts establish eligible costs.",
-        },
-    ).json()
+    result = submit_decision("CLM-1001", "approve", 1200)
     assert result["status"] == "waiting_for_signoff"
     assert (
         client.post("/api/claims/CLM-1001/signoff", json={"handler": "Dana"}).json()[
@@ -525,6 +508,125 @@ def test_states_decision_and_signoff():
         ]
         == "decided"
     )
+
+
+@pytest.mark.parametrize(
+    ("field", "message"),
+    [
+        ("reason", "reason"),
+        ("section", "section"),
+        ("decided_by", "decision maker"),
+    ],
+)
+def test_section14_requires_a_reason_section_and_maker_before_claim_lookup(
+    monkeypatch, field, message
+):
+    payload = {
+        "decision": "decline",
+        "payout": 0,
+        "reason": "Section 5 excludes the event. The records support that outcome.",
+        "section": "Policy wording section 5",
+        "decided_by": "Backend test",
+    }
+    payload[field] = "  "
+    monkeypatch.setattr(
+        main, "get_claim", lambda _claim_id: pytest.fail("Claim lookup must not run")
+    )
+    response = client.post("/api/claims/UNKNOWN/decision", json=payload)
+    assert response.status_code == 422
+    assert "section 14" in response.text.lower()
+    assert message in response.text.lower()
+
+
+@pytest.mark.parametrize(
+    ("decision", "payout", "message"),
+    [
+        ("approve", 0, "above zero"),
+        ("decline", 1, "zero payout"),
+        ("refer", 1, "zero payout"),
+    ],
+)
+def test_section14_rejects_zero_approvals_and_paid_nonapprovals(
+    decision, payout, message
+):
+    response = client.post(
+        "/api/claims/UNKNOWN/decision",
+        json={
+            "decision": decision,
+            "payout": payout,
+            "reason": "Section 5 supports this outcome. The file records the facts.",
+            "section": "Policy wording section 5",
+            "decided_by": "Backend test",
+        },
+    )
+    assert response.status_code == 422
+    assert "section 14" in response.text.lower()
+    assert message in response.text.lower()
+
+
+def test_section14_requires_a_current_matching_calculation_for_approval():
+    client.post("/api/claims/CLM-1001/start").raise_for_status()
+    payload = {
+        "decision": "approve",
+        "payout": 400,
+        "section": "Policy wording section 3",
+        "reason": "Section 3 covers the expense. The receipt supports the amount.",
+        "decided_by": "Backend test",
+    }
+    missing = client.post("/api/claims/CLM-1001/decision", json=payload)
+    assert missing.status_code == 422
+    assert "section 14" in missing.text.lower()
+    assert "current-attempt payout calculation" in missing.text.lower()
+
+    calculate_matching_payout("CLM-1001", 400)
+    payload["payout"] = 401
+    mismatch = client.post("/api/claims/CLM-1001/decision", json=payload)
+    assert mismatch.status_code == 422
+    assert "section 14" in mismatch.text.lower()
+    assert "match the calculation" in mismatch.text.lower()
+
+
+def test_complete_decision_keeps_calculation_actor_time_and_manual_version():
+    decision = decide("CLM-1001", "approve", 400)
+    record = decision["decision"]
+    assert record["payout"] == 400
+    assert record["calculation"]
+    assert sum(line["amount"] for line in record["calculation"]) == 400
+    assert record["section"] == "Policy wording section 3"
+    assert record["decided_by"] == "Backend test helper"
+    assert record["decided_at"]
+    assert record["manual_version"] == "2026.2"
+    assert "payout_calculation" not in decision
+
+    declined = decide("CLM-1002", "decline", 0)["decision"]
+    assert "calculation" not in declined
+    assert declined["decided_by"] == "Backend test helper"
+    assert declined["manual_version"] == "2026.2"
+
+
+def test_calculation_from_an_earlier_attempt_cannot_be_reused():
+    client.post("/api/claims/CLM-1001/start").raise_for_status()
+    calculate_matching_payout("CLM-1001", 400)
+    prior = client.get("/api/claims/CLM-1001").json()["payout_calculation"]
+    retried = client.post("/api/claims/CLM-1001/retry", json={"attempt": 1})
+    assert retried.status_code == 200
+    assert "payout_calculation" not in retried.json()
+    payload = {
+        "decision": "approve",
+        "payout": 400,
+        "section": "Policy wording section 3",
+        "reason": "Section 3 covers the expense. The receipt supports the amount.",
+        "decided_by": "Backend test",
+    }
+    missing = client.post("/api/claims/CLM-1001/decision", json=payload)
+    assert missing.status_code == 422
+
+    claim = retried.json()
+    claim["payout_calculation"] = prior
+    main.save(claim)
+    stale = client.post("/api/claims/CLM-1001/decision", json=payload)
+    assert stale.status_code == 422
+    assert "current-attempt" in stale.text.lower()
 
 
 def test_signoff_pays_once_without_calling_the_agent_service(monkeypatch):
@@ -538,6 +640,10 @@ def test_signoff_pays_once_without_calling_the_agent_service(monkeypatch):
     assert response.status_code == 200
     assert response.json()["signed_off"] is True
     assert response.json()["signed_off_at"]
+    assert response.json()["decision"]["signed_off_by"] == "Dana Whitfield"
+    assert (
+        response.json()["decision"]["signed_off_at"] == response.json()["signed_off_at"]
+    )
     assert response.json()["status"] == "decided"
     assert response.json()["paid_amount"] == 1200
     assert response.json()["paid_by"] == "Dana Whitfield"
@@ -684,12 +790,15 @@ def test_supabase_token_signature_audience_and_handler_resolution(monkeypatch):
         ).status_code
         == 401
     )
+    calculate_matching_payout("CLM-1001", 1200)
     claim_decision = client.post(
         "/api/claims/CLM-1001/decision",
         json={
             "decision": "approve",
             "payout": 1200,
             "reason": "Section 3 supports this claim. The receipts support the amount.",
+            "section": "Policy wording section 3",
+            "decided_by": "Backend test",
         },
     )
     assert claim_decision.status_code == 200
@@ -703,9 +812,11 @@ def test_supabase_token_signature_audience_and_handler_resolution(monkeypatch):
         client.post(
             "/api/claims/CLM-1002/decision",
             json={
-                "decision": "approve",
+                "decision": "decline",
                 "payout": 0,
                 "reason": "Section 5 applies here. This is a later decision.",
+                "section": "Policy wording section 5",
+                "decided_by": "Backend test",
             },
         ).status_code
         == 409
@@ -717,9 +828,11 @@ def test_decision_is_idempotent_only_for_the_same_decision():
     payload = {
         "decision": "decline",
         "payout": 0,
+        "section": "Policy wording section 5",
         "reason": (
             "Section 5 excludes this loss. The records do not show a covered event."
         ),
+        "decided_by": "Backend test",
     }
     first = client.post("/api/claims/CLM-1001/decision", json=payload)
     assert first.status_code == 200
@@ -877,15 +990,19 @@ def test_tiny_evaluation_uses_isolated_copies_and_scores_from_private_labels():
             for item in scored["claims"]
             if item["claim"]["claim_id"] == claim_id
         )
+        if expected["decision"] == "approve":
+            calculate_matching_payout(claim_id, expected["payout"])
         decided = client.post(
             f"/api/claims/{claim_id}/decision",
             json={
                 "decision": expected["decision"],
                 "payout": expected["payout"],
+                "section": "Policy wording section 3",
                 "reason": (
                     "Section 3 supports this outcome. "
                     "The claim record supports the amount."
                 ),
+                "decided_by": "Backend test",
             },
         )
         assert decided.status_code == 200

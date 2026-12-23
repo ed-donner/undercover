@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type APIRequestContext } from "@playwright/test";
 
 interface E2EClaim {
   claim_id: string;
@@ -39,7 +39,57 @@ interface E2EClaim {
       amount_paid: number;
     }[];
   };
-  policy_wording: string;
+}
+
+interface DecisionInput {
+  decision: string;
+  payout: number;
+  reason: string;
+}
+
+function assertDefined<T>(value: T | undefined): asserts value is T {
+  if (value === undefined) throw new Error("Expected a defined value");
+}
+
+async function recordDecision(
+  request: APIRequestContext,
+  api: string,
+  claimId: string,
+  decision: DecisionInput,
+): Promise<Awaited<ReturnType<APIRequestContext["post"]>>> {
+  if (decision.decision === "approve") {
+    const claim = (await (
+      await request.get(`${api}/claims/${claimId}`, { headers: agentHeaders })
+    ).json()) as { plan: { deductible: number } };
+    const calculation = await request.post(`${api}/claims/${claimId}/payout`, {
+      headers: agentHeaders,
+      data: {
+        benefit: "emergency_medical",
+        lines: [
+          {
+            description: "E2E eligible expense",
+            amount: decision.payout + claim.plan.deductible,
+            kind: "expense",
+          },
+        ],
+        paid_by_others: 0,
+      },
+    });
+    expect(calculation.ok()).toBeTruthy();
+    expect(((await calculation.json()) as { payout: number }).payout).toBe(
+      decision.payout,
+    );
+  }
+  return request.post(`${api}/claims/${claimId}/decision`, {
+    headers: agentHeaders,
+    data: {
+      decision: decision.decision,
+      payout: decision.payout,
+      section: "Policy wording section 3",
+      reason: decision.reason,
+      decided_by: "E2E test",
+    },
+  });
 }
 
 async function signIn(page: import("@playwright/test").Page): Promise<void> {
@@ -107,7 +157,6 @@ test("handler reviews a claim and signs off and pays the approved amount", async
         },
       ],
     },
-    policy_wording: "Policy wording section 3",
   };
   await page.route("**/api/**", async (route) => {
     const url = new URL(route.request().url());
@@ -222,16 +271,14 @@ test("a dashboard sign-off reaches the agent stand-in and records payment", asyn
   page,
   request,
 }) => {
-  const base = "http://127.0.0.1:8000/api/claims/CLM-1001";
+  const api = "http://127.0.0.1:8000/api";
+  const base = `${api}/claims/CLM-1001`;
   await request.post(`${base}/start`, { headers: agentHeaders });
-  const decision = await request.post(`${base}/decision`, {
-    headers: agentHeaders,
-    data: {
-      decision: "approve",
-      payout: 1200,
-      reason:
-        "Section 3 covers the delay. The hotel receipt supports the expense.",
-    },
+  const decision = await recordDecision(request, api, "CLM-1001", {
+    decision: "approve",
+    payout: 1200,
+    reason:
+      "Section 3 covers the delay. The hotel receipt supports the expense.",
   });
   expect(decision.ok()).toBeTruthy();
 
@@ -323,19 +370,15 @@ test("Scoreboard shows an evaluation played out through the backend API", async 
     const expected = result.claims.find(
       (item) => item.claim.claim_id === claimId,
     )?.handler;
-    expect(expected).toBeDefined();
-    if (!expected) throw new Error(`Missing handler result for ${claimId}`);
+    assertDefined(expected);
     await request.post(`${api}/claims/${claimId}/start`, {
       headers: agentHeaders,
     });
-    const decision = await request.post(`${api}/claims/${claimId}/decision`, {
-      headers: agentHeaders,
-      data: {
-        decision: expected.decision,
-        payout: expected.payout,
-        reason:
-          "Section 3 supports this outcome. The records support the amount.",
-      },
+    const decision = await recordDecision(request, api, claimId, {
+      decision: expected.decision,
+      payout: expected.payout,
+      reason:
+        "Section 3 supports this outcome. The records support the amount.",
     });
     expect(decision.ok()).toBeTruthy();
   }

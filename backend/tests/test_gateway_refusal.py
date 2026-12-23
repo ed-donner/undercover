@@ -6,6 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend import main
+from backend.tests.claim_helpers import submit_decision
 
 TEST_API_KEY = "test-undercover-api-key-for-agent-calls"
 AUTH_HANDLER = {
@@ -42,15 +43,12 @@ def raise_approval_limit(limit: float) -> None:
 
 def approve(claim_id: str, payout: float) -> None:
     assert client.post(f"/api/claims/{claim_id}/start").status_code == 200
-    response = client.post(
-        f"/api/claims/{claim_id}/decision",
-        json={
-            "decision": "approve",
-            "payout": payout,
-            "reason": "Section 3 covers the loss. The receipts support the amount.",
-        },
+    submit_decision(
+        client,
+        claim_id,
+        "approve",
+        payout,
     )
-    assert response.status_code == 200
 
 
 def test_gateway_refusal_holds_only_an_approved_unpaid_claim_in_progress():
@@ -105,7 +103,9 @@ def test_gateway_refusal_rejects_nonapprovals_and_missing_reason():
         json={
             "decision": "refer",
             "payout": 0,
+            "section": "Policy wording section 5",
             "reason": "Section 5 needs review. A handler should confirm coverage.",
+            "decided_by": "Gateway test",
         },
     )
     assert response.status_code == 200

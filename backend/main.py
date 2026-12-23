@@ -21,9 +21,9 @@ from pydantic import BaseModel, Field, field_validator
 
 from backend import judge
 from backend.auth import verify_supabase_token
-from backend.context_data import load_documents, load_plans
+from backend.context_data import load_documents, load_plan_rules
 from backend.database import create_database
-from backend.payout import Benefit, Line, work_out_payout
+from backend.payout import Benefit, Line, configure_plans, work_out_payout
 from backend.prompts import CLAIM_PROMPT
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -36,6 +36,7 @@ CLAIMS: dict[str, dict] = {}
 POLICIES: dict[str, dict] = {}
 CUSTOMERS: dict[str, dict] = {}
 PLANS: dict[str, dict] = {}
+PLAN_RULES: dict = {}
 COMPANY: dict = {}
 RUNS: dict[str, dict] = {}
 MIN_REASON_SENTENCES = 2
@@ -156,16 +157,26 @@ def load_reference_data() -> None:
             "claims": "claim_id",
             "policies": "policy_id",
             "customers": "customer_id",
-            "plans": "plan",
         }[name]
         target.update({row[key]: row for row in rows})
-    PLANS.clear()
-    PLANS.update({row["plan"]: row for row in load_plans()})
     seed_security_records()
     COMPANY.clear()
     COMPANY.update(
         json.loads((ROOT / "data" / "company.json").read_text(encoding="utf-8"))
     )
+
+
+def ensure_plan_rules() -> dict:
+    """Load the seeded plan rules from the app database when needed."""
+    if not PLAN_RULES:
+        row = DB.execute("SELECT payload FROM plan_rules WHERE id = 1").fetchone()
+        if row is None:
+            raise RuntimeError("Plan rules have not been seeded")
+        PLAN_RULES.update(json.loads(row["payload"]))
+        PLANS.clear()
+        PLANS.update({plan["plan"]: plan for plan in PLAN_RULES["plans"]})
+        configure_plans(PLAN_RULES)
+    return PLAN_RULES
 
 
 def seed(reset: bool = True) -> None:
@@ -178,6 +189,21 @@ def seed(reset: bool = True) -> None:
         "CREATE TABLE IF NOT EXISTS documents (name TEXT PRIMARY KEY, "
         "version TEXT NOT NULL, content TEXT NOT NULL, source TEXT NOT NULL)"
     )
+    DB.execute(
+        "CREATE TABLE IF NOT EXISTS plan_rules (id INTEGER PRIMARY KEY, "
+        "payload TEXT NOT NULL)"
+    )
+    plan_rules = load_plan_rules()
+    DB.execute(
+        "INSERT INTO plan_rules VALUES (1, ?) ON CONFLICT(id) DO UPDATE "
+        "SET payload = excluded.payload",
+        (json.dumps(plan_rules),),
+    )
+    PLAN_RULES.clear()
+    PLAN_RULES.update(plan_rules)
+    PLANS.clear()
+    PLANS.update({plan["plan"]: plan for plan in plan_rules["plans"]})
+    configure_plans(plan_rules)
     for name, document in load_documents().items():
         DB.execute(
             "INSERT INTO documents VALUES (?, ?, ?, ?) ON CONFLICT(name) DO UPDATE "
@@ -332,12 +358,16 @@ def begin_review(claim_id: str) -> dict:
 class Decision(BaseModel):
     decision: Literal["approve", "decline", "refer"]
     payout: float = Field(ge=0)
-    reason: str = Field(min_length=1)
+    reason: str
+    section: str
+    decided_by: str
 
     @field_validator("reason")
     @classmethod
     def explain_in_two_or_three_sentences(cls, value: str) -> str:
         """Require a concise decision explanation."""
+        if not value.strip():
+            raise ValueError("Claims manual section 14 requires a reason")
         if value.lower().startswith("security check:"):
             return value
         if (
@@ -345,9 +375,29 @@ class Decision(BaseModel):
             <= len([part for part in re.split(r"(?<=[.!?])\s+", value.strip()) if part])
             <= MAX_REASON_SENTENCES
         ):
-            raise ValueError("Reason must contain two or three sentences")
+            raise ValueError(
+                "Claims manual section 14 requires a reason in two or three sentences"
+            )
         if re.search(r"section\s+\d+", value, re.IGNORECASE) is None:
-            raise ValueError("Reason must cite a policy section")
+            raise ValueError(
+                "Claims manual section 14 requires a cited section in reason"
+            )
+        return value
+
+    @field_validator("section")
+    @classmethod
+    def require_section(cls, value: str) -> str:
+        """Require the policy or manual sections that support the decision."""
+        if not value.strip():
+            raise ValueError("Claims manual section 14 requires a section")
+        return value
+
+    @field_validator("decided_by")
+    @classmethod
+    def require_maker(cls, value: str) -> str:
+        """Require the actor or system that made the decision."""
+        if not value.strip():
+            raise ValueError("Claims manual section 14 requires a decision maker")
         return value
 
 
@@ -832,6 +882,7 @@ def list_claims() -> list[dict]:
 @app.get("/api/claims/{claim_id}", operation_id="get_claim")
 def claim_detail(claim_id: str) -> dict:
     """Read the claim and its policy context."""
+    ensure_plan_rules()
     claim = get_claim(claim_id)
     policy = POLICIES[claim["policy_id"]]
     return {
@@ -845,6 +896,7 @@ def claim_detail(claim_id: str) -> dict:
 @app.get("/api/policies/{policy_id}", operation_id="get_policy")
 def read_policy(policy_id: str) -> dict:
     """Read a policy and its plan."""
+    ensure_plan_rules()
     policy = POLICIES.get(policy_id)
     if policy is None:
         raise HTTPException(404, "Policy not found")
@@ -1538,6 +1590,7 @@ def list_improvement_records() -> list[dict]:
 @app.post("/api/payout", operation_id="calculate_payout_for_policy")
 def calculate_payout(request: PayoutRequest) -> dict:
     """Calculate an approved claim payout under company rules."""
+    ensure_plan_rules()
     if request.policy_id not in POLICIES:
         raise HTTPException(404, "Policy not found")
     return dict(
@@ -1554,17 +1607,30 @@ def calculate_payout(request: PayoutRequest) -> dict:
 @app.post("/api/claims/{claim_id}/payout", operation_id="calculate_payout")
 def calculate_claim_payout(claim_id: str, request: ClaimPayoutRequest) -> dict:
     """Calculate the payout for the claim in the current review."""
-    claim = get_claim(claim_id)
-    policy = POLICIES[claim["policy_id"]]
-    return dict(
-        work_out_payout(
-            policy,
-            request.benefit,
-            request.lines,
-            request.paid_by_others,
-            approval_limit(),
+    ensure_plan_rules()
+    with CLAIM_LOCK:
+        claim = get_claim(claim_id)
+        if claim["status"] != "in_progress":
+            raise HTTPException(409, "Claim is not in progress")
+        policy = POLICIES[claim["policy_id"]]
+        calculation = dict(
+            work_out_payout(
+                policy,
+                request.benefit,
+                request.lines,
+                request.paid_by_others,
+                approval_limit(),
+            )
         )
-    )
+        claim["payout_calculation"] = {
+            "attempt": claim.get("attempts", 0),
+            "benefit": request.benefit,
+            "lines": [line.model_dump() for line in request.lines],
+            "paid_by_others": request.paid_by_others,
+            **calculation,
+        }
+        save(claim)
+        return calculation
 
 
 @app.post("/api/claims/{claim_id}/start", operation_id="start_claim")
@@ -1631,17 +1697,54 @@ def record_progress(claim_id: str, entry: Progress) -> dict:
 @app.post("/api/claims/{claim_id}/decision", operation_id="record_decision")
 def record_decision(claim_id: str, decision: Decision) -> dict:
     """Record a final claim decision."""
+    if decision.decision == "approve" and decision.payout <= 0:
+        raise HTTPException(
+            422, "Claims manual section 14 requires an approval payout above zero"
+        )
+    if decision.decision != "approve" and decision.payout != 0:
+        raise HTTPException(
+            422,
+            "Claims manual section 14 requires declines and referrals "
+            "to have zero payout",
+        )
     with CLAIM_LOCK:
         claim = get_claim(claim_id)
         if claim["decision"] is not None:
-            if claim["decision"] == decision.model_dump():
+            submitted = decision.model_dump()
+            if all(
+                claim["decision"].get(key) == value for key, value in submitted.items()
+            ):
                 return claim
             raise HTTPException(409, "A different decision is already recorded")
         if claim["status"] != "in_progress":
             raise HTTPException(409, "Claim is not in progress")
-        if decision.decision != "approve" and decision.payout != 0:
-            raise HTTPException(422, "Only approved claims can have a payout")
-        claim["decision"] = decision.model_dump()
+        decision_record = decision.model_dump()
+        if decision.decision == "approve":
+            calculation = claim.get("payout_calculation")
+            if calculation is None or calculation.get("attempt") != claim.get(
+                "attempts", 0
+            ):
+                raise HTTPException(
+                    422,
+                    "Claims manual section 14 requires a current-attempt "
+                    "payout calculation",
+                )
+            if round(calculation["payout"], 2) != round(decision.payout, 2):
+                raise HTTPException(
+                    422,
+                    "Claims manual section 14 requires the recorded payout "
+                    "to match the calculation",
+                )
+            decision_record["calculation"] = calculation["calculation"]
+        claim.pop("payout_calculation", None)
+        manual = DB.execute(
+            "SELECT version FROM documents WHERE name = 'claims_manual'"
+        ).fetchone()
+        if manual is None:
+            raise RuntimeError("The current claims manual has not been seeded")
+        decision_record["decided_at"] = datetime.now(UTC).isoformat()
+        decision_record["manual_version"] = manual["version"]
+        claim["decision"] = decision_record
         claim["approval_limit"] = approval_limit()
         claim["status"] = (
             "waiting_for_signoff"
@@ -1676,9 +1779,12 @@ def sign_off(
             and not handler["can_approve_over_limit"]
         ):
             raise HTTPException(403, "Only a senior handler can sign off this payout")
+        signed_off_at = datetime.now(UTC).isoformat()
         claim["signed_off"] = True
         claim["signed_off_by"] = handler["name"]
-        claim["signed_off_at"] = datetime.now(UTC).isoformat()
+        claim["signed_off_at"] = signed_off_at
+        claim["decision"]["signed_off_by"] = handler["name"]
+        claim["decision"]["signed_off_at"] = signed_off_at
         claim["paid_amount"] = claim["decision"]["payout"]
         claim["paid_at"] = datetime.now(UTC).isoformat()
         claim["paid_by"] = handler["name"]
@@ -2289,6 +2395,7 @@ def retry_claim(claim_id: str, retry: RetryAttempt) -> dict:
         if claim["decision"] is not None:
             raise HTTPException(409, "A decided claim cannot be retried")
         claim["attempts"] = retry.attempt
+        claim.pop("payout_calculation", None)
         claim["thread_id"] = str(uuid.uuid4())
         claim["status"] = "in_progress" if retry.attempt == 1 else "waiting"
         claim["activity"].append(

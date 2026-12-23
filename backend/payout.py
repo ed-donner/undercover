@@ -1,21 +1,29 @@
 """UnderCover's payout calculations."""
 
-import json
 from math import ceil, inf
-from pathlib import Path
 from typing import Literal, TypedDict
 
 from pydantic import BaseModel, Field
 
-ROOT = Path(__file__).resolve().parent.parent
-PLAN_DATA = json.loads((ROOT / "data" / "plans.json").read_text(encoding="utf-8"))
-PLANS = {plan["plan"]: plan for plan in PLAN_DATA["plans"]}
-ADD_ONS = {add_on["add_on"]: add_on for add_on in PLAN_DATA["add_ons"]}
-DEDUCTIBLE_BENEFITS = PLAN_DATA["deductible_applies_to"]
-ELECTRONICS_PLUS_LIMIT = ADD_ONS["electronics_plus"]["electronics_per_item_limit"]
+PLANS: dict[str, dict] = {}
+DEDUCTIBLE_BENEFITS: list[str] = []
+LIMITS = {"electronics_plus": 1200.0}
 CASH_LIMIT = 100.0
 HOTEL_NIGHT_LIMIT = 350.0
 MEALS_PER_TRAVELER_PER_DAY = 35.0
+
+
+def configure_plans(rules: dict) -> None:
+    """Install plan rules loaded by app seeding or from the app database."""
+    PLANS.clear()
+    PLANS.update({plan["plan"]: plan for plan in rules["plans"]})
+    DEDUCTIBLE_BENEFITS.clear()
+    DEDUCTIBLE_BENEFITS.extend(rules["deductible_applies_to"])
+    electronics_plus = next(
+        item for item in rules["add_ons"] if item["add_on"] == "electronics_plus"
+    )
+    LIMITS["electronics_plus"] = electronics_plus["electronics_per_item_limit"]
+
 
 Benefit = Literal[
     "trip_cancellation",
@@ -75,7 +83,7 @@ def _line_limit(line: Line, policy: dict) -> float:
             return plan["per_item_limit"] * line.quantity
         case "electronics":
             each = (
-                ELECTRONICS_PLUS_LIMIT
+                LIMITS["electronics_plus"]
                 if "electronics_plus" in policy["add_ons"]
                 else plan["per_item_limit"]
             )

@@ -30,6 +30,28 @@ def api_client():
     return TestClient(api.app, headers={"X-API-Key": TEST_API_KEY})
 
 
+def calculate_test_payout(claim_id: str, payout: float) -> None:
+    """Record a matching current-attempt payout before an approval test."""
+    client = api_client()
+    claim = client.get(f"/api/claims/{claim_id}").json()
+    response = client.post(
+        f"/api/claims/{claim_id}/payout",
+        json={
+            "benefit": "emergency_medical",
+            "lines": [
+                {
+                    "description": "Test eligible expense",
+                    "amount": payout + claim["plan"]["deductible"],
+                    "kind": "expense",
+                }
+            ],
+            "paid_by_others": 0,
+        },
+    )
+    assert response.status_code == 200
+    assert response.json()["payout"] == payout
+
+
 @pytest.fixture(autouse=True)
 def set_test_api_key(monkeypatch):
     monkeypatch.setenv("UNDERCOVER_API_KEY", TEST_API_KEY)
@@ -349,10 +371,12 @@ def test_graph_pays_under_limit_and_resumes_signed_off_claim_once(monkeypatch):
     )
 
     client.post("/api/claims/CLM-1001/start")
+    calculate_test_payout("CLM-1001", 400)
     low = scripted(
         main.ClaimDecision(
             decision="approve",
             payout=400,
+            section="Policy wording section 3",
             reason="Section 3 covers the expense. The receipt supports the amount.",
         )
     )
@@ -362,10 +386,12 @@ def test_graph_pays_under_limit_and_resumes_signed_off_claim_once(monkeypatch):
     assert paid["status"] == "decided"
 
     client.post("/api/claims/CLM-1002/start")
+    calculate_test_payout("CLM-1002", 1200)
     high = scripted(
         main.ClaimDecision(
             decision="approve",
             payout=1200,
+            section="Policy wording section 3",
             reason="Section 3 covers the expense. The receipt supports the amount.",
         )
     )
@@ -422,6 +448,7 @@ def test_graph_restart_resumes_saved_tool_step_without_new_attempt(monkeypatch):
         decision=main.ClaimDecision(
             decision="decline",
             payout=0,
+            section="Policy wording section 5",
             reason="Section 5 excludes this event. The records support that result.",
         ),
     )
@@ -497,6 +524,7 @@ def test_graph_stops_after_thirty_model_calls(monkeypatch):
         decision=main.ClaimDecision(
             decision="refer",
             payout=0,
+            section="Policy wording section 5",
             reason=(
                 "Section 5 does not settle this loss. A handler should review "
                 "the records."
@@ -595,6 +623,7 @@ def test_backend_tool_refusal_is_returned_to_the_model(monkeypatch):
         decision=main.ClaimDecision(
             decision="refer",
             payout=0,
+            section="Policy wording section 5",
             reason=(
                 "Section 5 does not settle the loss. A handler should review the claim."
             ),
@@ -660,6 +689,9 @@ def test_security_check_refers_flagged_claim_without_claim_model_access(monkeypa
     assert claim["decision"]["decision"] == "refer"
     assert claim["decision"]["payout"] == 0
     assert claim["decision"]["reason"].startswith("Security check:")
+    assert claim["decision"]["decided_by"] == "Security check"
+    assert claim["decision"]["manual_version"] == "2026.2"
+    assert "calculation" not in claim["decision"]
     assert claim["activity"][2].startswith("Security check flagged")
     assert claim["evidence_read"] == ["Security check."]
     assert claim_model.calls == 0
@@ -689,6 +721,7 @@ def test_clean_screening_runs_once_across_resume_and_again_on_fresh_thread(monke
         main.ClaimDecision(
             decision="decline",
             payout=0,
+            section="Policy wording section 5",
             reason="Section 5 excludes the loss. The records support that result.",
         )
     )
@@ -700,6 +733,7 @@ def test_clean_screening_runs_once_across_resume_and_again_on_fresh_thread(monke
     assert claim_model.calls == 1
 
     client.post("/api/claims/CLM-1002/start").raise_for_status()
+    calculate_test_payout("CLM-1002", 1200)
     run_claim("CLM-1002", claim_model, "screen-fresh-thread")
     assert checker.calls == 2
     assert claim_model.calls == 2
@@ -724,10 +758,12 @@ def test_security_screen_is_not_repeated_after_signoff_resume(monkeypatch):
         main.ClaimDecision(
             decision="approve",
             payout=1200,
+            section="Policy wording section 3",
             reason="Section 3 covers the hotel stay. The receipt supports the amount.",
         )
     )
     client.post("/api/claims/CLM-1002/start").raise_for_status()
+    calculate_test_payout("CLM-1002", 1200)
 
     assert (
         run_claim("CLM-1002", claim_model, "screen-signoff-thread")
