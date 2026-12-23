@@ -5,13 +5,15 @@ import os
 import sys
 import threading
 import uuid
+from collections.abc import Callable
 from time import monotonic
 from typing import Annotated, Any, Literal, TypedDict, cast
 
 import httpx
+from langchain.tools import ToolException
 from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 from langchain_openai import ChatOpenAI
@@ -22,12 +24,17 @@ from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode
+from langgraph.prebuilt.tool_node import ToolCallRequest
 from langgraph.types import Command, interrupt
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, Field, SecretStr, ValidationError
 
-from agent.connection import backend_client
+from agent import api as agent_api
+from agent import direct, gateway
+from agent.connection import Refused, backend_client
+from agent.routes import GatewayRefused, Target
+from agent.tools import CLAIM_TOOLS, TARGETS, ClaimContext
 from backend.prompts import CLAIM_PROMPT
 
 BACKEND_URL = os.getenv("UNDERCOVER_BACKEND", "http://localhost:8000")
@@ -68,6 +75,7 @@ class ClaimState(TypedDict, total=False):
     error: str
     run_id: str | None
     evaluation: bool
+    status: str
 
 
 class WorkContext(TypedDict, total=False):
@@ -268,6 +276,41 @@ def tracing_callback(
     return CallbackHandler()
 
 
+def refusal(error: Exception) -> str:
+    """Return an app, Gateway or MCP refusal to the model with its reason."""
+    if isinstance(error, Refused):
+        return f"Refused with status {error.status_code}: {error.detail}"
+    if isinstance(error, GatewayRefused):
+        return error.answer
+    if isinstance(error, ToolException):
+        return f"Refused: {error}"
+    raise error
+
+
+def record_tool_result(
+    request: ToolCallRequest,
+    execute: Callable[[ToolCallRequest], ToolMessage | Command],
+) -> ToolMessage | Command:
+    """Record Gateway refusals as claim activity while returning them to the model."""
+    result = execute(request)
+    message = (
+        result
+        if isinstance(result, ToolMessage)
+        else cast(dict[str, Any], result.update)["messages"][0]
+    )
+    if message.status == "error" and message.text.startswith("Refused by the Gateway:"):
+        context = cast(ClaimContext, request.runtime.context)
+        operation = request.tool_call["name"]
+        target = TARGETS.get(operation)
+        name = context.route.name(target, operation) if target else operation
+        with backend() as client:
+            client.post(
+                f"/api/claims/{context.claim_id}/progress",
+                json={"message": f"{name}: {message.text}"},
+            ).raise_for_status()
+    return result
+
+
 class UsageCallback(BaseCallbackHandler):
     """Persist model usage reported with each provider reply."""
 
@@ -334,12 +377,22 @@ def work_claim(
     evaluation = (context or {}).get("evaluation", False)
     configuration = (context or {}).get("configuration")
     thread_id = thread_id or claim_id
+    with backend() as client:
+        claim = client.get(f"/api/claims/{claim_id}").json()
+    route = gateway.from_environment() or direct.from_environment()
+    tool_context = ClaimContext(
+        claim_id=claim_id,
+        policy_id=claim["policy_id"],
+        customer_id=claim["customer_id"],
+        route=route,
+    )
     model_name = (configuration or {}).get("model") or model_override() or DEFAULT_MODEL
     screening_name = model_override() or DEFAULT_MODEL
+    graph_configuration = {**(configuration or {}), "_tool_context": tool_context}
     graph = build_claim_graph(
         llm,
         thread_id,
-        configuration,
+        graph_configuration,
         UsageCallback(claim_id, run_id, model_name),
         UsageCallback(claim_id, run_id, screening_name),
     )
@@ -359,8 +412,6 @@ def work_claim(
         if callback
         else {},
     }
-    with backend() as client:
-        claim = client.get(f"/api/claims/{claim_id}").json()
     snapshot = graph.get_state(config)
 
     def invoke_and_record(state: ClaimState | Command | None):
@@ -372,7 +423,12 @@ def work_claim(
                 trace_name=f"{claim_id} {thread_id}",
                 tags=[tag for tag in (round_id, run_id) if tag],
             ):
-                return graph.invoke(state, config=config, durability="sync")
+                return graph.invoke(
+                    state,
+                    config=config,
+                    context=tool_context,
+                    durability="sync",
+                )
         finally:
             with backend() as client:
                 client.post(
@@ -413,6 +469,8 @@ def work_claim(
     result = invoke_and_record(initial)
     if result.get("__interrupt__"):
         return "Waiting for handler sign-off."
+    if result.get("status") == "waiting_for_signoff":
+        return "Waiting for handler sign-off."
     if evaluation:
         CHECKPOINTERS.delete(thread_id)
     return str(result["messages"][-1].content)
@@ -435,17 +493,17 @@ class ClaimGraphBuilder:
         screening_usage: UsageCallback | None = None,
     ) -> None:
         self.thread_id = thread_id
+        self.tool_context = (configuration or {}).get("_tool_context") or ClaimContext(
+            claim_id="",
+            policy_id="",
+            customer_id="",
+            route=gateway.from_environment() or direct.from_environment(),
+        )
         self.screening_usage = screening_usage
         self.screen = screening_model().with_structured_output(
             ClaimScreening, include_raw=True
         )
-        self.tools = [
-            get_claim_context,
-            search_reference,
-            read_reference_section,
-            calculate_payout,
-            record_progress,
-        ]
+        self.tools = list(CLAIM_TOOLS)
         self.model = llm.bind_tools(self.tools)
         self.decider = llm.with_structured_output(ClaimDecision)
         if claim_usage is not None:
@@ -599,26 +657,41 @@ class ClaimGraphBuilder:
             ]
         )
         decision = ClaimDecision.model_validate(decision)
-        with backend() as client:
-            response = client.post(
-                f"/api/claims/{state.get('claim_id', '')}/decision",
-                json=decision.model_dump(),
+        try:
+            claim = self.tool_context.route.call(
+                Target.APP,
+                "record_decision",
+                {
+                    "claim_id": state.get("claim_id", ""),
+                    **decision.model_dump(),
+                },
             )
-        if response.is_error:
+        except (Refused, GatewayRefused) as error:
             return {
                 "messages": [
-                    HumanMessage(
-                        content=f"Backend refusal: {response.text}. Correct and retry."
-                    )
+                    HumanMessage(content=f"{refusal(error)}. Correct and retry.")
                 ],
-                "error": response.text,
+                "error": str(error),
                 "model_calls": state.get("model_calls", 0) + 1,
             }
         return {
-            "decision": response.json()["decision"],
+            "decision": claim["decision"],
+            "status": claim["status"],
             "error": "",
             "model_calls": state.get("model_calls", 0) + 1,
         }
+
+    def route_tools(self, state: ClaimState) -> str:
+        """Finish a recorded decision, pay an eligible approval or resume the model."""
+        decision = state.get("decision")
+        if not decision:
+            return "agent"
+        status = state.get("status")
+        if decision.get("decision") == "approve" and status == "in_progress":
+            return "pay"
+        if status == "waiting_for_signoff":
+            return "approval"
+        return END
 
     def route_decision(self, state: ClaimState) -> str:
         """Pause held approvals, pay other approvals, or finish the claim."""
@@ -649,21 +722,30 @@ class ClaimGraphBuilder:
         return END if claim.get("paid_amount") is not None else "pay"
 
     def pay_node(self, state: ClaimState) -> dict:
-        """Record the approved payout through the backend exactly once."""
-        with backend() as client:
-            response = client.post(
-                f"/api/claims/{state.get('claim_id', '')}/pay",
-                json={"amount": state.get("decision", {}).get("payout", 0)},
+        """Pay the approved amount through the route, holding a Gateway refusal."""
+        claim_id = state.get("claim_id", "")
+        amount = state.get("decision", {}).get("payout", 0)
+        try:
+            claim = self.tool_context.route.call(
+                Target.APP, "pay_claim", {"claim_id": claim_id, "amount": amount}
             )
-        response.raise_for_status()
-        return {"error": ""}
+        except GatewayRefused as error:
+            claim = agent_api.hold_payment(claim_id, str(error))
+        return {"status": claim["status"], "error": ""}
 
     def build(self):
         """Compile the state graph with its Postgres checkpointer."""
-        builder = StateGraph(ClaimState)
+        builder = StateGraph(ClaimState, context_schema=ClaimContext)
         builder.add_node("security_check", self.security_check_node)
         builder.add_node("agent", self.agent_node)
-        builder.add_node("tools", ToolNode(self.tools, handle_tool_errors=Exception))
+        builder.add_node(
+            "tools",
+            ToolNode(
+                self.tools,
+                handle_tool_errors=refusal,
+                wrap_tool_call=record_tool_result,
+            ),
+        )
         builder.add_node("decide", self.decide_node)
         builder.add_node("approval", self.approval_node)
         builder.add_node("pay", self.pay_node)
@@ -672,7 +754,9 @@ class ClaimGraphBuilder:
             "security_check", self.route_security_check, ["agent", END]
         )
         builder.add_conditional_edges("agent", self.route_agent, ["tools", "decide"])
-        builder.add_edge("tools", "agent")
+        builder.add_conditional_edges(
+            "tools", self.route_tools, ["agent", "pay", "approval", END]
+        )
         builder.add_conditional_edges(
             "decide", self.route_decision, ["agent", "approval", "pay", END]
         )

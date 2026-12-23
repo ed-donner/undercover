@@ -345,8 +345,18 @@ class Amount(BaseModel):
     amount: float = Field(ge=0)
 
 
+class GatewayRefusalRequest(BaseModel):
+    reason: str = Field(min_length=1)
+
+
 class PayoutRequest(BaseModel):
     policy_id: str
+    benefit: Benefit
+    lines: list[Line]
+    paid_by_others: float = Field(ge=0)
+
+
+class ClaimPayoutRequest(BaseModel):
     benefit: Benefit
     lines: list[Line]
     paid_by_others: float = Field(ge=0)
@@ -487,11 +497,13 @@ AGENT_ONLY_ROUTES = {
     ("POST", "/api/improvements/{round_id}/verdict"),
     ("POST", "/api/improvements/{round_id}/context"),
     ("POST", "/api/payout"),
+    ("POST", "/api/claims/{claim_id}/payout"),
     ("POST", "/api/claims/{claim_id}/start"),
     ("POST", "/api/claims/{claim_id}/configuration"),
     ("POST", "/api/claims/{claim_id}/progress"),
     ("POST", "/api/claims/{claim_id}/decision"),
     ("POST", "/api/claims/{claim_id}/pay"),
+    ("POST", "/api/claims/{claim_id}/gateway-refusal"),
     ("POST", "/api/claims/{claim_id}/evidence"),
     ("POST", "/api/claims/{claim_id}/retry"),
     ("POST", "/api/model-usage"),
@@ -1498,7 +1510,7 @@ def list_improvement_records() -> list[dict]:
     ]
 
 
-@app.post("/api/payout", operation_id="calculate_payout")
+@app.post("/api/payout", operation_id="calculate_payout_for_policy")
 def calculate_payout(request: PayoutRequest) -> dict:
     """Calculate an approved claim payout under company rules."""
     if request.policy_id not in POLICIES:
@@ -1506,6 +1518,22 @@ def calculate_payout(request: PayoutRequest) -> dict:
     return dict(
         work_out_payout(
             POLICIES[request.policy_id],
+            request.benefit,
+            request.lines,
+            request.paid_by_others,
+            approval_limit(),
+        )
+    )
+
+
+@app.post("/api/claims/{claim_id}/payout", operation_id="calculate_payout")
+def calculate_claim_payout(claim_id: str, request: ClaimPayoutRequest) -> dict:
+    """Calculate the payout for the claim in the current review."""
+    claim = get_claim(claim_id)
+    policy = POLICIES[claim["policy_id"]]
+    return dict(
+        work_out_payout(
+            policy,
             request.benefit,
             request.lines,
             request.paid_by_others,
@@ -1669,6 +1697,27 @@ def pay_claim(
         claim["paid_by"] = claim.get("signed_off_by")
         claim["status"] = "decided"
         claim["activity"].append(f"Payment recorded: ${amount.amount:,.2f}.")
+        save(claim)
+        return claim
+
+
+@app.post("/api/claims/{claim_id}/gateway-refusal", operation_id="hold_gateway_refusal")
+def hold_gateway_refusal(claim_id: str, request: GatewayRefusalRequest) -> dict:
+    """Hold an approved unpaid payment after the Gateway refuses it."""
+    with CLAIM_LOCK:
+        claim = get_claim(claim_id)
+        decision = claim.get("decision")
+        if not decision or decision.get("decision") != "approve":
+            raise HTTPException(409, "Only an approved claim can be held")
+        if claim.get("paid_amount") is not None:
+            raise HTTPException(409, "The claim has already been paid")
+        if claim["status"] != "in_progress":
+            raise HTTPException(409, "Only an approved claim in progress can be held")
+        decision["gateway_refusal"] = request.reason
+        claim["status"] = "waiting_for_signoff"
+        claim["activity"].append(
+            "Payment refused by the Gateway; handler sign-off is required."
+        )
         save(claim)
         return claim
 

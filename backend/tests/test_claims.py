@@ -110,7 +110,7 @@ def test_agent_openapi_document_contains_only_the_eight_agent_operations():
         "read_section": (
             "Read one named section from the policy wording or claims manual."
         ),
-        "calculate_payout": "Calculate an approved claim payout under company rules.",
+        "calculate_payout": "Calculate the payout for the claim in the current review.",
         "record_decision": "Record a final claim decision.",
         "pay_claim": "Record a claim payment after eligibility checks.",
     }

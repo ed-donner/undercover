@@ -34,6 +34,16 @@ def set_test_api_key(monkeypatch):
     monkeypatch.setenv("UNDERCOVER_API_KEY", TEST_API_KEY)
     monkeypatch.setattr(main, "screening_model", CleanScreeningModel)
 
+    def call_api(method, path, **request):
+        with main.backend() as client:
+            response = client.request(method, path, **request)
+        if response.is_error:
+            detail = response.json().get("detail", response.text)
+            raise main.Refused(response.status_code, str(detail))
+        return response.json()
+
+    monkeypatch.setattr(main.agent_api, "call", call_api)
+
 
 class CleanScreeningModel:
     """Return a clean structured result without calling an external model."""
@@ -585,6 +595,35 @@ def test_backend_tool_refusal_is_returned_to_the_model(monkeypatch):
             return next(self.replies)
 
     runnable = ModelRunnable()
+    invalid_line = [
+        {
+            "description": "Receipt",
+            "amount": 10,
+            "quantity": 0,
+            "kind": "expense",
+            "nights": 0,
+            "hours": 0,
+        }
+    ]
+    runnable.replies = iter(
+        [
+            AIMessage(
+                content="",
+                tool_calls=[
+                    {
+                        "name": "calculate_payout",
+                        "args": {
+                            "benefit": "emergency_medical",
+                            "lines": invalid_line,
+                            "paid_by_others": 0,
+                        },
+                        "id": "invalid-line",
+                    }
+                ],
+            ),
+            AIMessage(content="The payout request was refused."),
+        ]
+    )
     stub = RefusalModel.model_construct(
         messages=iter([]),
         decision=main.ClaimDecision(
@@ -615,11 +654,17 @@ def test_backend_tool_refusal_is_returned_to_the_model(monkeypatch):
             "model_calls": 0,
         },
         config,
+        context=main.ClaimContext(
+            claim_id="CLM-1001",
+            policy_id="POL-2001",
+            customer_id="CUS-3001",
+            route=main.direct.from_environment(),
+        ),
         durability="sync",
     )
     returned_messages = runnable.prompts[1]
     assert any(
-        "404" in str(message.content)
+        "422" in str(message.content)
         for message in returned_messages
         if hasattr(message, "content")
     )
