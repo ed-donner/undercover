@@ -53,10 +53,10 @@ When `UNDERCOVER_MEMORY_ID` is set, attach `AgentCoreMemoryStore` from `langgrap
 
 Add `search_memory(query)` only to non-evaluation claim graphs when memory is configured. Search only `/customers/<customer id>`, return memory text, and omit the current claim's summary. Keep claim history as the authority for repeat-claim rules. Update claim instructions to name context and customer memory as sources, and the improver's tool list to name the new context tools. If saving fails, log a warning and preserve the decision; return memory search failures to the model as refusals.
 
-- [ ] Stand-in store tests verify the two correctly attributed events and their content are saved after a decision, with no story or document text.
-- [ ] Tests verify nothing is saved for a security-check referral or an evaluation copy, memory search is scoped to the current customer and omits the current claim summary, and the tool is absent when memory is unset or the run is an evaluation.
-- [ ] Tests verify a memory save failure leaves the decision intact with a warning and a search failure is returned as a refusal.
-- [ ] Stub-model integration tests verify the claim agent works through the direct route without a memory tool when `UNDERCOVER_MEMORY_ID` is unset. No live model calls occur before Phase 5.
+- [x] Stand-in store tests verify the two correctly attributed events and their content are saved after a decision, with no story or document text.
+- [x] Tests verify nothing is saved for a security-check referral or an evaluation copy, memory search is scoped to the current customer and omits the current claim summary, and the tool is absent when memory is unset or the run is an evaluation.
+- [x] Tests verify a memory save failure leaves the decision intact with a warning and a search failure is returned as a refusal.
+- [x] Stub-model integration tests verify the claim agent works through the direct route without a memory tool when `UNDERCOVER_MEMORY_ID` is unset. No live model calls occur before Phase 5.
 
 ## Phase 5: Claim activity, documentation and acceptance
 

@@ -3,12 +3,13 @@
 from dataclasses import dataclass
 from typing import Annotated, Any, Literal
 
-from langchain.tools import ToolRuntime, tool
+from langchain.tools import ToolException, ToolRuntime, tool
 from langchain_core.messages import ToolMessage
 from langgraph.types import Command
 from pydantic import StringConstraints
 
 from agent.json_text import as_json
+from agent.memory import search_customer_memory
 from agent.routes import Route, Target
 
 Query = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
@@ -138,6 +139,24 @@ def read_section(
         f"{answer.get('document_title', document)}, section {number}: "
         f"{answer.get('title', '')}",
     )
+
+
+@tool
+def search_memory(query: Query, runtime: ToolRuntime[ClaimContext]) -> str:
+    """Search earlier claim notes for this customer."""
+    store = runtime.store
+    if store is None:
+        raise ToolException("Customer memory is not configured.")
+    try:
+        memories = search_customer_memory(
+            store,
+            runtime.context.customer_id,
+            runtime.context.claim_id,
+            query,
+        )
+    except Exception as error:
+        raise ToolException(f"Customer memory search failed: {error}") from error
+    return as_json({"memories": memories})
 
 
 @tool

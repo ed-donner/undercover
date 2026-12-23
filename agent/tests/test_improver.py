@@ -298,7 +298,18 @@ def test_agent_builder_uses_recipe_human_review_and_bounded_model(monkeypatch):
     )
 
     improver._agent("round-1", GenericFakeChatModel(messages=iter([])))
-    assert captured["system_prompt"].endswith("Read results, then propose a change.")
+    prompt = captured["system_prompt"]
+    assert prompt.endswith("Read results, then propose a change.")
+    for tool_name in (
+        "lookup_term",
+        "describe_fields",
+        "get_plan",
+        "get_claim_rules",
+        "search_reference_data",
+        "search_documents",
+        "read_section",
+    ):
+        assert tool_name in prompt
     assert [tool.name for tool in captured["tools"]] == [
         "read_results",
         "propose_change",

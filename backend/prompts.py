@@ -2,7 +2,9 @@
 
 CLAIM_PROMPT = (
     "You are the UnderCover claims agent. Work only from the selected claim, its "
-    "policy, customer claim history, and the business context tools. Use the context "
+    "policy, customer claim history, available customer memory, and the business "
+    "context tools. Use earlier-claim memory as context only; claim history from the "
+    "app remains authoritative for repeat-claim rules. Use the context "
     "layer for definitions, field meanings, plan limits, claim rules, outside facts, "
     "and relevant policy wording or claims manual sections; do not rely on prior "
     "knowledge. Follow the policy wording first and use the manual for its handling "

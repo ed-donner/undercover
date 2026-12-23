@@ -1,11 +1,13 @@
 """The UnderCover claims agent and queue harness."""
 
 import json
+import logging
 import os
 import sys
 import threading
 import uuid
 from collections.abc import Callable
+from dataclasses import dataclass
 from time import monotonic
 from typing import Annotated, Any, Literal, TypedDict, cast
 
@@ -25,6 +27,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode
 from langgraph.prebuilt.tool_node import ToolCallRequest
+from langgraph.store.base import BaseStore
 from langgraph.types import Command, interrupt
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
@@ -33,8 +36,9 @@ from pydantic import BaseModel, Field, SecretStr, ValidationError
 from agent import api as agent_api
 from agent import direct, gateway
 from agent.connection import Refused, backend_client
+from agent.memory import MemoryStore, configured_memory_store, save_claim_events
 from agent.routes import GatewayRefused, Target
-from agent.tools import CLAIM_TOOLS, TARGETS, ClaimContext
+from agent.tools import CLAIM_TOOLS, TARGETS, ClaimContext, search_memory
 from backend.prompts import CLAIM_PROMPT
 
 BACKEND_URL = os.getenv("UNDERCOVER_BACKEND", "http://localhost:8000")
@@ -43,6 +47,7 @@ DEFAULT_MODEL = "openai/gpt-6-luna"
 MAX_MODEL_CALLS = 30
 CLAIM_ARGUMENT_COUNT = 2
 SYSTEM_PROMPT = CLAIM_PROMPT
+logger = logging.getLogger(__name__)
 
 
 class ClaimDecision(BaseModel):
@@ -86,6 +91,16 @@ class WorkContext(TypedDict, total=False):
     evaluation: bool
     configuration: dict
     round_id: str | None
+
+
+@dataclass
+class GraphOptions:
+    """Optional configuration and services for one claim graph."""
+
+    configuration: dict | None = None
+    claim_usage: "UsageCallback | None" = None
+    screening_usage: "UsageCallback | None" = None
+    memory_store: MemoryStore | None = None
 
 
 class CheckpointerFactory:
@@ -395,12 +410,22 @@ def work_claim(
     model_name = (configuration or {}).get("model") or model_override() or DEFAULT_MODEL
     screening_name = model_override() or DEFAULT_MODEL
     graph_configuration = {**(configuration or {}), "_tool_context": tool_context}
+    try:
+        memory_store = configured_memory_store(evaluation)
+    except Exception:
+        logger.warning(
+            "Could not initialize customer memory for %s", claim_id, exc_info=True
+        )
+        memory_store = None
     graph = build_claim_graph(
         llm,
         thread_id,
-        graph_configuration,
-        UsageCallback(claim_id, run_id, model_name),
-        UsageCallback(claim_id, run_id, screening_name),
+        GraphOptions(
+            configuration=graph_configuration,
+            claim_usage=UsageCallback(claim_id, run_id, model_name),
+            screening_usage=UsageCallback(claim_id, run_id, screening_name),
+            memory_store=memory_store,
+        ),
     )
     callback = tracing_callback(claim_id, thread_id, run_id, round_id)
     callbacks: list[BaseCallbackHandler] = (
@@ -494,28 +519,31 @@ class ClaimGraphBuilder:
         self,
         llm: BaseChatModel,
         thread_id: str,
-        configuration: dict | None = None,
-        claim_usage: UsageCallback | None = None,
-        screening_usage: UsageCallback | None = None,
+        options: GraphOptions | None = None,
     ) -> None:
         self.thread_id = thread_id
-        self.tool_context = (configuration or {}).get("_tool_context") or ClaimContext(
+        options = options or GraphOptions()
+        configuration = options.configuration or {}
+        self.tool_context = configuration.get("_tool_context") or ClaimContext(
             claim_id="",
             policy_id="",
             customer_id="",
             route=gateway.from_environment() or direct.from_environment(),
         )
-        self.screening_usage = screening_usage
+        self.screening_usage = options.screening_usage
+        self.memory_store = options.memory_store
         self.screen = screening_model().with_structured_output(
             ClaimScreening, include_raw=True
         )
         self.tools = list(CLAIM_TOOLS)
+        if self.memory_store is not None:
+            self.tools.append(search_memory)
         self.model = llm.bind_tools(self.tools)
         self.decider = llm.with_structured_output(ClaimDecision)
-        if claim_usage is not None:
-            self.model = self.model.with_config(callbacks=[claim_usage])
-            self.decider = self.decider.with_config(callbacks=[claim_usage])
-        instructions = (configuration or {}).get("instructions", CLAIM_PROMPT)
+        if options.claim_usage is not None:
+            self.model = self.model.with_config(callbacks=[options.claim_usage])
+            self.decider = self.decider.with_config(callbacks=[options.claim_usage])
+        instructions = configuration.get("instructions", CLAIM_PROMPT)
         self.system_message = SystemMessage(content=instructions)
 
     def security_check_node(self, state: ClaimState) -> dict:
@@ -695,28 +723,52 @@ class ClaimGraphBuilder:
         }
 
     def route_tools(self, state: ClaimState) -> str:
-        """Finish a recorded decision, pay an eligible approval or resume the model."""
+        """Save a recorded decision or resume the model after other tools."""
         decision = state.get("decision")
         if not decision:
             return "agent"
-        status = state.get("status")
-        if decision.get("decision") == "approve" and status == "in_progress":
-            return "pay"
-        if status == "waiting_for_signoff":
-            return "approval"
-        return END
+        return "save_memory"
 
     def route_decision(self, state: ClaimState) -> str:
-        """Pause held approvals, pay other approvals, or finish the claim."""
-        if state.get("evaluation"):
-            return END
+        """Save a successful structured decision or retry a refusal."""
         if state.get("error"):
             return "agent" if state.get("model_calls", 0) < MAX_MODEL_CALLS else END
-        with backend() as client:
-            claim = client.get(f"/api/claims/{state.get('claim_id', '')}").json()
-        if claim.get("status") == "waiting_for_signoff":
+        return "save_memory" if state.get("decision") else END
+
+    def save_memory_node(self, state: ClaimState) -> dict:
+        """Save the approved memory fields without risking the app decision."""
+        if (
+            self.memory_store is None
+            or state.get("evaluation")
+            or state.get("security_flagged")
+        ):
+            return {}
+        claim_id = state.get("claim_id", "")
+        try:
+            with backend() as client:
+                response = client.get(f"/api/claims/{claim_id}")
+                response.raise_for_status()
+                claim = response.json()
+            decision = claim.get("decision") or {}
+            if decision.get("decided_by") == "Security check":
+                return {}
+            save_claim_events(self.memory_store, claim)
+        except Exception:
+            logger.warning(
+                "Could not save customer memory for %s", claim_id, exc_info=True
+            )
+        return {}
+
+    def route_after_memory(self, state: ClaimState) -> str:
+        """Continue to handler sign-off, payment or the end of a decision."""
+        if state.get("status") == "waiting_for_signoff":
             return "approval"
-        return "pay" if claim.get("decision", {}).get("decision") == "approve" else END
+        if (
+            state.get("decision", {}).get("decision") == "approve"
+            and state.get("status") == "in_progress"
+        ):
+            return "pay"
+        return END
 
     def approval_node(self, state: ClaimState) -> dict:
         """Wait for handler sign-off before continuing to payment."""
@@ -760,6 +812,7 @@ class ClaimGraphBuilder:
             ),
         )
         builder.add_node("decide", self.decide_node)
+        builder.add_node("save_memory", self.save_memory_node)
         builder.add_node("approval", self.approval_node)
         builder.add_node("pay", self.pay_node)
         builder.add_edge(START, "security_check")
@@ -768,32 +821,34 @@ class ClaimGraphBuilder:
         )
         builder.add_conditional_edges("agent", self.route_agent, ["tools", "decide"])
         builder.add_conditional_edges(
-            "tools", self.route_tools, ["agent", "pay", "approval", END]
+            "tools", self.route_tools, ["agent", "save_memory"]
         )
         builder.add_conditional_edges(
-            "decide", self.route_decision, ["agent", "approval", "pay", END]
+            "decide", self.route_decision, ["agent", "save_memory", END]
+        )
+        builder.add_conditional_edges(
+            "save_memory", self.route_after_memory, ["approval", "pay", END]
         )
         builder.add_conditional_edges(
             "approval", self.route_after_approval, ["pay", END]
         )
         builder.add_edge("pay", END)
-        return builder.compile(checkpointer=checkpointer(self.thread_id))
+        return builder.compile(
+            checkpointer=checkpointer(self.thread_id),
+            store=cast(BaseStore | None, self.memory_store),
+        )
 
 
 def build_claim_graph(
     llm: BaseChatModel,
     thread_id: str | None = None,
-    configuration: dict | None = None,
-    claim_usage: UsageCallback | None = None,
-    screening_usage: UsageCallback | None = None,
+    options: GraphOptions | None = None,
 ):
     """Build a checkpointer-backed claim workflow graph."""
     return ClaimGraphBuilder(
         llm,
         thread_id or str(uuid.uuid4()),
-        configuration,
-        claim_usage,
-        screening_usage,
+        options,
     ).build()
 
 

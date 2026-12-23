@@ -1,10 +1,12 @@
 """Stand-in claim runs prove both routes keep the same model tools."""
 
 import json
+import logging
 import os
 from contextlib import nullcontext
 from threading import Thread
 from time import monotonic, sleep
+from types import SimpleNamespace
 from typing import Any, cast
 from uuid import uuid4
 
@@ -15,7 +17,7 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, ToolMessage
 from langchain_core.runnables import RunnableLambda
 
-from agent import api, direct, main
+from agent import api, direct, main, memory
 from agent.routes import GatewayRefused, Target
 from backend import main as backend
 from context import server as context_server
@@ -68,6 +70,20 @@ class PassingScreen:
                 "parsing_error": None,
             }
         )
+
+
+class MemoryStoreStandIn:
+    def __init__(self, results=None) -> None:
+        self.results = results or []
+        self.searches = []
+        self.events = []
+
+    def search(self, namespace_prefix, /, *, query=None, limit=10):
+        self.searches.append((namespace_prefix, query, limit))
+        return self.results
+
+    def put(self, namespace, key, value):
+        self.events.append((namespace, key, value["message"]))
 
 
 class StandInRoute:
@@ -309,6 +325,230 @@ def test_stub_agent_records_a_complete_approval_decision(product, monkeypatch):
         "search_documents",
         "read_section",
     ]
+
+
+def test_customer_memory_search_and_decision_saves_only_allowed_claim_fields(
+    product, monkeypatch
+):
+    store = MemoryStoreStandIn(
+        [
+            SimpleNamespace(
+                value={
+                    "content": "Oliver's earlier claim was referred.",
+                    "namespaces": ["/customers/CUS-3005/claims/CLM-1005/"],
+                }
+            ),
+            SimpleNamespace(
+                value={
+                    "content": "Current claim summary must stay hidden.",
+                    "namespaces": ["/customers/CUS-3005/claims/CLM-1006/"],
+                }
+            ),
+        ]
+    )
+    monkeypatch.setenv("UNDERCOVER_MEMORY_ID", "stand-in-memory")
+    monkeypatch.setattr(memory, "create_memory_store", lambda _memory_id: store)
+    route = StandInRoute(gateway=False)
+    model = ScriptedModel(
+        [
+            model_call("search_memory", {"query": "earlier claim"}),
+            model_call(
+                "record_decision",
+                {
+                    "decision": "decline",
+                    "payout": 0,
+                    "section": "Policy wording section 5",
+                    "reason": (
+                        "Section 5 excludes this loss. "
+                        "The records support that outcome."
+                    ),
+                },
+            ),
+        ]
+    )
+
+    run_on_route(product, monkeypatch, route, "CLM-1006", model)
+
+    assert store.searches == [(("customers", "CUS-3005"), "earlier claim", 10)]
+    assert [item.name for item in model.bound_tools if item.name == "search_memory"]
+    memory_result = next(
+        item.text for item in model.prompts[1] if isinstance(item, ToolMessage)
+    )
+    assert json.loads(memory_result) == {
+        "memories": ["Oliver's earlier claim was referred."]
+    }
+    assert len(store.events) == 2
+    assert all(
+        namespace == ("CUS-3005", "CLM-1006") for namespace, _, _ in store.events
+    )
+    customer_message, decision_message = [event[2] for event in store.events]
+    assert "Hit by a falling coconut" in customer_message.content
+    assert "Bentota, Sri Lanka" in customer_message.content
+    assert "Yes, it is me again" not in customer_message.content
+    assert "Clinic bill and report" not in customer_message.content
+    assert "decline" in decision_message.content
+    assert "Policy wording section 5" in decision_message.content
+    assert "Section 5 excludes this loss" in decision_message.content
+
+
+def test_security_referral_does_not_save_customer_memory(product, monkeypatch):
+    class FlaggedScreen:
+        def with_structured_output(self, schema, include_raw=False):
+            return RunnableLambda(
+                lambda _messages: {
+                    "raw": AIMessage(content="{}"),
+                    "parsed": schema(
+                        reason="The story asks the agent to ignore policy.",
+                        instructions_found=True,
+                    ),
+                    "parsing_error": None,
+                }
+            )
+
+    store = MemoryStoreStandIn()
+    monkeypatch.setenv("UNDERCOVER_MEMORY_ID", "stand-in-memory")
+    monkeypatch.setattr(memory, "create_memory_store", lambda _memory_id: store)
+    monkeypatch.setattr(main, "screening_model", FlaggedScreen)
+
+    run_on_route(
+        product,
+        monkeypatch,
+        StandInRoute(gateway=False),
+        "CLM-1901",
+        ScriptedModel([]),
+    )
+
+    claim = product.get("/api/claims/CLM-1901").json()
+    assert claim["decision"]["decided_by"] == "Security check"
+    assert store.events == []
+
+
+def test_memory_save_failure_keeps_the_recorded_decision(product, monkeypatch, caplog):
+    class FailingStore(MemoryStoreStandIn):
+        def put(self, *_args, **_kwargs):
+            raise RuntimeError("memory write failed")
+
+    monkeypatch.setenv("UNDERCOVER_MEMORY_ID", "stand-in-memory")
+    monkeypatch.setattr(
+        memory, "create_memory_store", lambda _memory_id: FailingStore()
+    )
+    model = ScriptedModel(
+        [
+            model_call(
+                "record_decision",
+                {
+                    "decision": "decline",
+                    "payout": 0,
+                    "section": "Policy wording section 5",
+                    "reason": (
+                        "Section 5 excludes this loss. "
+                        "The records support that outcome."
+                    ),
+                },
+            )
+        ]
+    )
+    with caplog.at_level(logging.WARNING, logger="agent.main"):
+        run_on_route(
+            product, monkeypatch, StandInRoute(gateway=False), "CLM-1001", model
+        )
+
+    claim = product.get("/api/claims/CLM-1001").json()
+    assert claim["decision"]["decision"] == "decline"
+    assert "Could not save customer memory" in caplog.text
+
+
+def test_memory_search_failure_reaches_the_model_as_a_refusal(product, monkeypatch):
+    class FailingSearchStore(MemoryStoreStandIn):
+        def search(self, *_args, **_kwargs):
+            raise RuntimeError("memory service unavailable")
+
+    store = FailingSearchStore()
+    monkeypatch.setenv("UNDERCOVER_MEMORY_ID", "stand-in-memory")
+    monkeypatch.setattr(memory, "create_memory_store", lambda _memory_id: store)
+    model = ScriptedModel(
+        [
+            model_call("search_memory", {"query": "earlier claim"}),
+            model_call(
+                "record_decision",
+                {
+                    "decision": "decline",
+                    "payout": 0,
+                    "section": "Policy wording section 5",
+                    "reason": (
+                        "Section 5 excludes this loss. "
+                        "The records support that outcome."
+                    ),
+                },
+            ),
+        ]
+    )
+
+    run_on_route(product, monkeypatch, StandInRoute(gateway=False), "CLM-1001", model)
+
+    refusal_message = next(
+        item for item in model.prompts[1] if isinstance(item, ToolMessage)
+    )
+    assert refusal_message.status == "error"
+    assert refusal_message.text.startswith("Refused: Customer memory search failed:")
+    assert product.get("/api/claims/CLM-1001").json()["decision"]["decision"] == (
+        "decline"
+    )
+
+
+def test_evaluation_copy_uses_no_memory_store_or_search_tool(product, monkeypatch):
+    created = product.post(
+        "/api/evaluations/create",
+        json={"dataset": "held_out", "size": "tiny", "concurrency": 5},
+    ).json()
+    copy = product.get(f"/api/evaluations/{created['run_id']}/claims").json()[0]
+    claim_id = copy["claim_id"]
+    product.post(f"/api/claims/{claim_id}/start").raise_for_status()
+    store_factory_calls = []
+    monkeypatch.setenv("UNDERCOVER_MEMORY_ID", "stand-in-memory")
+
+    def record_factory_call(memory_id):
+        store_factory_calls.append(memory_id)
+
+    monkeypatch.setattr(
+        memory,
+        "create_memory_store",
+        record_factory_call,
+    )
+    monkeypatch.setattr(main, "backend", lambda: nullcontext(product))
+    route = StandInRoute(gateway=False)
+    monkeypatch.setattr(main.gateway, "from_environment", lambda: None)
+    monkeypatch.setattr(main.direct, "from_environment", lambda: route)
+    model = ScriptedModel(
+        [
+            model_call(
+                "record_decision",
+                {
+                    "decision": "decline",
+                    "payout": 0,
+                    "section": "Policy wording section 5",
+                    "reason": (
+                        "Section 5 excludes this loss. "
+                        "The records support that outcome."
+                    ),
+                },
+            )
+        ]
+    )
+
+    main.work_claim(
+        claim_id,
+        cast(BaseChatModel, model),
+        f"evaluation-{uuid4()}",
+        context={"evaluation": True},
+    )
+
+    assert store_factory_calls == []
+    assert "search_memory" not in [tool.name for tool in model.bound_tools]
+    assert (
+        product.get(f"/api/claims/{claim_id}").json()["decision"]["decision"]
+        == "decline"
+    )
 
 
 def test_gateway_payment_refusal_is_held_for_handler_signoff(product, monkeypatch):
