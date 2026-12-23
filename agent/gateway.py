@@ -75,27 +75,7 @@ class Gateway:
 
     def call(self, target: Target, operation: str, inputs: dict[str, Any]) -> Any:
         """Call a Gateway tool and preserve Gateway policy refusals."""
-        if target == Target.CONTEXT and operation == "search_documents":
-            return {
-                "policy": self._search_app_document("policy", inputs),
-                "manual": self._search_app_document("manual", inputs),
-            }
-        if target == Target.CONTEXT and operation == "read_section":
-            document = inputs["document"]
-            source = {"policy_wording": "policy", "claims_manual": "manual"}[document]
-            return self._call_tool(
-                Target.APP,
-                operation,
-                {"source": source, "section": str(inputs["number"])},
-            )
         return self._call_tool(target, operation, inputs)
-
-    def _search_app_document(self, source: str, inputs: dict[str, Any]) -> Any:
-        """Bridge document search until the context target is deployed locally."""
-        answer = self._call_tool(
-            Target.APP, "search_documents", {"source": source, **inputs}
-        )
-        return answer["sections"]
 
     def _call_tool(self, target: Target, operation: str, inputs: dict[str, Any]) -> Any:
         """Call a named MCP operation and parse its JSON response."""

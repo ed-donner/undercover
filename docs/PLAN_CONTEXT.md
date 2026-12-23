@@ -27,13 +27,13 @@ Add a Lambda-compatible `context.server.handler` using files from the package an
 
 Update app seeding to load plans and both documents from `context/`, retaining document versions from front matter. Add `pyyaml` to the project and server dependency group if required by backend seeding. Leave the old `data/` source files intact but stop reading them. Remove the app's document search/read operations; the agent API document will contain the six remaining operations. Keep full document contents in the claim-agent instructions from the seeded documents table. Add the context service to the development startup.
 
-- [ ] Context tool tests read the actual files and verify all seven tools, source metadata, case-insensitive term matching, the unknown-term list, field descriptions, plan/rule lookup, all-word reference search, document search provenance and section reads, including a missing section.
-- [ ] Document tests verify numbered section titles and bodies are prepared once and front matter is not included as section content.
-- [ ] Lambda handler tests send Function URL events with a Function URL host twice in one process: `tools/list`, then a tool call; both return successful MCP responses.
-- [ ] Seeding tests verify plan rules and both document versions come from `context/`; app operations no longer read the corresponding `data/` files, and those legacy files remain unchanged.
-- [ ] Agent API document tests expect exactly the six app operations: `get_claim`, `get_policy`, `get_claim_history`, `calculate_payout`, `record_decision` and `pay_claim`; instruction tests confirm both documents are still appended from the documents table.
-- [ ] `npm run check:python` passes, and `npm run check:server` plus the new isolated context-group import check pass without `.env`.
-- [ ] With `npm run dev` running on the direct route, a stub-model agent integration test calls context-backed tools and receives answers from the local context service without external model calls.
+- [x] Context tool tests read the actual files and verify all seven tools, source metadata, case-insensitive term matching, the unknown-term list, field descriptions, plan/rule lookup, all-word reference search, document search provenance and section reads, including a missing section.
+- [x] Document tests verify numbered section titles and bodies are prepared once and front matter is not included as section content.
+- [x] Lambda handler tests send Function URL events with a Function URL host twice in one process: `tools/list`, then a tool call; both return successful MCP responses.
+- [x] Seeding tests verify plan rules and both document versions come from `context/`; app operations no longer read the corresponding `data/` files, and those legacy files remain unchanged.
+- [x] Agent API document tests expect exactly the six app operations: `get_claim`, `get_policy`, `get_claim_history`, `calculate_payout`, `record_decision` and `pay_claim`; instruction tests confirm both documents are still appended from the documents table.
+- [x] `npm run check:python` passes, and `npm run check:server` plus the new isolated context-group import check pass without `.env`.
+- [x] With the local context MCP service running on the direct route, a stub-model agent integration test calls context-backed tools and receives answers without external model calls.
 
 ## Phase 3: Complete decision records
 

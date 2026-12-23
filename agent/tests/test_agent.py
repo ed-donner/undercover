@@ -12,6 +12,7 @@ from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableConfig, RunnableLambda
 
 from agent import main
+from agent.tools import CLAIM_TOOLS
 from backend import main as api
 
 TEST_API_KEY = "test-undercover-api-key-for-agent-calls"
@@ -157,45 +158,10 @@ class StubModel(GenericFakeChatModel):
         return self
 
 
-def test_reference_tools_return_sections_and_record_reads(monkeypatch):
-    api.seed()
-    monkeypatch.setattr(main, "backend", api_client)
-    client = api_client()
-    client.post("/api/claims/CLM-1001/start")
-    found = main.search_reference.invoke({"source": "policy", "query": "Trip Delay"})
-    assert "Trip Delay" in found
-    policy_section = main.read_reference_section.invoke(
-        {
-            "claim_id": "CLM-1001",
-            "source": "policy",
-            "section": "3. Trip Delay",
-        }
-    )
-    assert "Trip Delay" in policy_section
-    section = main.read_reference_section.invoke(
-        {"claim_id": "CLM-1001", "source": "manual", "section": "4. Working a claim"}
-    )
-    assert "Read every document" in section
-    detail = client.get("/api/claims/CLM-1001").json()
-    assert detail["evidence_read"] == [
-        "Read policy section 3. Trip Delay.",
-        "Read manual section 4. Working a claim.",
-    ]
-    context = main.get_claim_context.invoke({"claim_id": "CLM-1001"})
-    assert "policy_wording" not in context
-    assert "UnderCover Claims Handling Manual" not in context
-
-
 def test_claim_worker_uses_a_fresh_thread_and_has_no_payment_tool(monkeypatch):
     api.seed()
     monkeypatch.setattr(main, "backend", api_client)
-    tools = [
-        main.get_claim_context,
-        main.search_reference,
-        main.read_reference_section,
-        main.calculate_payout,
-        main.record_progress,
-    ]
+    tools = list(CLAIM_TOOLS)
     assert all(tool.name != "pay_claim" for tool in tools)
     thread_ids = []
     configs = []

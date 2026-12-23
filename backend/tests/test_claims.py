@@ -89,7 +89,7 @@ def test_api_key_and_shared_read_authentication(monkeypatch):
     )
 
 
-def test_agent_openapi_document_contains_only_the_eight_agent_operations():
+def test_agent_openapi_document_contains_only_the_six_agent_operations():
     document = client.get("/api/agent/openapi.json").json()
     operations = {
         operation["operationId"]: operation
@@ -104,12 +104,6 @@ def test_agent_openapi_document_contains_only_the_eight_agent_operations():
         "get_claim": "Read the claim and its policy context.",
         "get_policy": "Read a policy and its plan.",
         "get_claim_history": "Read a customer's name, tenure and earlier claims.",
-        "search_documents": (
-            "Find relevant sections in the policy wording or claims manual."
-        ),
-        "read_section": (
-            "Read one named section from the policy wording or claims manual."
-        ),
         "calculate_payout": "Calculate the payout for the claim in the current review.",
         "record_decision": "Record a final claim decision.",
         "pay_claim": "Record a claim payment after eligibility checks.",
@@ -173,7 +167,7 @@ def test_health_queue_and_claim_context():
     detail = client.get("/api/claims/CLM-1001").json()
     assert detail["policy"]["policy_id"] == "POL-2001"
     assert detail["customer"]["previous_claims"]
-    assert "## 3. Trip Delay" in detail["policy_wording"]
+    assert "policy_wording" not in detail
     assert detail["decision"] is None
 
 
@@ -924,28 +918,24 @@ def test_tiny_evaluation_uses_isolated_copies_and_scores_from_private_labels():
     assert len(client.get("/api/claims").json()) == queue_count
 
 
-def test_reference_search_read_and_evidence_recording():
+def test_app_agent_api_no_longer_exposes_document_search_or_read():
     assert (
-        "4. Working a claim"
-        in client.get(
-            "/api/references/manual", params={"query": "Read every document"}
-        ).json()["sections"]
+        client.get("/api/references/manual", params={"query": "claim"}).status_code
+        == 404
     )
-    section = client.get(
-        "/api/references/manual/section", params={"section": "4. Working a claim"}
-    ).json()
-    assert "Read every document" in section["content"]
-    client.post("/api/claims/CLM-1001/start")
-    evidence = client.post(
-        "/api/claims/CLM-1001/evidence",
-        json={"message": "Read manual section 4. Working a claim."},
-    ).json()
-    assert evidence["evidence_read"] == ["Read manual section 4. Working a claim."]
+    assert (
+        client.get(
+            "/api/references/manual/section", params={"section": "4"}
+        ).status_code
+        == 404
+    )
 
 
 def test_instructions_expose_claim_prompt_only():
     instructions = client.get("/api/instructions").json()
     assert "claims manual" in instructions["claim_instructions"]
+    assert "## 1. Your plan" in instructions["claim_instructions"]
+    assert "## 1. Purpose and scope" in instructions["claim_instructions"]
     assert "queue_instructions" not in instructions
 
 

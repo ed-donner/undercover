@@ -1,18 +1,24 @@
 """Stand-in claim runs prove both routes keep the same model tools."""
 
 import json
+import os
 from contextlib import nullcontext
-from typing import Any
+from threading import Thread
+from time import monotonic, sleep
+from typing import Any, cast
 from uuid import uuid4
 
 import pytest
+import uvicorn
 from fastapi.testclient import TestClient
+from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, ToolMessage
 from langchain_core.runnables import RunnableLambda
 
-from agent import api, main
+from agent import api, direct, main
 from agent.routes import GatewayRefused, Target
 from backend import main as backend
+from context import server as context_server
 
 TEST_API_KEY = "test-undercover-api-key-for-agent-calls"
 HANDLER = {
@@ -75,7 +81,7 @@ class StandInRoute:
         if operation in self.refuse:
             raise GatewayRefused("Tool Execution Denied: stand-in policy")
         if target == Target.CONTEXT:
-            return {"sections": [], "sources": []}
+            return getattr(context_server, operation)(**inputs)
         if operation == "pay_claim" and inputs["amount"] > 1000:
             raise GatewayRefused("Tool Execution Denied: payment over $1,000")
         return getattr(api, operation)(**inputs)
@@ -179,6 +185,68 @@ def test_app_refusal_reaches_model_on_each_route(product, monkeypatch, through_g
     assert refusal.status == "error"
     assert "422" in refusal.text
     assert product.get("/api/claims/CLM-1001").json()["decision"]["decision"] == "refer"
+
+
+def test_stub_model_can_use_context_data_on_direct_route(product, monkeypatch):
+    service_url = os.getenv("UNDERCOVER_TEST_CONTEXT_URL")
+    local: uvicorn.Server | None = None
+    thread: Thread | None = None
+    if service_url is None:
+        local = uvicorn.Server(
+            uvicorn.Config(
+                context_server.build_server().streamable_http_app(),
+                host="127.0.0.1",
+                port=0,
+                log_level="error",
+            )
+        )
+        thread = Thread(target=local.run, daemon=True)
+        thread.start()
+    try:
+        if local is not None:
+            deadline = monotonic() + 10
+            while not local.started and monotonic() < deadline:
+                sleep(0.01)
+            assert local.started
+            port = local.servers[0].sockets[0].getsockname()[1]
+            service_url = f"http://127.0.0.1:{port}/mcp"
+        assert service_url is not None
+        monkeypatch.setenv("UNDERCOVER_CONTEXT", service_url)
+        monkeypatch.delenv("UNDERCOVER_GATEWAY_URL", raising=False)
+        monkeypatch.setattr(main.gateway, "from_environment", lambda: None)
+        monkeypatch.setattr(main.direct, "from_environment", direct.from_environment)
+        model = ScriptedModel(
+            [
+                model_call("lookup_term", {"term": "deductible"}),
+                model_call(
+                    "record_decision",
+                    {
+                        "decision": "refer",
+                        "payout": 0,
+                        "section": "Policy wording section 1",
+                        "reason": (
+                            "Section 1 defines the deductible. "
+                            "A handler should confirm it."
+                        ),
+                    },
+                ),
+            ]
+        )
+        product.post("/api/claims/CLM-1001/start").raise_for_status()
+        main.work_claim("CLM-1001", cast(BaseChatModel, model), f"context-{uuid4()}")
+    finally:
+        if local is not None:
+            local.should_exit = True
+        if thread is not None:
+            thread.join(timeout=5)
+    lookup_message = next(
+        item
+        for item in model.prompts[1]
+        if isinstance(item, ToolMessage) and item.name == "lookup_term"
+    )
+    assert "Deductible" in lookup_message.text
+    assert "glossary.yaml" in lookup_message.text
+    assert all(tool.name != "pay_claim" for tool in model.bound_tools)
     assert [tool.name for tool in model.bound_tools] == [
         "get_claim",
         "get_policy",

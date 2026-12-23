@@ -1,0 +1,77 @@
+"""Check the Lambda context package with only its dependency group installed."""
+
+import os
+import subprocess
+import sys
+import tempfile
+import tomllib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def run(command: list[str], *, cwd: Path, env: dict[str, str]) -> None:
+    """Run one command and raise if the isolated check fails."""
+    subprocess.run(command, cwd=cwd, env=env, check=True)
+
+
+def main() -> None:
+    """Create and discard an isolated context-only Python environment."""
+    pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    requirements = pyproject["dependency-groups"]["context"]
+    with tempfile.TemporaryDirectory(prefix="undercover-context-check-") as folder:
+        temporary = Path(folder)
+        requirements_path = temporary / "requirements.txt"
+        requirements_path.write_text("\n".join(requirements) + "\n", encoding="utf-8")
+        environment_path = temporary / "venv"
+        base_env = os.environ.copy()
+        for name in (
+            "DATABASE_URL",
+            "AWS_LAMBDA_FUNCTION_NAME",
+            "OPENROUTER_API_KEY",
+            "UNDERCOVER_API_KEY",
+        ):
+            base_env.pop(name, None)
+        run(
+            ["uv", "venv", "--python", sys.executable, str(environment_path)],
+            cwd=temporary,
+            env=base_env,
+        )
+        python = (
+            environment_path / "Scripts" / "python.exe"
+            if os.name == "nt"
+            else environment_path / "bin" / "python"
+        )
+        run(
+            [
+                "uv",
+                "pip",
+                "install",
+                "--python",
+                str(python),
+                "-r",
+                str(requirements_path),
+            ],
+            cwd=temporary,
+            env=base_env,
+        )
+        import_env = base_env.copy()
+        import_env["PYTHONPATH"] = str(ROOT)
+        import_env["PYTHONNOUSERSITE"] = "1"
+        import_env["PYTHONDONTWRITEBYTECODE"] = "1"
+        run(
+            [
+                str(python),
+                "-c",
+                "import sys; import context.server; "
+                "assert 'backend.main' not in sys.modules; "
+                "assert len(context.server.DATA['documents']) == 2; "
+                "print('context imports passed')",
+            ],
+            cwd=temporary,
+            env=import_env,
+        )
+
+
+if __name__ == "__main__":
+    main()

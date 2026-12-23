@@ -25,10 +25,6 @@ class Direct:
         """Send a call to its owning service."""
         if target == Target.APP:
             return getattr(api, operation)(**inputs)
-        if operation == "search_documents":
-            return api.search_documents(**inputs)
-        if operation == "read_section":
-            return api.read_section(**inputs)
         if self.context is None:
             url = os.getenv(CONTEXT_URL, LOCAL_CONTEXT)
             self.context = McpTools("The context layer", url)

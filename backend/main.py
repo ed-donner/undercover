@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from backend import judge
 from backend.auth import verify_supabase_token
+from backend.context_data import load_documents, load_plans
 from backend.database import create_database
 from backend.payout import Benefit, Line, work_out_payout
 from backend.prompts import CLAIM_PROMPT
@@ -36,8 +37,6 @@ POLICIES: dict[str, dict] = {}
 CUSTOMERS: dict[str, dict] = {}
 PLANS: dict[str, dict] = {}
 COMPANY: dict = {}
-WORDING = [""]
-MANUAL = [""]
 RUNS: dict[str, dict] = {}
 MIN_REASON_SENTENCES = 2
 MAX_REASON_SENTENCES = 3
@@ -148,7 +147,6 @@ def load_reference_data() -> None:
         ("claims", CLAIMS),
         ("policies", POLICIES),
         ("customers", CUSTOMERS),
-        ("plans", PLANS),
     ):
         target.clear()
         rows = json.loads((ROOT / "data" / f"{name}.json").read_text(encoding="utf-8"))
@@ -161,13 +159,13 @@ def load_reference_data() -> None:
             "plans": "plan",
         }[name]
         target.update({row[key]: row for row in rows})
+    PLANS.clear()
+    PLANS.update({row["plan"]: row for row in load_plans()})
     seed_security_records()
     COMPANY.clear()
     COMPANY.update(
         json.loads((ROOT / "data" / "company.json").read_text(encoding="utf-8"))
     )
-    WORDING[0] = (ROOT / "data" / "policy_wording.md").read_text(encoding="utf-8")
-    MANUAL[0] = (ROOT / "data" / "claims_manual.md").read_text(encoding="utf-8")
 
 
 def seed(reset: bool = True) -> None:
@@ -176,6 +174,22 @@ def seed(reset: bool = True) -> None:
     DB.execute(
         "CREATE TABLE IF NOT EXISTS claims (id TEXT PRIMARY KEY, payload TEXT NOT NULL)"
     )
+    DB.execute(
+        "CREATE TABLE IF NOT EXISTS documents (name TEXT PRIMARY KEY, "
+        "version TEXT NOT NULL, content TEXT NOT NULL, source TEXT NOT NULL)"
+    )
+    for name, document in load_documents().items():
+        DB.execute(
+            "INSERT INTO documents VALUES (?, ?, ?, ?) ON CONFLICT(name) DO UPDATE "
+            "SET version = excluded.version, content = excluded.content, "
+            "source = excluded.source",
+            (
+                name,
+                document["version"],
+                document["content"],
+                json.dumps(document["source"]),
+            ),
+        )
     DB.execute(
         "CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, payload TEXT NOT NULL, "
         "created_at TEXT NOT NULL)"
@@ -514,8 +528,6 @@ AGENT_ONLY_ROUTES = {
     ("POST", "/api/runs/stop-active"),
     ("POST", "/api/evaluations/create"),
     ("POST", "/api/evaluations/{evaluation_id}/clear"),
-    ("GET", "/api/references/{source}"),
-    ("GET", "/api/references/{source}/section"),
 }
 SHARED_READ_ROUTES = {
     ("GET", "/api/claims"),
@@ -604,7 +616,7 @@ def approval_limit() -> float:
 
 
 def current_configuration() -> dict:
-    """Read the configuration version currently assigned to new runs."""
+    """Read the assigned configuration with the seeded documents appended."""
     state = DB.execute(
         "SELECT current_version FROM configuration_state WHERE id = 1"
     ).fetchone()
@@ -614,7 +626,23 @@ def current_configuration() -> dict:
     ).fetchone()
     if row is None:
         raise RuntimeError("The current configuration version is missing")
-    return json.loads(row["payload"])
+    configuration = json.loads(row["payload"])
+    documents = {
+        row["name"]: row["content"]
+        for row in DB.execute("SELECT name, content FROM documents")
+    }
+    if set(documents) != {"policy_wording", "claims_manual"}:
+        raise RuntimeError("The policy wording and claims manual have not been seeded")
+    return {
+        **configuration,
+        "instructions": "\n\n".join(
+            [
+                configuration["instructions"],
+                documents["policy_wording"],
+                documents["claims_manual"],
+            ]
+        ),
+    }
 
 
 def configuration_for_run() -> dict:
@@ -811,7 +839,6 @@ def claim_detail(claim_id: str) -> dict:
         "policy": policy,
         "customer": CUSTOMERS[claim["customer_id"]],
         "plan": PLANS[policy["plan"]],
-        "policy_wording": WORDING[0],
     }
 
 
@@ -842,8 +869,6 @@ AGENT_OPERATION_IDS = {
     "get_claim",
     "get_policy",
     "get_claim_history",
-    "search_documents",
-    "read_section",
     "calculate_payout",
     "record_decision",
     "pay_claim",
@@ -875,7 +900,7 @@ def agent_openapi() -> dict:
 @app.get("/api/instructions", operation_id="get_instructions")
 def instructions(handler: Annotated[dict, Depends(get_handler)]) -> dict[str, str]:
     """Read the claim worker instructions."""
-    return {"claim_instructions": CLAIM_PROMPT}
+    return {"claim_instructions": current_configuration()["instructions"]}
 
 
 @app.get("/api/configuration/current", operation_id="get_current_configuration")
@@ -2237,26 +2262,6 @@ def score_evaluation(run: dict) -> dict:
         "run_seconds": run.get("run_seconds", 0),
     }
     return run
-
-
-@app.get("/api/references/{source}", operation_id="search_documents")
-def search_reference(source: Literal["policy", "manual"], query: str) -> dict:
-    """Find relevant sections in the policy wording or claims manual."""
-    document = WORDING[0] if source == "policy" else MANUAL[0]
-    sections = re.split(r"(?=^## )", document, flags=re.MULTILINE)
-    matches = [section for section in sections if query.lower() in section.lower()]
-    return {"sections": [section.splitlines()[0].lstrip("# ") for section in matches]}
-
-
-@app.get("/api/references/{source}/section", operation_id="read_section")
-def read_reference_section(source: Literal["policy", "manual"], section: str) -> dict:
-    """Read one named section from the policy wording or claims manual."""
-    document = WORDING[0] if source == "policy" else MANUAL[0]
-    sections = re.split(r"(?=^## )", document, flags=re.MULTILINE)
-    match = next((part for part in sections if part.startswith(f"## {section}")), None)
-    if match is None:
-        raise HTTPException(404, "Section not found")
-    return {"source": source, "section": section, "content": match}
 
 
 @app.post("/api/claims/{claim_id}/evidence", operation_id="record_evidence")
