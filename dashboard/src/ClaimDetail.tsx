@@ -1,4 +1,5 @@
 import { useResource } from "./api";
+import { PaymentControls } from "./PaymentControls";
 import { RecordView } from "./RecordView";
 import type { Activity, Claim, Json } from "./types";
 import { money, stateLabels } from "./types";
@@ -109,7 +110,11 @@ function ActivityView({ claimId }: Readonly<{ claimId: string }>) {
 }
 
 export function ClaimDetail({ claimId }: Readonly<{ claimId: string }>) {
-  const { value: claim, error } = useResource<Claim>(`/claims/${claimId}`);
+  const {
+    value: claim,
+    error,
+    update,
+  } = useResource<Claim>(`/claims/${claimId}`);
   return (
     <article className="detail" aria-label="Claim detail">
       {error && <p role="alert">{error}</p>}
@@ -126,6 +131,9 @@ export function ClaimDetail({ claimId }: Readonly<{ claimId: string }>) {
             </span>
           </header>
           <DecisionView claim={claim} />
+          {claim.decision?.outcome === "approve" && !claim.payment && (
+            <PaymentControls claim={claim} onUpdate={update} />
+          )}
           <ActivityView claimId={claimId} />
           <section className="panel">
             <h3>Claim evidence</h3>

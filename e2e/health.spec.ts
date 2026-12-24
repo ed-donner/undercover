@@ -1,6 +1,140 @@
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { expect, test } from "@playwright/test";
 
-test("the dashboard shows the backend is up", async ({ page }) => {
+const execute = promisify(execFile);
+const backend = "http://127.0.0.1:8001";
+
+function processClaim(
+  id: string,
+  payout: string,
+  outcome = "approve",
+  slow = false,
+) {
+  return execute(
+    "uv",
+    [
+      "run",
+      "-m",
+      "agent.tests.smoke",
+      id,
+      payout,
+      outcome,
+      ...(slow ? ["--slow"] : []),
+    ],
+    {
+      env: {
+        ...process.env,
+        BACKEND_URL: backend,
+        OPENROUTER_API_KEY: "stub-only",
+      },
+    },
+  );
+}
+
+test("queue, instructions and live stub-agent progress without refresh", async ({
+  page,
+}) => {
   await page.goto("/");
-  await expect(page.getByText("Backend: up")).toBeVisible();
+  await expect(page.getByRole("button", { name: /CLM-1001/ })).toBeVisible();
+  await page.getByRole("button", { name: "Agent instructions" }).click();
+  await expect(
+    page.getByRole("region", { name: "Agent instructions" }),
+  ).toContainText("policy wording alone");
+  await page.getByRole("button", { name: "Agent instructions" }).click();
+  await page.getByRole("button", { name: /CLM-1001/ }).click();
+  await expect(
+    page.getByRole("heading", { name: "Claim evidence" }),
+  ).toBeVisible();
+  const processing = processClaim("CLM-1001", "1000.00", "approve", true);
+  await expect(
+    page.getByText("The agent is working on this claim."),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("list", { name: "Claim activity" }),
+  ).toContainText("GET /api/claims/CLM-1001");
+  const result = await processing;
+  expect(result.stdout).toContain("CLM-1001: approve");
+  await expect(page.getByText("Paid $1,000.00 (simulated)")).toBeVisible();
+  await expect(page.getByRole("button", { name: /CLM-1001/ })).toContainText(
+    "Decided",
+  );
+  await expect(
+    page.getByRole("region", { name: "Payment controls" }),
+  ).toHaveCount(0);
+});
+
+test("larger approval blocks payment until handler sign-off", async ({
+  page,
+  request,
+}) => {
+  await processClaim("CLM-1002", "1000.01");
+  const blocked = await request.post(`${backend}/api/claims/CLM-1002/payment`, {
+    data: { amount: "1000.01" },
+  });
+  expect(blocked.status()).toBe(409);
+  await page.goto("/");
+  await page.getByRole("button", { name: /CLM-1002/ }).click();
+  const controls = page.getByRole("region", { name: "Payment controls" });
+  await expect(controls).toContainText("Handler sign-off required");
+  await expect(page.getByText("Unpaid")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Sign off and pay" }),
+  ).toBeDisabled();
+  await page.getByLabel("Eligible handler").selectOption("HND-01");
+  await page.getByRole("button", { name: "Sign off and pay" }).click();
+  await expect(page.getByText("Paid $1,000.01 (simulated)")).toBeVisible();
+  await expect(page.getByText(/Signed off by HND-01/)).toBeVisible();
+  const activity = await request.get(`${backend}/api/claims/CLM-1002/activity`);
+  const events = (await activity.json()) as { kind: string }[];
+  expect(events.filter((event) => event.kind === "payment")).toHaveLength(1);
+});
+
+for (const [id, outcome] of [
+  ["CLM-1003", "decline"],
+  ["CLM-1004", "refer"],
+]) {
+  test(`${outcome} has no payment controls`, async ({ page }) => {
+    await processClaim(id, "0.00", outcome);
+    await page.goto("/");
+    await page.getByRole("button", { name: new RegExp(id) }).click();
+    await expect(page.getByText(outcome, { exact: true })).toBeVisible();
+    await expect(page.getByText("Unpaid")).toBeVisible();
+    await expect(
+      page.getByRole("region", { name: "Payment controls" }),
+    ).toHaveCount(0);
+  });
+}
+
+test("failed sign-off and payment retry retain recorded sign-off", async ({
+  page,
+  request,
+}) => {
+  await processClaim("CLM-1005", "1100.00");
+  await page.goto("/");
+  await page.getByRole("button", { name: /CLM-1005/ }).click();
+  await page.getByLabel("Eligible handler").selectOption("HND-02");
+  await page.route(
+    "**/api/claims/CLM-1005/sign-off",
+    (route) =>
+      route.fulfill({ status: 409, json: { detail: "Test sign-off failure" } }),
+    { times: 1 },
+  );
+  await page.getByRole("button", { name: "Sign off and pay" }).click();
+  await expect(page.getByRole("alert")).toContainText("409");
+  await page.route(
+    "**/api/claims/CLM-1005/payment",
+    (route) =>
+      route.fulfill({ status: 503, json: { detail: "Test payment failure" } }),
+    { times: 1 },
+  );
+  await page.getByRole("button", { name: "Sign off and pay" }).click();
+  await expect(page.getByRole("alert")).toContainText("503");
+  await expect(page.getByText(/Signed off by HND-02/)).toBeVisible();
+  await page.getByRole("button", { name: "Retry payment" }).click();
+  await expect(page.getByText("Paid $1,100.00 (simulated)")).toBeVisible();
+  const activity = await request.get(`${backend}/api/claims/CLM-1005/activity`);
+  const events = (await activity.json()) as { kind: string }[];
+  expect(events.filter((event) => event.kind === "sign_off")).toHaveLength(1);
+  expect(events.filter((event) => event.kind === "payment")).toHaveLength(1);
 });

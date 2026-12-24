@@ -45,8 +45,11 @@ def test_run_reads_evidence_and_saves_outcomes(api, outcome, payout):
 
 @pytest.mark.parametrize("try_payment", [False, True])
 def test_large_approval_is_unpaid_and_no_signoff_tool(api, try_payment):
-    stub = scripted("1000.01", try_large_payment=try_payment)
+    stub = scripted("1000.01")
     if try_payment:
+        messages = list(stub.messages)
+        messages.insert(-1, call("pay_claim", {"amount": "1000.01"}, 99))
+        stub.messages = iter(messages)
         with pytest.raises(httpx.HTTPStatusError):
             main.run("CLM-1001", "thread-1", stub)
     else:

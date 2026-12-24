@@ -88,11 +88,11 @@ Use isolated SQLite databases and stub-agent fixtures for end-to-end tests so th
 
 Success criteria:
 
-- [ ] Playwright tests cover queue → claim → completed decision, instructions, and activity arriving while a stub agent works a claim against the real backend.
-- [ ] A $1,000.01 approved fixture appears as waiting for sign-off and unpaid. A direct payment API request fails before sign-off; selecting an eligible handler, signing off and paying shows the recorded handler and exactly one successful payment.
-- [ ] End-to-end tests cover a $1,000 approval paid without sign-off, a decline and a referral without payment controls, failed sign-off, and a payment failure followed by a successful retry.
-- [ ] Use the Playwright MCP server to verify the sign-off flow, pending/error feedback and final payment state in the browser. Confirm activity and queue changes appear without manual refresh.
-- [ ] `npm run check` passes all Python, TypeScript and Playwright checks without weakening rules or coverage thresholds.
+- [x] Playwright tests cover queue → claim → completed decision, instructions, and activity arriving while a stub agent works a claim against the real backend.
+- [x] A $1,000.01 approved fixture appears as waiting for sign-off and unpaid. A direct payment API request fails before sign-off; selecting an eligible handler, signing off and paying shows the recorded handler and exactly one successful payment.
+- [x] End-to-end tests cover a $1,000 approval paid without sign-off, a decline and a referral without payment controls, failed sign-off, and a payment failure followed by a successful retry.
+- [x] Use the Playwright MCP server to verify the sign-off flow, pending/error feedback and final payment state in the browser. Confirm activity and queue changes appear without manual refresh.
+- [x] `npm run check` passes all Python, TypeScript and Playwright checks without weakening rules or coverage thresholds.
 
 ## Phase 6 — Verify the pilot and document the handover
 

@@ -29,14 +29,15 @@ def call(name, args, index):
 def scripted(
     payout="420.00",
     outcome="approve",
+    *,
     calculation="245 + 95 + 80 = 420.00",
     references=None,
-    try_large_payment=False,
+    claim_number=1001,
 ):
     steps = [
         ("get_claim", {}),
-        ("get_policy", {"policy_id": "POL-2001"}),
-        ("get_customer", {"customer_id": "CUS-3001"}),
+        ("get_policy", {"policy_id": f"POL-{claim_number + 1000}"}),
+        ("get_customer", {"customer_id": f"CUS-{claim_number + 2000}"}),
         ("get_plans", {}),
         ("get_policy_wording", {}),
         (
@@ -53,7 +54,7 @@ def scripted(
             },
         ),
     ]
-    if outcome == "approve" and (Decimal(payout) <= 1000 or try_large_payment):
+    if outcome == "approve" and Decimal(payout) <= 1000:
         steps.append(("pay_claim", {"amount": payout}))
     messages = [call(name, args, i) for i, (name, args) in enumerate(steps)]
     messages.append(AIMessage(content="Processing complete."))

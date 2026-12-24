@@ -429,3 +429,31 @@ footer {
     overflow-y: auto;
   }
 }
+.payment-controls {
+  background: #fff0cb;
+}
+.payment-controls label {
+  display: block;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.payment-controls select {
+  display: block;
+  width: 100%;
+  padding: 0.65rem;
+  border: 1px solid #627e87;
+  border-radius: 0.5rem;
+  background: white;
+  margin: 0.4rem 0 1rem;
+  color: #073b4c;
+}
+.primary {
+  background: #06d6a0;
+  border: 0;
+  border-radius: 0.6rem;
+  padding: 0.7rem 1rem;
+  font-weight: 700;
+}
+.payment-controls .muted {
+  margin: 0.8rem 0 0;
+}
