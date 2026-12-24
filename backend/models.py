@@ -24,7 +24,7 @@ class Decision(Input):
     payout: Money
     calculation: str = Field(min_length=1)
     explanation: str = Field(min_length=1)
-    policy_references: list[int] = Field(min_length=1)
+    policy_references: list[Annotated[int, Field(ge=1, le=12)]] = Field(min_length=1)
 
 
 class SignOff(Input):

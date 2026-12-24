@@ -41,14 +41,14 @@ Intended operations: `GET /api/claims`, `GET /api/claims/{claim_id}`, `GET /api/
 
 Success criteria:
 
-- [ ] `GET /api/health` still returns HTTP 200 with `{"status":"ok"}`; `GET /api/claims` returns 25 claims in source order, initially `waiting`.
-- [ ] Detail and related-record calls return the full story, itemized amounts, document text, policy/trip/add-ons, customer history and policy wording. Unknown IDs return 404.
-- [ ] OpenAPI tests verify unique operation IDs, one-line route docstrings and required inputs for every operation; no endpoint exposes arbitrary filesystem paths or evaluation data.
-- [ ] API tests show waiting → in progress → decided for decline, refer and approvals up to $1,000; an approval over $1,000 moves to waiting for sign-off with no payment recorded.
-- [ ] Payment tests cover $999.99, $1,000.00 and $1,000.01. The first two approved amounts can be paid; the third returns a workflow conflict until valid sign-off, with no balance or payment change on failure.
-- [ ] Unknown or ineligible handlers cannot sign off. An eligible handler's sign-off records the handler, time, decision and amount; the claim becomes decided and the separate payment operation can then succeed.
-- [ ] Tests reject payment before approval, payment on declined/referred claims, mismatched amounts and duplicate payment. Duplicate starts or decisions cannot replace an existing run, decision or sign-off, and competing payment requests cannot create two payments.
-- [ ] Activity is persisted in order for each transition, and failed mutations leave state unchanged. `npm run check:python` passes.
+- [x] `GET /api/health` still returns HTTP 200 with `{"status":"ok"}`; `GET /api/claims` returns 25 claims in source order, initially `waiting`.
+- [x] Detail and related-record calls return the full story, itemized amounts, document text, policy/trip/add-ons, customer history and policy wording. Unknown IDs return 404.
+- [x] OpenAPI tests verify unique operation IDs, one-line route docstrings and required inputs for every operation; no endpoint exposes arbitrary filesystem paths or evaluation data.
+- [x] API tests show waiting → in progress → decided for decline, refer and approvals up to $1,000; an approval over $1,000 moves to waiting for sign-off with no payment recorded.
+- [x] Payment tests cover $999.99, $1,000.00 and $1,000.01. The first two approved amounts can be paid; the third returns a workflow conflict until valid sign-off, with no balance or payment change on failure.
+- [x] Unknown or ineligible handlers cannot sign off. An eligible handler's sign-off records the handler, time, decision and amount; the claim becomes decided and the separate payment operation can then succeed.
+- [x] Tests reject payment before approval, payment on declined/referred claims, mismatched amounts and duplicate payment. Duplicate starts or decisions cannot replace an existing run, decision or sign-off, and competing payment requests cannot create two payments.
+- [x] Activity is persisted in order for each transition, and failed mutations leave state unchanged. `npm run check:python` passes.
 
 ## Phase 3 — Make the agent work one claim and the waiting queue
 
