@@ -2,6 +2,7 @@
 
 import difflib
 import json
+import logging
 import os
 import re
 import secrets
@@ -42,6 +43,7 @@ COMPANY: dict = {}
 RUNS: dict[str, dict] = {}
 MIN_REASON_SENTENCES = 2
 MAX_REASON_SENTENCES = 3
+logger = logging.getLogger(__name__)
 
 
 def seed_improvement_state(reset: bool) -> None:
@@ -1823,6 +1825,7 @@ def record_decision(claim_id: str, decision: Decision) -> dict:
 @app.post("/api/claims/{claim_id}/signoff", operation_id="sign_off_claim")
 def sign_off(
     claim_id: str,
+    background_tasks: BackgroundTasks,
     handler: Annotated[dict, Depends(get_handler)],
 ) -> dict:
     """Record handler sign-off and pay an approved claim."""
@@ -1863,7 +1866,23 @@ def sign_off(
             ),
         )
         save(claim)
+        background_tasks.add_task(notify_agent_resume, claim_id)
         return claim
+
+
+def notify_agent_resume(claim_id: str) -> None:
+    """Ask the agent to finish a signed-off claim without risking its payment."""
+    url = os.getenv("UNDERCOVER_AGENT", "http://127.0.0.1:8002")
+    try:
+        httpx.post(
+            f"{url.rstrip('/')}/claims/{claim_id}/resume", timeout=10
+        ).raise_for_status()
+    except httpx.HTTPError:
+        logger.warning(
+            "Claim %s was signed off and paid, but the agent could not be resumed",
+            claim_id,
+            exc_info=True,
+        )
 
 
 @app.post("/api/claims/{claim_id}/pay", operation_id="pay_claim")

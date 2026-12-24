@@ -457,6 +457,7 @@ def work_claim(
     llm: BaseChatModel,
     thread_id: str | None = None,
     context: WorkContext | None = None,
+    resume_only: bool = False,
 ) -> str:
     """Run an isolated worker for a claim already moved into review."""
     run_id = (context or {}).get("run_id")
@@ -515,6 +516,8 @@ def work_claim(
         else {},
     }
     snapshot = graph.get_state(config)
+    if resume_only and not snapshot.interrupts:
+        raise Refused(409, "Claim is not paused for a handler response")
 
     def invoke_and_record(state: ClaimState | Command | None):
         """Run one active graph interval and record its time, including failures."""
@@ -581,6 +584,19 @@ def work_claim(
 def checkpointer(thread_id: str):
     """Return a durable Postgres saver or an in-memory saver for local tests."""
     return CHECKPOINTERS.get(thread_id)
+
+
+def claim_is_paused(
+    claim_id: str, thread_id: str, configuration: dict | None = None
+) -> bool:
+    """Check the saved claim thread before accepting a handler resume."""
+    graph = build_claim_graph(
+        model(configuration),
+        thread_id,
+        GraphOptions(configuration=configuration),
+    )
+    snapshot = graph.get_state({"configurable": {"thread_id": thread_id}})
+    return bool(snapshot.interrupts)
 
 
 class ClaimGraphBuilder:
@@ -821,13 +837,20 @@ class ClaimGraphBuilder:
         decision = state.get("decision")
         if not decision:
             return "agent"
-        return "save_memory"
+        return self.route_decision(state)
 
     def route_decision(self, state: ClaimState) -> str:
         """Save a successful structured decision or retry a refusal."""
         if state.get("error"):
             return "agent" if state.get("model_calls", 0) < MAX_MODEL_CALLS else END
-        return "save_memory" if state.get("decision") else END
+        if not state.get("decision"):
+            return END
+        if state.get("evaluation"):
+            return "save_memory"
+        decision = state.get("decision") or {}
+        if decision.get("decision") == "approve":
+            return "approval" if state.get("status") == "waiting_for_signoff" else "pay"
+        return "save_memory"
 
     def save_memory_node(self, state: ClaimState) -> dict:
         """Save the approved memory fields without risking the app decision."""
@@ -864,8 +887,6 @@ class ClaimGraphBuilder:
 
     def route_after_memory(self, state: ClaimState) -> str:
         """Continue to handler sign-off, payment or the end of a decision."""
-        if state.get("status") == "waiting_for_signoff":
-            return "approval"
         if (
             state.get("decision", {}).get("decision") == "approve"
             and state.get("status") == "in_progress"
@@ -881,13 +902,19 @@ class ClaimGraphBuilder:
                 "decision": state.get("decision"),
             }
         )
-        return {"handler": answer["handler"]}
-
-    def route_after_approval(self, state: ClaimState) -> str:
-        """Finish if backend sign-off already recorded the payment."""
         with backend() as client:
             claim = client.get(f"/api/claims/{state.get('claim_id', '')}").json()
-        return END if claim.get("paid_amount") is not None else "pay"
+        return {
+            "handler": answer.get("handler", claim.get("signed_off_by", "Handler")),
+            "status": claim.get("status", state.get("status", "")),
+            "decision": claim.get("decision", state.get("decision", {})),
+        }
+
+    def route_after_approval(self, state: ClaimState) -> str:
+        """Save memory after backend sign-off has recorded payment."""
+        with backend() as client:
+            claim = client.get(f"/api/claims/{state.get('claim_id', '')}").json()
+        return "save_memory" if claim.get("paid_amount") is not None else "pay"
 
     def pay_node(self, state: ClaimState) -> dict:
         """Pay the approved amount through the route, holding a Gateway refusal."""
@@ -900,6 +927,14 @@ class ClaimGraphBuilder:
         except GatewayRefused as error:
             claim = agent_api.hold_payment(claim_id, str(error))
         return {"status": claim["status"], "error": ""}
+
+    def route_after_payment(self, state: ClaimState) -> str:
+        """Pause a payment held by the Gateway for a handler's decision."""
+        return (
+            "approval"
+            if state.get("status") == "waiting_for_signoff"
+            else "save_memory"
+        )
 
     def build(self):
         """Compile the state graph with its Postgres checkpointer."""
@@ -924,18 +959,24 @@ class ClaimGraphBuilder:
         )
         builder.add_conditional_edges("agent", self.route_agent, ["tools", "decide"])
         builder.add_conditional_edges(
-            "tools", self.route_tools, ["agent", "save_memory"]
+            "tools",
+            self.route_tools,
+            ["agent", "approval", "pay", "save_memory", END],
         )
         builder.add_conditional_edges(
-            "decide", self.route_decision, ["agent", "save_memory", END]
+            "decide",
+            self.route_decision,
+            ["agent", "approval", "pay", "save_memory", END],
         )
         builder.add_conditional_edges(
-            "save_memory", self.route_after_memory, ["approval", "pay", END]
+            "save_memory", self.route_after_memory, ["pay", END]
         )
         builder.add_conditional_edges(
-            "approval", self.route_after_approval, ["pay", END]
+            "approval", self.route_after_approval, ["save_memory", "pay"]
         )
-        builder.add_edge("pay", END)
+        builder.add_conditional_edges(
+            "pay", self.route_after_payment, ["approval", "save_memory"]
+        )
         return builder.compile(
             checkpointer=checkpointer(self.thread_id),
             store=cast(BaseStore | None, self.memory_store),

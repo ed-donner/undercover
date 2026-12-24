@@ -131,6 +131,7 @@ def product(monkeypatch):
     backend.app.dependency_overrides[backend.get_handler] = lambda: HANDLER
     backend.seed()
     client = TestClient(backend.app, headers={"X-API-Key": TEST_API_KEY})
+    monkeypatch.setattr(backend, "notify_agent_resume", lambda _claim_id: None)
     monkeypatch.setattr(main, "backend", lambda: nullcontext(client))
     monkeypatch.setattr(main, "screening_model", PassingScreen)
 
@@ -618,6 +619,68 @@ def test_evaluation_copy_uses_no_memory_store_or_search_tool(product, monkeypatc
     )
 
 
+def test_evaluation_approval_over_limit_finishes_without_interrupt(
+    product, monkeypatch
+):
+    created = product.post(
+        "/api/evaluations/create",
+        json={"dataset": "held_out", "size": "tiny", "concurrency": 5},
+    ).json()
+    claim = product.get(f"/api/evaluations/{created['run_id']}/claims").json()[0]
+    claim_id = claim["claim_id"]
+    claim = product.get(f"/api/claims/{claim_id}").json()
+    product.post(f"/api/claims/{claim_id}/start").raise_for_status()
+    monkeypatch.setattr(main, "backend", lambda: nullcontext(product))
+    route = StandInRoute(gateway=False)
+    monkeypatch.setattr(main.gateway, "from_environment", lambda: None)
+    monkeypatch.setattr(main.direct, "from_environment", lambda: route)
+    payout = 1200
+    model = ScriptedModel(
+        [
+            model_call(
+                "calculate_payout",
+                {
+                    "benefit": "emergency_medical",
+                    "lines": [
+                        {
+                            "description": "Covered expense",
+                            "amount": payout + claim["plan"]["deductible"],
+                            "kind": "expense",
+                        }
+                    ],
+                    "paid_by_others": 0,
+                },
+            ),
+            model_call(
+                "record_decision",
+                {
+                    "decision": "approve",
+                    "payout": payout,
+                    "section": "Policy wording section 3",
+                    "reason": (
+                        "Section 3 covers the expense. The receipt supports the amount."
+                    ),
+                },
+            ),
+        ]
+    )
+    thread_id = f"evaluation-held-{uuid4()}"
+    monkeypatch.setattr(main.CHECKPOINTERS, "delete", lambda _thread_id: None)
+    main.work_claim(
+        claim_id,
+        cast(BaseChatModel, model),
+        thread_id,
+        context={"evaluation": True},
+    )
+    snapshot = main.build_claim_graph(cast(BaseChatModel, model), thread_id).get_state(
+        {"configurable": {"thread_id": thread_id}}
+    )
+    assert snapshot.interrupts == ()
+    copy = product.get(f"/api/claims/{claim_id}").json()
+    assert copy["decision"]["decision"] == "approve"
+    assert copy["status"] == "waiting_for_signoff"
+
+
 def test_gateway_payment_refusal_is_held_for_handler_signoff(product, monkeypatch):
     raise_limit(2000)
     route = StandInRoute(gateway=True)
@@ -652,7 +715,11 @@ def test_gateway_payment_refusal_is_held_for_handler_signoff(product, monkeypatc
             ),
         ]
     )
-    result = run_on_route(product, monkeypatch, route, "CLM-1002", model)
+    monkeypatch.setattr(main.gateway, "from_environment", lambda: route)
+    monkeypatch.setattr(main.direct, "from_environment", lambda: route)
+    product.post("/api/claims/CLM-1002/start").raise_for_status()
+    thread_id = f"gateway-hold-{uuid4()}"
+    result = main.work_claim("CLM-1002", cast(BaseChatModel, model), thread_id)
     assert result == "Waiting for handler sign-off."
     assert route.names[-1] == "undercover-app___pay_claim"
     claim = product.get("/api/claims/CLM-1002").json()
@@ -664,11 +731,17 @@ def test_gateway_payment_refusal_is_held_for_handler_signoff(product, monkeypatc
         and item["details"]["tool"] == "undercover-app___pay_claim"
         for item in claim["activity"]
     )
+    snapshot = main.build_claim_graph(cast(BaseChatModel, model), thread_id).get_state(
+        {"configurable": {"thread_id": thread_id}}
+    )
+    assert snapshot.interrupts
 
     paid = product.post("/api/claims/CLM-1002/signoff")
     assert paid.status_code == 200
     assert paid.json()["paid_amount"] == 1500
     assert paid.json()["paid_by"] == HANDLER["name"]
+    main.work_claim("CLM-1002", cast(BaseChatModel, model), thread_id, resume_only=True)
+    assert product.get("/api/claims/CLM-1002").json()["paid_amount"] == 1500
 
 
 def test_gateway_tool_refusal_is_recorded_and_returned_to_model(product, monkeypatch):

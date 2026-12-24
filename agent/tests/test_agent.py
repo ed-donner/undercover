@@ -56,6 +56,7 @@ def calculate_test_payout(claim_id: str, payout: float) -> None:
 def set_test_api_key(monkeypatch):
     monkeypatch.setenv("UNDERCOVER_API_KEY", TEST_API_KEY)
     monkeypatch.setattr(main, "screening_model", CleanScreeningModel)
+    monkeypatch.setattr(api, "notify_agent_resume", lambda _claim_id: None)
 
     def call_api(method, path, **request):
         with main.backend() as client:
@@ -351,6 +352,23 @@ def test_graph_pays_under_limit_and_resumes_signed_off_claim_once(monkeypatch):
     client = api_client()
     monkeypatch.setattr(main, "backend", lambda: client)
 
+    class MemoryStoreStandIn:
+        def __init__(self):
+            self.events = []
+
+        def put(self, namespace, key, value):
+            self.events.append((namespace, key, value))
+
+        def search(self, *_args, **_kwargs):
+            return []
+
+    store = MemoryStoreStandIn()
+    monkeypatch.setattr(
+        main,
+        "configured_memory_store",
+        lambda evaluation: None if evaluation else store,
+    )
+
     class ScriptedModel(StubModel):
         decision: main.ClaimDecision
 
@@ -384,6 +402,7 @@ def test_graph_pays_under_limit_and_resumes_signed_off_claim_once(monkeypatch):
     paid = client.get("/api/claims/CLM-1001").json()
     assert paid["paid_amount"] == 400
     assert paid["status"] == "decided"
+    assert len(store.events) == 2
 
     client.post("/api/claims/CLM-1002/start")
     calculate_test_payout("CLM-1002", 1200)
@@ -399,12 +418,20 @@ def test_graph_pays_under_limit_and_resumes_signed_off_claim_once(monkeypatch):
     held = client.get("/api/claims/CLM-1002").json()
     assert held["status"] == "waiting_for_signoff"
     assert held["paid_amount"] is None
+    snapshot = main.build_claim_graph(high, "held-claim-thread").get_state(
+        {"configurable": {"thread_id": "held-claim-thread"}}
+    )
+    assert snapshot.interrupts
+    assert len(store.events) == 2
     client.post("/api/claims/CLM-1002/signoff", json={"handler": "Dana"})
-    main.work_claim("CLM-1002", high, "held-claim-thread")
+    with pytest.raises(main.Refused, match="not paused"):
+        main.work_claim("CLM-1001", high, "under-limit-thread", resume_only=True)
+    main.work_claim("CLM-1002", high, "held-claim-thread", resume_only=True)
     resumed = client.get("/api/claims/CLM-1002").json()
     assert resumed["paid_amount"] == 1200
     assert resumed["paid_by"] == "Dana Whitfield"
     assert resumed["paid_at"]
+    assert len(store.events) == 4
 
 
 def test_graph_restart_resumes_saved_tool_step_without_new_attempt(monkeypatch):

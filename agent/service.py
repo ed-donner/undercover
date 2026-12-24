@@ -71,6 +71,29 @@ def run_thread(claim_id: str) -> str:
             agent.ACTIVE_CLAIMS.discard(claim_id)
 
 
+def run_resumed_thread(claim_id: str) -> None:
+    """Resume a paused claim in the background after its handler's sign-off."""
+    with agent.ACTIVE_CLAIMS_LOCK:
+        agent.ACTIVE_CLAIMS.add(claim_id)
+    try:
+        with backend_client(BACKEND_URL, timeout=10) as client:
+            response = client.get(f"/api/claims/{claim_id}")
+            response.raise_for_status()
+            claim = response.json()
+        thread_id = claim.get("thread_id", claim_id)
+        configuration = claim.get("configuration")
+        agent.work_claim(
+            claim_id,
+            agent.model(configuration),
+            thread_id,
+            context={"configuration": configuration},
+            resume_only=True,
+        )
+    finally:
+        with agent.ACTIVE_CLAIMS_LOCK:
+            agent.ACTIVE_CLAIMS.discard(claim_id)
+
+
 @app.post("/claims/{claim_id}/run", operation_id="run_claim_thread")
 def run_claim_thread(claim_id: str) -> dict[str, str]:
     """Start a claim graph thread after the backend has queued it."""
@@ -80,11 +103,30 @@ def run_claim_thread(claim_id: str) -> dict[str, str]:
         raise HTTPException(502, "The backend could not be reached") from error
 
 
-@app.post("/claims/{claim_id}/resume", operation_id="resume_claim_thread")
-def resume_claim_thread(claim_id: str, request: ResumeRequest) -> dict[str, str]:
-    """Resume a claim graph thread after handler sign-off is saved."""
+@app.post("/claims/{claim_id}/resume", operation_id="resume_claim")
+def resume_claim_thread(claim_id: str) -> dict[str, object]:
+    """Accept a paused claim and resume it in the background."""
     try:
-        return {"result": run_thread(claim_id)}
+        with backend_client(BACKEND_URL, timeout=10) as client:
+            response = client.get(f"/api/claims/{claim_id}")
+            response.raise_for_status()
+            claim = response.json()
+        thread_id = claim.get("thread_id", claim_id)
+        configuration = claim.get("configuration")
+        if not agent.claim_is_paused(claim_id, thread_id, configuration):
+            raise HTTPException(409, "Claim is not paused for a handler response")
+        with agent.ACTIVE_CLAIMS_LOCK:
+            if claim_id in agent.ACTIVE_CLAIMS:
+                raise HTTPException(409, "Claim is already being worked")
+        thread = threading.Thread(
+            target=run_resumed_thread, args=(claim_id,), daemon=True
+        )
+        thread.start()
+        return {"accepted": True}
+    except httpx.HTTPStatusError as error:
+        raise HTTPException(
+            error.response.status_code, "Claim could not be resumed"
+        ) from error
     except httpx.HTTPError as error:
         raise HTTPException(502, "The backend could not be reached") from error
 

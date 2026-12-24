@@ -652,10 +652,12 @@ def test_calculation_from_an_earlier_attempt_cannot_be_reused():
     assert "current-attempt" in stale.text.lower()
 
 
-def test_signoff_pays_once_without_calling_the_agent_service(monkeypatch):
+def test_signoff_pays_once_and_warns_when_the_agent_cannot_resume(monkeypatch, caplog):
     decide("CLM-1001", "approve", 1200)
+    calls = []
 
     def unavailable(*args, **kwargs):
+        calls.append((args, kwargs))
         raise httpx.ConnectError("service unavailable")
 
     monkeypatch.setattr(main.httpx, "post", unavailable)
@@ -679,6 +681,9 @@ def test_signoff_pays_once_without_calling_the_agent_service(monkeypatch):
         )
         == 1
     )
+    assert len(calls) == 1
+    assert calls[0][0][0].endswith("/claims/CLM-1001/resume")
+    assert "agent could not be resumed" in caplog.text
 
 
 def test_over_limit_payment_is_refused_before_claim_lookup():

@@ -16,12 +16,47 @@ def test_agent_service_accepts_work_and_resume(monkeypatch):
     monkeypatch.setattr(
         service, "run_thread", lambda claim_id: calls.append(claim_id) or "resumed"
     )
+    monkeypatch.setattr(service.agent, "claim_is_paused", lambda *_args: True)
+    threads = []
+
+    class Response:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"thread_id": "thread-1", "configuration": {"version": 1}}
+
+    class Client:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+        def get(self, _path):
+            return Response()
+
+    monkeypatch.setattr(service, "backend_client", lambda *_args, **_kwargs: Client())
+
+    class BackgroundThread:
+        def __init__(self, target, args, daemon):
+            threads.append((target, args, daemon))
+
+        def start(self):
+            return None
+
+    monkeypatch.setattr(service.threading, "Thread", BackgroundThread)
+    service.agent.ACTIVE_CLAIMS.clear()
     client = TestClient(service.app)
     assert client.post("/claims/CLM-1001/run").json() == {"result": "resumed"}
-    assert client.post("/claims/CLM-1001/resume", json={"handler": "Dana"}).json() == {
-        "result": "resumed"
-    }
-    assert calls == ["CLM-1001", "CLM-1001"]
+    assert client.post("/claims/CLM-1001/resume").json() == {"accepted": True}
+    assert calls == ["CLM-1001"]
+    assert threads[0][1] == ("CLM-1001",)
+
+    monkeypatch.setattr(service.agent, "claim_is_paused", lambda *_args: False)
+    refused = client.post("/claims/CLM-1001/resume")
+    assert refused.status_code == 409
+    assert refused.json()["detail"] == "Claim is not paused for a handler response"
 
 
 def test_agent_service_requires_api_key_to_start(monkeypatch):
