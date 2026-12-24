@@ -12,7 +12,7 @@ _If you're looking at this in VS Code or Cursor, right-click `README.md` in the 
 
 ## Key links
 
-- My curriculum of courses on Udemy: [edwarddonner.com/curriculum](https://edwarddonner.com/curriculum)
+- All my courses on Udemy: [edwarddonner.com/courses](https://edwarddonner.com/courses/)
 - The course [resources](https://edwarddonner.com/2026/10/14/ai-fde-the-forward-deployed-engineer-agentic-ai-architect/)
 - My digital avatar, which answers common questions about my courses: [edwarddonner.com/avatar](https://edwarddonner.com/avatar)
 
