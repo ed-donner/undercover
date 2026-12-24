@@ -100,13 +100,20 @@ Finish by checking the complete local workflow and documenting how to install, r
 
 Success criteria:
 
-- [ ] `uv sync` and root `npm install` install the project and checks. `npm run dev` starts both services; `/api/health` returns `{"status":"ok"}` and the dashboard loads the seeded queue.
-- [ ] `docs/STATUS.md` documents `.env` configuration with `OPENROUTER_API_KEY` and optional `MODEL_NAME`, local URLs, SQLite location and safe local reset instructions, sign-off/payment behavior and failed-run handling.
-- [ ] Status includes both `uv run -m agent` and `uv run -m agent CLM-1001`, explaining queue order, waiting-only processing, thread IDs and the requirement to run the backend first. Scripts and instructions work on Windows and macOS without shell-specific syntax.
-- [ ] An isolated stub-driven smoke run proves the documented CLI paths produce persisted decisions and activity visible in the dashboard. Automated checks remain independent of model credentials; live model accuracy is not claimed from stub tests.
-- [ ] Final `npm run check` passes with all thresholds intact. Review the diff for secrets, unrelated changes, evaluation access and accidental inclusion of out-of-scope features.
-- [ ] All completed criteria are checked and `docs/STATUS.md` reflects the delivered pilot. Each implementation phase has been committed after verification with the pre-commit hook enabled; nothing is pushed.
+- [x] `uv sync` and root `npm install` install the project and checks. `npm run dev` starts both services; `/api/health` returns `{"status":"ok"}` and the dashboard loads the seeded queue.
+- [x] `docs/STATUS.md` documents `.env` configuration with `OPENROUTER_API_KEY` and optional `MODEL_NAME`, local URLs, SQLite location and safe local reset instructions, sign-off/payment behavior and failed-run handling.
+- [x] Status includes both `uv run -m agent` and `uv run -m agent CLM-1001`, explaining queue order, waiting-only processing, thread IDs and the requirement to run the backend first. Scripts and instructions work on Windows and macOS without shell-specific syntax.
+- [x] An isolated stub-driven smoke run proves the documented CLI paths produce persisted decisions and activity visible in the dashboard. Automated checks remain independent of model credentials; live model accuracy is not claimed from stub tests.
+- [x] Final `npm run check` passes with all thresholds intact. Review the diff for secrets, unrelated changes, evaluation access and accidental inclusion of out-of-scope features.
+- [x] All completed criteria are checked and `docs/STATUS.md` reflects the delivered pilot. Each implementation phase has been committed after verification with the pre-commit hook enabled; nothing is pushed.
 
 ## Execution and review
 
 This document is the planning deliverable only. Implementation begins when requested. Build phases in order; add tests, verify every criterion, check off completed items, update status and commit each phase as required by `docs/PROCESS.md`. Run `npm run check` after the final phase and report its result along with any remaining limitations.
+
+
+## Implementation verification — December 24, 2026
+
+The original six-phase pilot is complete. `uv sync`, root `npm install` and `npm run dev` were verified. Final `npm run check` passed: 39 Python tests (99.24% coverage), 11 TypeScript component tests (98.98% statement coverage) and six Playwright journeys, including both CLI entry paths through isolated stub-driven runs. Playwright MCP inspection covered desktop/mobile evidence, instructions, activity, keyboard focus, sign-off pending/error feedback and payment-only retry. The working database remains at 25 waiting claims with no activity.
+
+All six implementation phases are committed with hooks enabled. No changes were pushed. The dashboard-trigger addendum was not implemented. Tests make no live model calls and do not establish live model decision accuracy. See `docs/STATUS.md` for operation and limitations.

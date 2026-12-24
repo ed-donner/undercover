@@ -10,6 +10,10 @@ This is the repo that accompanies the course. UnderCover is a fictional travel i
 
 _If you're looking at this in VS Code or Cursor, right-click `README.md` in the Explorer on the left and choose **Open Preview** to see it formatted._
 
+## Run the local pilot
+
+Install with `uv sync` and root `npm install`, then start with `npm run dev`. In another terminal, use `uv run -m agent CLM-1001` for one waiting claim or `uv run -m agent` for the queue. Run `npm run check` with the development server stopped. See [pilot status and operations](docs/STATUS.md) for configuration, handler sign-off and verification details.
+
 ## Key links
 
 - My curriculum of courses on Udemy: [edwarddonner.com/curriculum](https://edwarddonner.com/curriculum)

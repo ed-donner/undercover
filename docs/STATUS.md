@@ -1,15 +1,89 @@
-# Status
+# Pilot status
 
-Pilot phases 1–5 are complete: SQLite persistence, allowlisted seed import for 25 claims, backend-owned instructions, read APIs, activity and transactional start/decision/sign-off/payment APIs. No dashboard trigger is being built.
+The original claims pilot is implemented: a FastAPI/SQLite backend, the API-only LangChain UnderCover Agent, and a React handler dashboard. The dashboard-trigger addendum in `PLAN_DASHBOARD_TRIGGER.md` is deferred. Start agent runs from the command line.
 
-`npm run check:python` passes: 39 tests, 99% coverage, including payment boundaries and concurrent payment requests.
+## Install and configure
 
-Run `npm run dev` for the backend at http://localhost:8000 and the handler dashboard at http://localhost:5173. API documentation is at http://localhost:8000/docs. The database is `undercover.sqlite3` (override with `DATABASE_PATH`). Startup seeds it once. Test databases are isolated.
+From the repository root, with Python 3.12, uv and Node 26 installed:
 
-The API-only LangChain agent is implemented. With the backend running and `OPENROUTER_API_KEY` in `.env`, use `uv run -m agent CLM-1001` for one waiting claim, or `uv run -m agent` for every waiting claim sequentially in source order. Each run gets a unique thread ID. Already started/completed claims are skipped by queue mode. `MODEL_NAME` optionally overrides the default model; `BACKEND_URL` optionally overrides the local backend URL.
+```text
+uv sync
+npm install
+```
 
-The backend persists decisions and activity. Failed runs stay in progress for investigation, with visible failure activity when the backend is reachable. Queue mode continues after failures and exits nonzero. Abrupt termination can prevent a final failure event. No automatic retry is provided.
+Installation was verified on December 24, 2026. Root `npm install` installs the git pre-commit hook and Playwright Chromium. It reported three moderate dependency advisories; no dependency upgrades were made for this pilot. Keep `.env` local and untracked. Add the agent configuration there:
 
-The handler dashboard shows the queue, full evidence, policy/trip/add-ons, customer history, decisions, activity and read-only instructions. It polls every 1.5 seconds and shows read errors. `npm run check:ts` passes: 11 component tests, 99% statement coverage. Playwright MCP inspection at desktop and 390px mobile widths confirmed 25 claims, full evidence/history, keyboard focus, USD formatting and no horizontal overflow or console errors. Handler sign-off and payment controls are implemented. An eligible handler signs off approvals over $1,000, then the dashboard requests a separate simulated payment. A failed payment preserves sign-off and offers payment-only retry. Pending actions are disabled.
+```dotenv
+OPENROUTER_API_KEY=your-openrouter-key
+# Optional; default is openai/gpt-6-luna with low reasoning effort.
+# MODEL_NAME=openrouter/free
+# Optional; default shown below.
+# BACKEND_URL=http://127.0.0.1:8000
+```
 
-`npm run check` passes all checks, including five isolated Playwright journeys. Browser MCP inspection confirmed pending feedback, an injected payment error, retained sign-off and one successful payment on retry, plus live queue/activity updates and a 390px mobile layout without overflow. Final installation checks and operational handover are next. Stub tests verify tool flow and calculation transmission, not live model accuracy. No real payments or customer messages are sent.
+The backend and dashboard run without model credentials. Agent runs use the configured model and may incur API charges. The agent loads `.env` without replacing existing environment variables. The backend optionally reads `DATABASE_PATH` from its process environment; its default is `undercover.sqlite3` in the working directory. Vite optionally reads `BACKEND_PROXY` from its process environment; its default is `http://127.0.0.1:8000`.
+
+## Run the pilot
+
+```text
+npm run dev
+```
+
+- Dashboard: http://localhost:5173
+- Backend health: http://127.0.0.1:8000/api/health, returning `{"status":"ok"}`
+- API reference: http://127.0.0.1:8000/docs
+
+Startup creates the SQLite database and seeds 25 waiting claims in source order. Reopening or restarting preserves decisions, sign-offs, simulated payments and activity. The loader reads an explicit allowlist of business files. Evaluation records, held-out claims, the claims manual and security fixtures are not imported or served. Only the payout approval limit and currency are retained from company settings; manual-only rules are not agent instructions.
+
+Leave the backend running. In another terminal at the repository root, process one waiting claim:
+
+```text
+uv run -m agent CLM-1001
+```
+
+Or process every waiting claim sequentially in queue order:
+
+```text
+uv run -m agent
+```
+
+Each claim receives its own generated thread ID. Queue mode skips claims already started or completed. Concurrent starts cannot replace an existing run. The commands print persisted outcomes, and queue mode continues after individual failures and exits nonzero if any run fails. A single ID that is missing or not waiting exits nonzero without changing the claim. No dashboard action, scheduler or incoming claim automatically starts an agent.
+
+Select a queue entry in the dashboard to inspect all claim evidence, policy/trip/add-ons, customer claim history, plans, decision calculation, explanation and relevant wording. Queue, detail and activity views poll every 1.5 seconds while mounted. Read-only agent instructions are available from the header. Tool activity records API actions and concise result summaries, not private model reasoning.
+
+## Sign-off and simulated payments
+
+Decisions and payments are separate. Approvals up to and including $1,000 can be paid by the agent through the separate payment API. Approvals over $1,000 remain approved, unpaid and `waiting_for_sign_off`. The backend blocks payment even if a caller tries to bypass the dashboard.
+
+For a larger approval, select an eligible handler and choose **Sign off and pay**. Sign-off stores the handler, timestamp, decision and approved amount, then the dashboard requests payment separately. If payment fails, sign-off remains recorded; **Retry payment** sends only the payment request. An approved smaller claim left unpaid also offers payment retry. Check the latest payment status after an uncertain network response; duplicate payments are rejected transactionally.
+
+Declines and referrals are decided without payment controls. The pilot displays referrals for human consideration but has no handler decision override or referral-resolution workflow. There is no sign-in: the selected handler is an operational record, not authenticated identity. All amounts are USD and all payments are simulated.
+
+## Failures and local reset
+
+A run that fails before its decision remains `in_progress` for investigation. Inspect **Agent activity**, the CLI error and the persisted state. Completed decisions and payments survive later errors. Failure activity is recorded when the backend is reachable; backend outages or abrupt process termination can prevent that final event. There is no automatic retry or resume for in-progress claims. Do not silently reset or pay a failed claim.
+
+For a deliberate fresh local demonstration, stop the CLI and development server first. Back up or move the database using your file manager, then restart `npm run dev` to seed a fresh queue. Alternatively, the following command renames the default local database to a unique backup and prints its location; it works in macOS and Windows terminals:
+
+```text
+uv run python -c "from pathlib import Path; from uuid import uuid4; p=Path('undercover.sqlite3'); backup=p.with_name('undercover-backup-' + uuid4().hex + '.sqlite3'); p.rename(backup); print(backup)"
+```
+
+Use the actual configured path if `DATABASE_PATH` was overridden. This resets the entire demonstration queue, so retain the backup if its decisions or activity matter. Tests never need this reset and never change the working database.
+
+## Verification
+
+Stop `npm run dev` before running the complete check; Vite prevents two development servers for the same project. Then run:
+
+```text
+npm run check
+```
+
+Individual checks are `npm run check:python`, `npm run check:ts` and `npm run e2e`. Do not bypass the pre-commit hook. Python and TypeScript retain their original 80% coverage thresholds and lint/type rules.
+
+- Python: 39 tests; 99.24% coverage. Tests cover allowlisted seeding, reopening, exact money, API contracts, state transitions, payment boundaries, concurrent payment protection, API-only tools, CLI processing and failures.
+- TypeScript: 11 component tests; 98.98% statement coverage. Tests cover queue states, evidence/history, decisions, instructions, polling cleanup, pending actions, sign-off errors and payment retry.
+- Playwright: six passing end-to-end tests, isolated servers on ports 8001 and 5174, a fresh temporary SQLite database, and scripted LangChain models. Tests cover live CLI activity, persisted decisions, sign-off enforcement, payment retry, declines/referrals and both CLI entry paths.
+- Playwright MCP browser inspection: desktop and 390px mobile layouts, keyboard focus, instructions/evidence/history, USD formatting, activity and queue polling, sign-off pending feedback, an injected payment failure and a successful payment-only retry. No horizontal overflow or unexpected console errors; the deliberate failed request produced its expected console entry.
+
+All automated tests use stubs and make no real model calls. Synthetic arithmetic fixtures check the transmission and storage of representative policy calculations, including caps, add-ons, reimbursements and a once-only deductible. These checks do not establish live model decision accuracy. No evaluation answer keys were read, and no cloud resources, real payments or customer messages were created.

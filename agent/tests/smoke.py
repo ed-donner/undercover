@@ -27,9 +27,16 @@ def smoke() -> None:
     parser.add_argument("--queue", action="store_true")
     args = parser.parse_args()
 
+    with main.backend() as client:
+        response = client.get(f"/api/claims/{args.claim_id}")
+        response.raise_for_status()
+        source = response.json()["source"]
+
     def stub():
         result = scripted(
-            args.payout, args.outcome, claim_number=int(args.claim_id.split("-")[1])
+            args.payout,
+            args.outcome,
+            evidence_ids=(source["policy_id"], source["customer_id"]),
         )
         if args.slow:
             result.messages = paced(result.messages)

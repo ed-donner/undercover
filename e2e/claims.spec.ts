@@ -138,3 +138,45 @@ test("failed sign-off and payment retry retain recorded sign-off", async ({
   expect(events.filter((event) => event.kind === "sign_off")).toHaveLength(1);
   expect(events.filter((event) => event.kind === "payment")).toHaveLength(1);
 });
+
+test("queue-mode CLI persists its waiting claim and then reports an empty queue", async ({
+  page,
+  request,
+}) => {
+  const response = await request.get(`${backend}/api/claims`);
+  const claims = (await response.json()) as {
+    claim_id: string;
+    state: string;
+  }[];
+  for (const claim of claims.filter(
+    (item) => item.state === "waiting" && item.claim_id !== "CLM-1006",
+  )) {
+    const reserved = await request.post(
+      `${backend}/api/claims/${claim.claim_id}/start`,
+      { data: { thread_id: `smoke-reserved-${claim.claim_id}` } },
+    );
+    expect(reserved.ok()).toBe(true);
+  }
+  const result = await execute(
+    "uv",
+    ["run", "-m", "agent.tests.smoke", "CLM-1006", "0.00", "refer", "--queue"],
+    {
+      env: {
+        ...process.env,
+        BACKEND_URL: backend,
+        OPENROUTER_API_KEY: "stub-only",
+      },
+    },
+  );
+  expect(result.stdout.trim()).toMatch(/^CLM-1006: refer;/);
+  await page.goto("/");
+  await page.getByRole("button", { name: /CLM-1006/ }).click();
+  await expect(page.getByText("refer", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("list", { name: "Claim activity" }),
+  ).toContainText("Decision recorded: refer");
+  const empty = await execute("uv", ["run", "-m", "agent"], {
+    env: { ...process.env, BACKEND_URL: backend },
+  });
+  expect(empty.stdout.trim()).toBe("No waiting claims.");
+});
