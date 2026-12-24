@@ -29,6 +29,7 @@ export function PaymentControls({
       }
       const paid = await request<Claim>(`/claims/${claim.claim_id}/payment`, {
         amount: claim.decision?.payout,
+        decision_thread_id: claim.decision?.thread_id,
       });
       onUpdate(paid);
     } catch (failure) {

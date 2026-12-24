@@ -125,7 +125,7 @@ All six implementation phases are committed with hooks enabled. No changes were 
 
 ## Planned extension — Explicit CLI retry of a failed claim
 
-Status: implementation in progress; phase 7 is complete. The original phases 1–6 above remain delivered. The following phases extend that pilot only when implementation is requested. They replace the blanket exclusion of retries with an explicit, single-claim CLI retry. The dashboard-trigger addendum remains deferred; this extension adds no dashboard trigger or background dispatcher.
+Status: implementation in progress; phases 7–8 are complete. The original phases 1–6 above remain delivered. The following phases extend that pilot only when implementation is requested. They replace the blanket exclusion of retries with an explicit, single-claim CLI retry. The dashboard-trigger addendum remains deferred; this extension adds no dashboard trigger or background dispatcher.
 
 ### User workflow and scope
 
@@ -192,12 +192,12 @@ Bind payment requests to their approved decision's thread by adding a required `
 
 Success criteria:
 
-- [ ] A failed, undecided in-progress claim can be reserved once for a fresh thread. Its evidence is unchanged, its state remains `in_progress`, and the old failure plus new retry/start events remain in order.
-- [ ] API tests reject waiting claims, healthy in-progress claims, failures from earlier threads, unknown IDs, reused replacement thread IDs and any claim with a decision, sign-off or payment. Rejections leave storage and activity unchanged.
-- [ ] Concurrent retry requests observing the same failed thread produce one successful reservation and one conflict. A stale CLI cannot replace a newer running or failed attempt.
-- [ ] Old-thread decision, activity and failure writes cannot change the replacement attempt. Payment tests prove an old `decision_thread_id` cannot pay a new decision, including for the same amount.
-- [ ] Updated agent and dashboard payment callers pass the required decision thread. Existing $999.99, $1,000.00 and $1,000.01 boundary, sign-off and payment-only retry tests still pass.
-- [ ] OpenAPI tests verify the retry operation ID, docstring and required inputs, plus the revised payment schema. `npm run check:python` and `npm run check:ts` pass with existing thresholds intact.
+- [x] A failed, undecided in-progress claim can be reserved once for a fresh thread. Its evidence is unchanged, its state remains `in_progress`, and the old failure plus new retry/start events remain in order.
+- [x] API tests reject waiting claims, healthy in-progress claims, failures from earlier threads, unknown IDs, reused replacement thread IDs and any claim with a decision, sign-off or payment. Rejections leave storage and activity unchanged.
+- [x] Concurrent retry requests observing the same failed thread produce one successful reservation and one conflict. A stale CLI cannot replace a newer running or failed attempt.
+- [x] Old-thread decision, activity and failure writes cannot change the replacement attempt. Payment tests prove an old `decision_thread_id` cannot pay a new decision, including for the same amount.
+- [x] Updated agent and dashboard payment callers pass the required decision thread. Existing $999.99, $1,000.00 and $1,000.01 boundary, sign-off and payment-only retry tests still pass.
+- [x] OpenAPI tests verify the retry operation ID, docstring and required inputs, plus the revised payment schema. `npm run check:python` and `npm run check:ts` pass with existing thresholds intact.
 
 ### Phase 9 — Execute explicit CLI retries through the shared agent
 

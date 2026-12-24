@@ -16,6 +16,7 @@ from backend.models import (
     Claim,
     Decision,
     Payment,
+    Retry,
     SignOff,
     Start,
     Text,
@@ -120,6 +121,13 @@ def activity(claim_id: str, store: Database) -> list[Activity]:
 def start(claim_id: str, body: Start, store: Database) -> Claim:
     """Reserve a waiting claim for an agent thread."""
     Workflow(store).start(claim_id, body)
+    return store.claim(claim_id)
+
+
+@router.post("/api/claims/{claim_id}/retry", operation_id="retry_claim")
+def retry(claim_id: str, body: Retry, store: Database) -> Claim:
+    """Reserve a fresh attempt for a failed undecided claim."""
+    Workflow(store).retry(claim_id, body)
     return store.claim(claim_id)
 
 

@@ -69,8 +69,10 @@ test("larger approval blocks payment until handler sign-off", async ({
   request,
 }) => {
   await processClaim("CLM-1002", "1000.01");
+  const current = await request.get(`${backend}/api/claims/CLM-1002`);
+  const claim = (await current.json()) as { thread_id: string };
   const blocked = await request.post(`${backend}/api/claims/CLM-1002/payment`, {
-    data: { amount: "1000.01" },
+    data: { amount: "1000.01", decision_thread_id: claim.thread_id },
   });
   expect(blocked.status()).toBe(409);
   await page.goto("/");

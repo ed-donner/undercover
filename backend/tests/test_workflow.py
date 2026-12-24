@@ -89,7 +89,9 @@ def test_payment_boundaries(client, amount):
     state = prepare(client, amount)
 
     def payment():
-        return client.post(f"{CLAIM}/payment", json={"amount": amount})
+        return client.post(
+            f"{CLAIM}/payment", json={"decision_thread_id": "t", "amount": amount}
+        )
 
     if amount == "1000.01":
         assert state["state"] == "waiting_for_sign_off"
@@ -134,11 +136,21 @@ def test_payment_boundaries(client, amount):
 
 @pytest.mark.parametrize("outcome", ["decline", "refer"])
 def test_nonpayable_decisions(client, outcome):
-    assert client.post(f"{CLAIM}/payment", json={"amount": "1"}).status_code == 409
+    assert (
+        client.post(
+            f"{CLAIM}/payment", json={"decision_thread_id": "t", "amount": "1"}
+        ).status_code
+        == 409
+    )
     result = prepare(client, "0", outcome)
     assert result["state"] == "decided"
     assert result["decision"]["outcome"] == outcome
-    assert client.post(f"{CLAIM}/payment", json={"amount": "0"}).status_code == 409
+    assert (
+        client.post(
+            f"{CLAIM}/payment", json={"decision_thread_id": "t", "amount": "0"}
+        ).status_code
+        == 409
+    )
     assert (
         client.post(f"{CLAIM}/sign-off", json={"handler_id": "HND-01"}).status_code
         == 409
@@ -167,7 +179,12 @@ def test_invalid_mutations_leave_state_unchanged(client):
     )
     assert client.post(f"{CLAIM}/decision", json=decision("1000.00")).status_code == 200
     assert client.post(f"{CLAIM}/decision", json=decision()).status_code == 409
-    assert client.post(f"{CLAIM}/payment", json={"amount": "999.99"}).status_code == 409
+    assert (
+        client.post(
+            f"{CLAIM}/payment", json={"decision_thread_id": "t", "amount": "999.99"}
+        ).status_code
+        == 409
+    )
     assert client.get(CLAIM).json()["payment"] is None
 
 
@@ -197,7 +214,9 @@ def test_competing_payments_are_serialized(client):
     prepare(client, "1000.00")
 
     def pay(_):
-        return client.post(f"{CLAIM}/payment", json={"amount": "1000"}).status_code
+        return client.post(
+            f"{CLAIM}/payment", json={"decision_thread_id": "t", "amount": "1000"}
+        ).status_code
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         results = list(pool.map(pay, range(2)))

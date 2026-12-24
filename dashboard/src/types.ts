@@ -23,6 +23,7 @@ export interface Claim {
   customer_name: string;
   state: State;
   thread_id: string | null;
+  run_failed: boolean;
   decision: Decision | null;
   sign_off: {
     handler_id: string;

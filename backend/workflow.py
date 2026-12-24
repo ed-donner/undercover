@@ -4,7 +4,7 @@ import json
 import sqlite3
 from collections.abc import Callable
 
-from backend.models import ActivityInput, Decision, Payment, SignOff, Start
+from backend.models import ActivityInput, Decision, Payment, Retry, SignOff, Start
 from backend.store import Store, cents, dollars, now
 
 
@@ -41,6 +41,52 @@ class Workflow:
             )
             self.store.event(
                 db, claim_id, request.thread_id, "run_started", "Agent run started"
+            )
+
+        self.mutate(claim_id, action)
+
+    def retry(self, claim_id: str, request: Retry) -> None:
+        def action(db: sqlite3.Connection, row: sqlite3.Row) -> None:
+            require(
+                row["state"] == "in_progress" and bool(row["run_failed"]),
+                "Only a failed in-progress claim can be retried",
+            )
+            require(
+                row["thread_id"] == request.failed_thread_id,
+                "Failed thread is no longer current",
+            )
+            require(
+                all(row[key] is None for key in ("decision", "sign_off", "payment")),
+                "A recorded outcome cannot be replaced by retrying",
+            )
+            failure = db.execute(
+                """SELECT id FROM activity WHERE claim_id=? AND thread_id=?
+                   AND kind='run_failure' ORDER BY id DESC LIMIT 1""",
+                (claim_id, request.failed_thread_id),
+            ).fetchone()
+            require(failure is not None, "Current attempt has no recorded failure")
+            used = db.execute(
+                "SELECT 1 FROM activity WHERE claim_id=? AND thread_id=?",
+                (claim_id, request.thread_id),
+            ).fetchone()
+            require(
+                request.thread_id != request.failed_thread_id and used is None,
+                "Retry requires a fresh thread ID",
+            )
+            db.execute(
+                "UPDATE claims SET thread_id=?, run_failed=0 WHERE id=?",
+                (request.thread_id, claim_id),
+            )
+            self.store.event(
+                db,
+                claim_id,
+                request.thread_id,
+                "retry_requested",
+                f"Retry of thread {request.failed_thread_id}; "
+                f"failure event {failure['id']}",
+            )
+            self.store.event(
+                db, claim_id, request.thread_id, "run_started", "Agent retry started"
             )
 
         self.mutate(claim_id, action)
@@ -118,6 +164,10 @@ class Workflow:
         def action(db: sqlite3.Connection, row: sqlite3.Row) -> None:
             require(row["decision"] is not None, "No approved decision")
             decision = Decision.model_validate_json(row["decision"])
+            require(
+                request.decision_thread_id == decision.thread_id,
+                "Payment does not belong to the approved decision's thread",
+            )
             require(decision.outcome == "approve", "Only approved claims can be paid")
             require(row["state"] == "decided", "Human sign-off is required")
             require(row["payment"] is None, "Claim has already been paid")

@@ -65,7 +65,9 @@ def test_failed_failure_event_rolls_back_flag(client, monkeypatch):
 def test_failure_preserves_recorded_decision_and_payment(client, paid):
     prepare(client, "1000.00")
     if paid:
-        client.post(f"{CLAIM}/payment", json={"amount": "1000.00"})
+        client.post(
+            f"{CLAIM}/payment", json={"decision_thread_id": "t", "amount": "1000.00"}
+        )
     before = client.get(CLAIM).json()
     assert fail(client).status_code == 200
     after = client.get(CLAIM).json()
@@ -73,7 +75,10 @@ def test_failure_preserves_recorded_decision_and_payment(client, paid):
         assert after[key] == before[key]
     if not paid:
         assert (
-            client.post(f"{CLAIM}/payment", json={"amount": "1000.00"}).status_code
+            client.post(
+                f"{CLAIM}/payment",
+                json={"decision_thread_id": "t", "amount": "1000.00"},
+            ).status_code
             == 200
         )
 
@@ -81,7 +86,9 @@ def test_failure_preserves_recorded_decision_and_payment(client, paid):
 def test_legacy_migration_backfills_only_current_thread(client):
     prepare(client, "1000.01")
     client.post(f"{CLAIM}/sign-off", json={"handler_id": "HND-01"})
-    client.post(f"{CLAIM}/payment", json={"amount": "1000.01"})
+    client.post(
+        f"{CLAIM}/payment", json={"decision_thread_id": "t", "amount": "1000.01"}
+    )
     fail(client)
     store = client.app.state.store
     with store.connect() as db:

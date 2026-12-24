@@ -81,7 +81,14 @@ def claim_tools(client: httpx.Client, claim_id: str, thread_id: str) -> list[Bas
     @tool
     def pay_claim(amount: Decimal) -> JsonValue:
         """Request a separate simulated payment; larger payouts need human sign-off."""
-        return request("POST", f"{path}/payment", {"amount": str(amount)})
+        return request(
+            "POST",
+            f"{path}/payment",
+            {
+                "amount": str(amount),
+                "decision_thread_id": thread_id,
+            },
+        )
 
     return [
         get_claim,

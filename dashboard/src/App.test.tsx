@@ -16,6 +16,7 @@ function claim(state: State = "waiting", id = "CLM-1001"): Claim {
     customer_name: "Maya Patel",
     state,
     thread_id: null,
+    run_failed: false,
     source: {
       policy_id: "POL-2001",
       customer_id: "CUS-3001",

@@ -15,6 +15,7 @@ const initial: Claim = {
   customer_name: "Maya",
   state: "waiting_for_sign_off",
   thread_id: "t",
+  run_failed: false,
   source: {
     policy_id: "p",
     customer_id: "c",

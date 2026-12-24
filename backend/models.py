@@ -18,6 +18,10 @@ class Start(Input):
     thread_id: str = Field(min_length=1)
 
 
+class Retry(Start):
+    failed_thread_id: str = Field(min_length=1)
+
+
 class Decision(Input):
     thread_id: str = Field(min_length=1)
     outcome: Outcome
@@ -33,6 +37,7 @@ class SignOff(Input):
 
 class Payment(Input):
     amount: Money
+    decision_thread_id: str = Field(min_length=1)
 
 
 class ActivityInput(Input):
