@@ -55,3 +55,23 @@ def test_unavailable_backend(monkeypatch, capsys):
     monkeypatch.setattr(cli, "backend", unavailable)
     assert cli.main([]) == 1
     assert "start the backend first" in capsys.readouterr().err
+
+
+def test_http_failures_show_safe_endpoint_and_status(api, monkeypatch, capsys):
+    request = httpx.Request(
+        "GET", "http://user:password@testserver/api/policies/POL-2001?token=private"
+    )
+    response = httpx.Response(404, request=request, text="private response text")
+
+    def failure(*args):
+        response.raise_for_status()
+
+    monkeypatch.setattr(cli, "run", failure)
+    assert cli.main(["CLM-1001"]) == 1
+    message = capsys.readouterr().err
+    assert "GET /api/policies/POL-2001 returned HTTP 404" in message
+    for secret in ("password", "private", "user:"):
+        assert secret not in message
+    monkeypatch.setattr(cli, "retry", failure)
+    assert cli.main(["CLM-1001", "--retry"]) == 1
+    assert "GET /api/policies/POL-2001 returned HTTP 404" in capsys.readouterr().err

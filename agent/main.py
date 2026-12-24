@@ -21,6 +21,17 @@ class RetryError(RuntimeError):
     """An actionable retry error that can be printed without model content."""
 
 
+def failure_description(error: BaseException) -> str:
+    """Describe failures without response bodies, credentials or model content."""
+    if isinstance(error, httpx.HTTPStatusError):
+        request = error.request
+        return (
+            f"HTTPStatusError: {request.method} {request.url.path} "
+            f"returned HTTP {error.response.status_code}"
+        )
+    return type(error).__name__
+
+
 def backend() -> httpx.Client:
     """Return a client for the running UnderCover API."""
     return httpx.Client(
@@ -96,7 +107,7 @@ def execute(
                     "thread_id": thread_id,
                     "kind": "run_failure",
                     "summary": (
-                        f"Agent run failed ({type(error).__name__}); "
+                        f"Agent run failed ({failure_description(error)}); "
                         "investigate before continuing."
                     ),
                 },

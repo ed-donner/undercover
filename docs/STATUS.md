@@ -79,6 +79,10 @@ Declines and referrals are decided without payment controls. The pilot displays 
 
 ## Failures and local reset
 
+Policy and customer tools are bound to the IDs in the assigned claim, fetched through the backend API before tools are exposed to the model. The model supplies no IDs to these two tools. This prevents a claim ID such as `CLM-1001` from being sent to policy/customer endpoints, including when evidence tools run in parallel. Different claims can share a customer; IDs are never derived by changing an identifier prefix.
+
+HTTP failures now include the method, endpoint path and status in the CLI and the recorded failure activity, for example `GET /api/policies/POL-2001 returned HTTP 404`. Credentials, query strings, response bodies and model content are not included. Earlier stored failures retain their original summaries. Retrying starts a fresh process with the current tool definitions; no claim reset is needed for this fix.
+
 A run that fails before its decision remains `in_progress` for investigation. Inspect **Agent activity**, the CLI error and the persisted state. Completed decisions and payments survive later errors. Failure activity is recorded when the backend is reachable; backend outages or abrupt process termination can prevent that final event. There is no automatic retry or resume for in-progress claims. The explicit `--retry` command is available only for a current recorded failure with no decision; it starts a fresh attempt. Do not silently reset or pay a failed claim.
 
 For a deliberate fresh local demonstration, stop the CLI and development server first. Back up or move the database using your file manager, then restart `npm run dev` to seed a fresh queue. Alternatively, the following command renames the default local database to a unique backup and prints its location; it works in macOS and Windows terminals:
@@ -99,7 +103,7 @@ npm run check
 
 Individual checks are `npm run check:python`, `npm run check:ts` and `npm run e2e`. Do not bypass the pre-commit hook. Python and TypeScript retain their original 80% coverage thresholds and lint/type rules.
 
-- Python: 76 tests; 99.39% coverage. Tests cover allowlisted seeding, reopening, exact money, API contracts, state transitions, payment boundaries, concurrent payment protection, API-only tools, CLI processing and failures, legacy migration, concurrent retry protection, stale writes and ambiguous reservation responses.
+- Python: 81 tests; 99.40% coverage. Tests cover allowlisted seeding, reopening, exact money, API contracts, state transitions, payment boundaries, concurrent payment protection, API-only tools, CLI processing and failures, legacy migration, concurrent retry protection, stale writes, ambiguous reservation responses, parallel reads of correctly linked policy/customer records and safe HTTP error reporting.
 - TypeScript: 11 component tests; 98.98% statement coverage. Tests cover queue states, evidence/history, decisions, instructions, polling cleanup, pending actions, sign-off errors and payment retry.
 - Playwright: nine passing end-to-end tests, isolated servers on ports 8001 and 5174, a fresh temporary SQLite database, and scripted LangChain models. Tests cover live CLI activity, persisted decisions, sign-off enforcement, payment retry, declines/referrals, both original CLI entry paths, CLI processing retries, repeated failures and rejection of retries after a decision.
 - Playwright MCP browser inspection: desktop and 390px mobile layouts, keyboard focus, instructions/evidence/history, USD formatting, activity and queue polling, sign-off pending feedback, an injected payment failure, a successful payment-only retry, and a failed claim retried from the CLI with both thread histories retained. No horizontal overflow or unexpected console errors; the deliberate failed request produced its expected console entry.

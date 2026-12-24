@@ -30,17 +30,8 @@ def smoke() -> None:
     parser.add_argument("--fail", action="store_true")
     args = parser.parse_args()
 
-    with main.backend() as client:
-        response = client.get(f"/api/claims/{args.claim_id}")
-        response.raise_for_status()
-        source = response.json()["source"]
-
     def stub():
-        result = scripted(
-            args.payout,
-            args.outcome,
-            evidence_ids=(source["policy_id"], source["customer_id"]),
-        )
+        result = scripted(args.payout, args.outcome)
         if args.fail:
             result = StubModel(
                 messages=iter(

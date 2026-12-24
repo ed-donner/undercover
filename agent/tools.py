@@ -10,6 +10,11 @@ from pydantic import JsonValue
 
 def claim_tools(client: httpx.Client, claim_id: str, thread_id: str) -> list[BaseTool]:
     path = f"/api/claims/{claim_id}"
+    assigned = client.get(path)
+    assigned.raise_for_status()
+    source = assigned.json()["source"]
+    policy_id = source["policy_id"]
+    customer_id = source["customer_id"]
 
     def event(kind: str, summary: str) -> None:
         response = client.post(
@@ -37,13 +42,13 @@ def claim_tools(client: httpx.Client, claim_id: str, thread_id: str) -> list[Bas
         return request("GET", path)
 
     @tool
-    def get_policy(policy_id: str) -> JsonValue:
-        """Read the customer's policy, trip, travelers, plan and add-ons."""
+    def get_policy() -> JsonValue:
+        """Read the assigned claim's policy, trip, travelers, plan and add-ons."""
         return request("GET", f"/api/policies/{policy_id}")
 
     @tool
-    def get_customer(customer_id: str) -> JsonValue:
-        """Read the customer and their previous claim history."""
+    def get_customer() -> JsonValue:
+        """Read the assigned claim's customer and their previous claim history."""
         return request("GET", f"/api/customers/{customer_id}")
 
     @tool

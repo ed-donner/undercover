@@ -32,12 +32,11 @@ def scripted(
     *,
     calculation="245 + 95 + 80 = 420.00",
     references=None,
-    evidence_ids=("POL-2001", "CUS-3001"),
 ):
     steps = [
         ("get_claim", {}),
-        ("get_policy", {"policy_id": evidence_ids[0]}),
-        ("get_customer", {"customer_id": evidence_ids[1]}),
+        ("get_policy", {}),
+        ("get_customer", {}),
         ("get_plans", {}),
         ("get_policy_wording", {}),
         (

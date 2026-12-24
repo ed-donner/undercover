@@ -225,3 +225,30 @@ def test_execute_cannot_run_a_retired_attempt(api):
         main.execute(client, "CLM-1001", "failed-1", scripted())
     events = api.get(f"{CLAIM}/activity").json()
     assert len([e for e in events if e["kind"] == "run_failure"]) == 1
+
+
+def test_backend_tool_failure_persists_endpoint_and_status(api):
+    with pytest.raises(httpx.HTTPStatusError):
+        main.run(
+            "CLM-1001",
+            "http-error",
+            StubModel(
+                messages=iter(
+                    [
+                        AIMessage(
+                            content="",
+                            tool_calls=[
+                                {
+                                    "name": "pay_claim",
+                                    "args": {"amount": "1"},
+                                    "id": "1",
+                                }
+                            ],
+                        ),
+                    ]
+                )
+            ),
+        )
+    summary = api.get(f"{CLAIM}/activity").json()[-1]["summary"]
+    assert "POST /api/claims/CLM-1001/payment returned HTTP 409" in summary
+    assert api.get(CLAIM).json()["run_failed"] is True

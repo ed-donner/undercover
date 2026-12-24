@@ -65,7 +65,7 @@ def test_large_approval_is_unpaid_and_no_signoff_tool(api, try_payment):
     ("messages", "error"),
     [
         ([AIMessage(content="Done")], RuntimeError),
-        ([call("get_policy", {"policy_id": "missing"}, 1)], httpx.HTTPStatusError),
+        ([call("pay_claim", {"amount": "1"}, 1)], httpx.HTTPStatusError),
     ],
 )
 def test_failed_run_has_visible_failure_and_no_decision(api, messages, error):
@@ -171,3 +171,40 @@ def test_tools_cannot_read_business_files(api, monkeypatch):
     monkeypatch.setattr(Path, "read_text", no_file_read)
     main.run("CLM-1001", "api-only", scripted())
     assert api.get("/api/claims/CLM-1001").json()["decision"] is not None
+
+
+@pytest.mark.parametrize("claim_id", ["CLM-1001", "CLM-1006"])
+def test_related_tools_use_assigned_links_even_before_claim_tool_returns(api, claim_id):
+    source = api.get(f"/api/claims/{claim_id}").json()["source"]
+    tools = {tool.name: tool for tool in claim_tools(api, claim_id, "bound")}
+    assert tools["get_policy"].args == {}
+    assert tools["get_customer"].args == {}
+    stub = scripted("0.00", "refer")
+    messages = list(stub.messages)
+    messages[:3] = [
+        AIMessage(
+            content="",
+            tool_calls=[
+                {"name": name, "args": {}, "id": str(index)}
+                for index, name in enumerate(
+                    ("get_policy", "get_customer", "get_claim")
+                )
+            ],
+        )
+    ]
+    stub.messages = iter(messages)
+    assert "refer" in main.run(claim_id, "bound", stub)
+    actions = [
+        event["summary"]
+        for event in api.get(f"/api/claims/{claim_id}/activity").json()
+        if event["kind"] == "tool_action"
+    ]
+    assert f"GET /api/policies/{source['policy_id']}" in actions
+    assert f"GET /api/customers/{source['customer_id']}" in actions
+    assert f"GET /api/policies/{claim_id}" not in actions
+    assert f"GET /api/customers/{claim_id}" not in actions
+
+
+def test_original_incorrect_related_ids_return_not_found(api):
+    assert api.get("/api/policies/CLM-1001").status_code == 404
+    assert api.get("/api/customers/CLM-1001").status_code == 404

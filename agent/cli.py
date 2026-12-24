@@ -6,7 +6,7 @@ from uuid import uuid4
 
 import httpx
 
-from agent.main import RetryError, backend, retry, run
+from agent.main import RetryError, backend, failure_description, retry, run
 
 
 def retry_one(claim_id: str) -> int:
@@ -17,7 +17,7 @@ def retry_one(claim_id: str) -> int:
         return 1
     except Exception as error:
         print(
-            f"{claim_id}: retry failed ({type(error).__name__}); "
+            f"{claim_id}: retry failed ({failure_description(error)}); "
             "inspect claim activity.",
             file=sys.stderr,
         )
@@ -61,7 +61,8 @@ def main(argv: list[str] | None = None) -> int:
         except Exception as error:
             failed = True
             print(
-                f"{claim_id}: failed ({type(error).__name__}); inspect claim activity.",
+                f"{claim_id}: failed ({failure_description(error)}); "
+                "inspect claim activity.",
                 file=sys.stderr,
             )
     if not waiting:
