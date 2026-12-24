@@ -1,10 +1,7 @@
 # Status
 
-A hello-world skeleton with every check in place:
+Pilot implementation in progress. Phase 1 is complete: SQLite persistence, allowlisted seed import for 25 claims, backend-owned instructions and exact USD amount validation. The workflow API, claims agent and handler dashboard are next.
 
-- `backend/`: one route, `GET /api/health`
-- `agent/`: the entry point `run(claim_id, thread_id)`, with one tool that calls the health route
-- `dashboard/`: one page that shows whether the backend is up
-- `e2e/`: one test of that page
+`npm run check:python` passes: 14 tests, 99% coverage. Initialization tests use temporary databases and confirm source order and persistence across reopening.
 
-Nothing of UnderCover is built yet. Update this file as you build.
+The existing `npm run dev` still starts the health-only backend and dashboard. No claims are processed yet. The dashboard-trigger addendum is not being implemented.
