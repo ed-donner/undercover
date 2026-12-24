@@ -8,9 +8,29 @@ interface E2EClaim {
   story: string;
   items: { description: string; amount: number }[];
   documents: { name: string; content: string }[];
-  activity: string[];
+  activity: {
+    kind: string;
+    name: string;
+    message: string;
+    details: Record<string, unknown>;
+    sources: {
+      file: string;
+      system: string;
+      owner: string;
+      reviewed: string;
+    }[];
+  }[];
   evidence_read: string[];
-  decision: { decision: string; payout: number; reason: string } | null;
+  decision: {
+    decision: string;
+    payout: number;
+    reason: string;
+    section?: string;
+    decided_by?: string;
+    decided_at?: string;
+    manual_version?: string;
+    calculation?: { step: string; amount: number }[];
+  } | null;
   signed_off: boolean;
   signed_off_by: string | null;
   signed_off_at: string | null;
@@ -121,7 +141,15 @@ test("handler reviews a claim and signs off and pays the approved amount", async
     story: "My flight home was delayed overnight.",
     items: [{ description: "Airport hotel", amount: 1200 }],
     documents: [{ name: "Hotel receipt", content: "Paid $1,200." }],
-    activity: ["Claim received."],
+    activity: [
+      {
+        kind: "status",
+        name: "UnderCover",
+        message: "Claim received.",
+        details: {},
+        sources: [],
+      },
+    ],
     evidence_read: [
       "Read policy section 3.",
       "Read manual section 6. Working out the payout.",
@@ -196,13 +224,47 @@ test("handler reviews a claim and signs off and pays the approved amount", async
     if (url.pathname.endsWith("/work")) {
       claim.status = "waiting_for_signoff";
       claim.activity.push(
-        "Reviewed policy section 3 and receipts.",
-        "Decision recorded: approve.",
+        {
+          kind: "lookup",
+          name: "read_section",
+          message: "Claims manual section 6.",
+          details: { document: "claims_manual", number: 6 },
+          sources: [
+            {
+              file: "claims_manual.md",
+              system: "Claims operations",
+              owner: "Claims Operations",
+              reviewed: "2026-08-01",
+            },
+          ],
+        },
+        {
+          kind: "tool_call",
+          name: "record_decision",
+          message: "Called record_decision.",
+          details: {},
+          sources: [],
+        },
+        {
+          kind: "decision",
+          name: "UnderCover Agent",
+          message: "Decision recorded: approve.",
+          details: {},
+          sources: [],
+        },
       );
       claim.decision = {
         decision: "approve",
         payout: 1200,
         reason: "Section 3 covers this delay. The receipt supports $1,200.",
+        section: "Policy wording section 3",
+        decided_by: "UnderCover Agent, configuration v1",
+        decided_at: "2026-08-28T10:00:00+00:00",
+        manual_version: "2026.2",
+        calculation: [
+          { step: "Hotel and meals", amount: 1350 },
+          { step: "Less the deductible", amount: -150 },
+        ],
       };
       return route.fulfill({ json: { status: "queued" } });
     }
@@ -234,14 +296,17 @@ test("handler reviews a claim and signs off and pays the approved amount", async
   await expect(page.getByText("Trip: Rome, Italy")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Dispatch" })).toBeVisible();
   await expect(page.getByText("CLM-1001: approve $1,200.00")).toBeVisible();
-  await expect(
-    page.getByText("Read manual section 6. Working out the payout."),
-  ).toBeVisible();
   await page.getByText("Read policy wording").click();
-  await expect(page.getByText("Policy wording section 3")).toBeVisible();
   await page.getByRole("button", { name: "Start agent review" }).click();
   await expect(
-    page.getByText("Reviewed policy section 3 and receipts."),
+    page.getByText(/read_section: Claims manual section 6\./),
+  ).toBeVisible();
+  await expect(page.getByText("Context used")).toBeVisible();
+  await expect(page.getByText("claims_manual.md")).toBeVisible();
+  await expect(page.getByText("Payout calculation")).toBeVisible();
+  await expect(page.getByText("Policy wording section 3")).toBeVisible();
+  await expect(
+    page.getByText("record_decision", { exact: true }),
   ).toBeVisible();
   await expect(
     page.getByText("Section 3 covers this delay. The receipt supports $1,200."),

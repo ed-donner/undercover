@@ -141,8 +141,10 @@ def read_section(
     )
 
 
-@tool
-def search_memory(query: Query, runtime: ToolRuntime[ClaimContext]) -> str:
+@tool(response_format="content_and_artifact")
+def search_memory(
+    query: Query, runtime: ToolRuntime[ClaimContext]
+) -> tuple[str, tuple[str, str, list[str]]]:
     """Search earlier claim notes for this customer."""
     store = runtime.store
     if store is None:
@@ -156,7 +158,7 @@ def search_memory(query: Query, runtime: ToolRuntime[ClaimContext]) -> str:
         )
     except Exception as error:
         raise ToolException(f"Customer memory search failed: {error}") from error
-    return as_json({"memories": memories})
+    return as_json({"memories": memories}), ("memory_search", query, memories)
 
 
 @tool

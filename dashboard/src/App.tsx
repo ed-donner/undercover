@@ -13,14 +13,36 @@ export interface Claim {
   story: string;
   items: { description: string; amount: number }[];
   documents: { name: string; content: string }[];
-  activity: string[];
-  decision: { decision: string; payout: number; reason: string } | null;
+  activity: (ActivityEntry | string)[];
+  decision: DecisionRecord | null;
   paid_amount: number | null;
   paid_at?: string | null;
   paid_by?: string | null;
   signed_off_at?: string | null;
   signed_off: boolean;
   evidence_read?: string[];
+}
+
+export interface ActivityEntry {
+  kind: string;
+  name: string;
+  message: string;
+  details: Record<string, unknown>;
+  sources: { file: string; system: string; owner: string; reviewed: string }[];
+}
+
+export interface DecisionRecord {
+  decision: string;
+  payout: number;
+  reason: string;
+  section?: string;
+  decided_by?: string;
+  decided_at?: string;
+  manual_version?: string;
+  calculation?: { step: string; amount: number }[];
+  signed_off_by?: string;
+  signed_off_at?: string;
+  gateway_refusal?: string;
 }
 
 export interface Detail extends Claim {

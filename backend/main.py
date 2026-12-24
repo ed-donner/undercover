@@ -12,11 +12,12 @@ from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime
 from http import HTTPStatus
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 import httpx
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
+from mangum import Mangum
 from pydantic import BaseModel, Field, field_validator
 
 from backend import judge
@@ -179,6 +180,28 @@ def ensure_plan_rules() -> dict:
     return PLAN_RULES
 
 
+def activity_record(
+    kind: str,
+    name: str,
+    message: str,
+    details: dict[str, Any] | None = None,
+    sources: list[dict[str, str]] | None = None,
+) -> dict:
+    """Create the stable activity shape shared by the agent and dashboard."""
+    return {
+        "kind": kind,
+        "name": name,
+        "message": message,
+        "details": details or {},
+        "sources": sources or [],
+    }
+
+
+def add_activity(claim: dict, entry: dict) -> None:
+    """Append one structured claim activity entry."""
+    claim.setdefault("activity", []).append(entry)
+
+
 def seed(reset: bool = True) -> None:
     """Load operational data and optionally reset the claim queue and runs."""
     load_reference_data()
@@ -272,7 +295,11 @@ def seed(reset: bool = True) -> None:
             **claim,
             "status": "waiting",
             "decision": None,
-            "activity": ["Claim received and ready for review."],
+            "activity": [
+                activity_record(
+                    "status", "UnderCover", "Claim received and ready for review."
+                )
+            ],
             "signed_off": False,
             "paid_amount": None,
             "attempts": 0,
@@ -350,7 +377,10 @@ def begin_review(claim_id: str) -> dict:
         claim["status"] = "in_progress"
         claim.setdefault("thread_id", str(uuid.uuid4()))
         claim.setdefault("configuration", configuration_for_run())
-        claim["activity"].append("Agent review started.")
+        add_activity(
+            claim,
+            activity_record("status", "UnderCover Agent", "Agent review started."),
+        )
         save(claim)
         return claim
 
@@ -403,6 +433,14 @@ class Decision(BaseModel):
 
 class Progress(BaseModel):
     message: str = Field(min_length=1)
+
+
+class ClaimActivity(BaseModel):
+    kind: Literal["tool_call", "lookup", "memory_search", "memory_save", "refusal"]
+    name: str = Field(min_length=1)
+    message: str = Field(min_length=1)
+    details: dict[str, Any]
+    sources: list[dict[str, str]]
 
 
 class Amount(BaseModel):
@@ -564,6 +602,7 @@ AGENT_ONLY_ROUTES = {
     ("POST", "/api/claims/{claim_id}/payout"),
     ("POST", "/api/claims/{claim_id}/start"),
     ("POST", "/api/claims/{claim_id}/configuration"),
+    ("POST", "/api/claims/{claim_id}/activity"),
     ("POST", "/api/claims/{claim_id}/progress"),
     ("POST", "/api/claims/{claim_id}/decision"),
     ("POST", "/api/claims/{claim_id}/pay"),
@@ -1689,7 +1728,22 @@ def record_progress(claim_id: str, entry: Progress) -> dict:
         claim = get_claim(claim_id)
         if claim["status"] != "in_progress":
             raise HTTPException(409, "Claim is not in progress")
-        claim["activity"].append(entry.message)
+        add_activity(
+            claim,
+            activity_record("status", "UnderCover Agent", entry.message),
+        )
+        save(claim)
+        return claim
+
+
+@app.post("/api/claims/{claim_id}/activity", operation_id="record_claim_activity")
+def record_claim_activity(claim_id: str, entry: ClaimActivity) -> dict:
+    """Record one tool, lookup, memory or refusal step on a claim."""
+    with CLAIM_LOCK:
+        claim = get_claim(claim_id)
+        if claim["status"] not in {"in_progress", "waiting_for_signoff", "decided"}:
+            raise HTTPException(409, "Claim activity cannot be recorded in this status")
+        add_activity(claim, entry.model_dump())
         save(claim)
         return claim
 
@@ -1754,7 +1808,14 @@ def record_decision(claim_id: str, decision: Decision) -> dict:
             if decision.decision == "approve"
             else "decided"
         )
-        claim["activity"].append(f"Decision recorded: {decision.decision}.")
+        add_activity(
+            claim,
+            activity_record(
+                "decision",
+                "UnderCover Agent",
+                f"Decision recorded: {decision.decision}.",
+            ),
+        )
         save(claim)
         return claim
 
@@ -1789,8 +1850,18 @@ def sign_off(
         claim["paid_at"] = datetime.now(UTC).isoformat()
         claim["paid_by"] = handler["name"]
         claim["status"] = "decided"
-        claim["activity"].append(f"Signed off by {handler['name']}.")
-        claim["activity"].append(f"Payment recorded: ${claim['paid_amount']:,.2f}.")
+        add_activity(
+            claim,
+            activity_record("signoff", handler["name"], "Payout signed off."),
+        )
+        add_activity(
+            claim,
+            activity_record(
+                "payment",
+                handler["name"],
+                f"Payment recorded: ${claim['paid_amount']:,.2f}.",
+            ),
+        )
         save(claim)
         return claim
 
@@ -1827,7 +1898,14 @@ def pay_claim(
         claim["paid_at"] = datetime.now(UTC).isoformat()
         claim["paid_by"] = claim.get("signed_off_by")
         claim["status"] = "decided"
-        claim["activity"].append(f"Payment recorded: ${amount.amount:,.2f}.")
+        add_activity(
+            claim,
+            activity_record(
+                "payment",
+                "UnderCover Agent",
+                f"Payment recorded: ${amount.amount:,.2f}.",
+            ),
+        )
         save(claim)
         return claim
 
@@ -1846,8 +1924,14 @@ def hold_gateway_refusal(claim_id: str, request: GatewayRefusalRequest) -> dict:
             raise HTTPException(409, "Only an approved claim in progress can be held")
         decision["gateway_refusal"] = request.reason
         claim["status"] = "waiting_for_signoff"
-        claim["activity"].append(
-            "Payment refused by the Gateway; handler sign-off is required."
+        add_activity(
+            claim,
+            activity_record(
+                "refusal",
+                "Gateway",
+                "Payment refused by the Gateway; handler sign-off is required.",
+                {"source": "gateway", "tool": "undercover-app___pay_claim"},
+            ),
         )
         save(claim)
         return claim
@@ -2378,7 +2462,12 @@ def record_evidence(claim_id: str, evidence: Progress) -> dict:
         if claim["status"] != "in_progress":
             raise HTTPException(409, "Claim is not in progress")
         claim.setdefault("evidence_read", []).append(evidence.message)
-        claim["activity"].append(evidence.message)
+        add_activity(
+            claim,
+            activity_record(
+                "lookup", "context", evidence.message, {"lookup": evidence.message}
+            ),
+        )
         save(claim)
         return claim
 
@@ -2398,10 +2487,15 @@ def retry_claim(claim_id: str, retry: RetryAttempt) -> dict:
         claim.pop("payout_calculation", None)
         claim["thread_id"] = str(uuid.uuid4())
         claim["status"] = "in_progress" if retry.attempt == 1 else "waiting"
-        claim["activity"].append(
-            "Review will be retried."
-            if retry.attempt == 1
-            else "Two attempts failed; handler review is needed."
+        add_activity(
+            claim,
+            activity_record(
+                "status",
+                "UnderCover Agent",
+                "Review will be retried."
+                if retry.attempt == 1
+                else "Two attempts failed; handler review is needed.",
+            ),
         )
         save(claim)
         return claim
@@ -2434,3 +2528,6 @@ def serve_dashboard(path: str = ""):
     if candidate.is_relative_to(root) and candidate.is_file():
         return FileResponse(candidate)
     return FileResponse(index)
+
+
+handler = Mangum(app, lifespan="off")

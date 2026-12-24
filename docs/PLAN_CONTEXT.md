@@ -64,10 +64,10 @@ Record each app/context tool call and lookup, memory search/save, and refusal as
 
 Update `docs/SPEC.md`, `docs/TECH_STACK.md`, `docs/PROCESS.md`, `docs/CODE_STANDARDS.md`, `docs/STATUS.md` and `data/README.md` to describe the resulting product, routes, packages and commands. Update the Deployment section for the `context/` Lambda package and `context.server.handler`, the IAM-authenticated Function URL, the four agent settings (`UNDERCOVER_GATEWAY_URL`, `UNDERCOVER_CONTEXT`, `UNDERCOVER_MEMORY_ID` and AWS CLI credentials/region), and the app's existing package boundary. Keep the agent service on the laptop. Do not deploy or create AWS resources.
 
-- [ ] Agent/API tests cover each activity kind, Gateway and direct tool names, lookup provenance, duplicate-free context lookup grouping, section-14 refusal followed by a corrected attempt, and Gateway refusal labeling.
-- [ ] Dashboard tests cover activity rendering, the Context used panel grouped by source, and the complete decision panel with calculation details.
-- [ ] `npm run build` succeeds; the dashboard's Claim page displays the Context used and decision panels in the built app.
-- [ ] `npm run check` passes with `.env` moved aside and restored, including Python, TypeScript, Playwright, server-only and context-only import checks.
+- [x] Agent/API tests cover each activity kind, Gateway and direct tool names, lookup provenance, duplicate-free context lookup grouping, section-14 refusal followed by a corrected attempt, and Gateway refusal labeling.
+- [x] Dashboard tests cover activity rendering, the Context used panel grouped by source, and the complete decision panel with calculation details.
+- [x] `npm run build` succeeds; the dashboard's Claim page displays the Context used and decision panels in the built app.
+- [x] `npm run check` passes with `.env` moved aside and restored, including Python, TypeScript, Playwright, server-only and context-only import checks.
 - [ ] After one `npm run seed`, start `npm run dev` with default model, direct route and memory off. Run `uv run -m agent CLM-1001` to confirm the complete decision record, then `uv run -m agent CLM-1005`, `uv run -m agent CLM-1006`, a queue dispatch at N=25 for the remaining claims, and a five-claim tiny evaluation. Confirm complete decisions and capture recorded cost for each run.
 - [ ] Through the Playwright MCP server, sign in as Dana Whitfield and inspect CLM-1005 and CLM-1006. Confirm tool calls, context lookups with sources, the Context used panel and decision calculations are visible. Record the page-check result and spend in `docs/STATUS.md`.
-- [ ] Confirm automated checks used stand-ins and the build created or changed no AWS resources.
+- [x] Confirm automated checks used stand-ins and the build created or changed no AWS resources.

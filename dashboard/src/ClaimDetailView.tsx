@@ -1,4 +1,4 @@
-import type { Detail } from "./App";
+import type { ActivityEntry, DecisionRecord, Detail } from "./App";
 import { PolicyContext } from "./PolicyContext";
 
 const money = (amount: number) =>
@@ -57,26 +57,17 @@ export function ClaimDetailView({
         <summary>Read policy wording</summary>
         <pre>{selected.policy_wording}</pre>
       </details>
+      <ContextUsed activity={selected.activity} />
       <h3>Agent activity</h3>
-      <SectionReads evidence={selected.evidence_read ?? []} />
       <ol className="activity">
         {selected.activity.map((item, index) => (
-          <li key={`${item}-${String(index)}`}>{item}</li>
+          <ActivityItem
+            key={`${typeof item === "string" ? item : item.message}-${String(index)}`}
+            activity={item}
+          />
         ))}
       </ol>
-      {selected.decision && (
-        <div className="decision">
-          <p className="eyebrow">
-            AGENT DECISION · {selected.decision.decision.toUpperCase()}
-          </p>
-          <h3>
-            {selected.decision.decision === "approve"
-              ? money(selected.decision.payout)
-              : "No payment"}
-          </h3>
-          <p>{selected.decision.reason}</p>
-        </div>
-      )}
+      {selected.decision && <DecisionPanel decision={selected.decision} />}
       <ClaimActions
         selected={selected}
         act={act}
@@ -141,16 +132,174 @@ function ClaimActions({
   );
 }
 
-function SectionReads({ evidence }: Readonly<{ evidence: string[] }>) {
-  if (evidence.length === 0) return null;
+function isActivityEntry(
+  activity: ActivityEntry | string,
+): activity is ActivityEntry {
+  return typeof activity !== "string";
+}
+
+function ContextUsed({
+  activity,
+}: Readonly<{ activity: (ActivityEntry | string)[] }>) {
+  const grouped = new Map<
+    string,
+    {
+      source: ActivityEntry["sources"][number];
+      lookups: Set<string>;
+    }
+  >();
+  for (const entry of activity) {
+    if (!isActivityEntry(entry) || entry.kind !== "lookup") continue;
+    for (const source of entry.sources) {
+      const group = grouped.get(source.file) ?? {
+        source,
+        lookups: new Set<string>(),
+      };
+      group.lookups.add(`${entry.name}: ${entry.message}`);
+      grouped.set(source.file, group);
+    }
+  }
+  if (grouped.size === 0) return null;
   return (
-    <div className="evidence-read">
-      <h3>Sections read</h3>
+    <section className="context-used" aria-label="Context used">
+      <h3>Context used</h3>
       <ul>
-        {evidence.map((item) => (
-          <li key={item}>{item}</li>
+        {[...grouped.entries()].map(([file, group]) => (
+          <li key={file}>
+            <strong>{file}</strong>
+            <p>
+              {group.source.system} · {group.source.owner} · Reviewed{" "}
+              {group.source.reviewed}
+            </p>
+            <ul>
+              {[...group.lookups].map((lookup) => (
+                <li key={lookup}>{lookup}</li>
+              ))}
+            </ul>
+          </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+function ActivityItem({
+  activity,
+}: Readonly<{ activity: ActivityEntry | string }>) {
+  if (!isActivityEntry(activity)) return <li>{activity}</li>;
+  const label = activityLabel(activity);
+  const argumentsValue = activity.details.arguments;
+  const events = activity.details.events;
+  const memories = activity.details.results;
+  return (
+    <li className={`activity-entry ${activity.kind}`}>
+      <span className={`activity-kind ${activity.kind}`}>{label}</span>
+      <div>
+        <strong>{activity.name}</strong>
+        <p>{activity.message}</p>
+        {argumentsValue !== undefined && (
+          <p className="activity-detail">
+            Inputs: {JSON.stringify(argumentsValue)}
+          </p>
+        )}
+        {Array.isArray(memories) && memories.length > 0 && (
+          <ul className="activity-detail">
+            {memories.map((memory, index) => (
+              <li key={`${String(memory)}-${String(index)}`}>
+                {String(memory)}
+              </li>
+            ))}
+          </ul>
+        )}
+        {Array.isArray(events) && events.length > 0 && (
+          <ul className="activity-detail">
+            {events.map((event, index) => {
+              const saved = event as { role?: string; text?: string };
+              return (
+                <li key={`${saved.role ?? "event"}-${String(index)}`}>
+                  {saved.role}: {saved.text}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    </li>
+  );
+}
+
+function activityLabel(activity: ActivityEntry) {
+  if (activity.kind !== "refusal") return activity.kind.replaceAll("_", " ");
+  if (activity.details.source === "section_14") return "Section 14 refusal";
+  if (activity.details.source === "gateway") return "Gateway refusal";
+  return "Refusal";
+}
+
+function DecisionPanel({ decision }: Readonly<{ decision: DecisionRecord }>) {
+  return (
+    <section className="decision" aria-label="Decision record">
+      <p className="eyebrow">
+        UNDERCOVER AGENT DECISION · {decision.decision.toUpperCase()}
+      </p>
+      <h3>
+        {decision.decision === "approve"
+          ? money(decision.payout)
+          : "No payment"}
+      </h3>
+      <p>{decision.reason}</p>
+      <dl className="decision-details">
+        {decision.section && (
+          <DecisionField label="Section relied on" value={decision.section} />
+        )}
+        {decision.decided_by && (
+          <DecisionField label="Decided by" value={decision.decided_by} />
+        )}
+        {decision.decided_at && (
+          <DecisionField label="Decided at" value={decision.decided_at} />
+        )}
+        {decision.manual_version && (
+          <DecisionField
+            label="Claims manual version"
+            value={decision.manual_version}
+          />
+        )}
+        {decision.signed_off_by && (
+          <DecisionField label="Signed off by" value={decision.signed_off_by} />
+        )}
+        {decision.signed_off_at && (
+          <DecisionField label="Signed off at" value={decision.signed_off_at} />
+        )}
+      </dl>
+      {decision.calculation && decision.calculation.length > 0 && (
+        <div className="decision-calculation">
+          <h4>Payout calculation</h4>
+          <ul>
+            {decision.calculation.map((line, index) => (
+              <li key={`${line.step}-${String(index)}`}>
+                <span>{line.step}</span>
+                <strong>{money(line.amount)}</strong>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {decision.gateway_refusal && (
+        <p className="gateway-refusal">
+          Gateway refusal: {decision.gateway_refusal}
+        </p>
+      )}
+    </section>
+  );
+}
+
+function DecisionField({
+  label,
+  value,
+}: Readonly<{ label: string; value: string }>) {
+  return (
+    <div>
+      <dt>{label}</dt>
+      <dd>{value}</dd>
     </div>
   );
 }

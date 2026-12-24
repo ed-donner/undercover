@@ -46,14 +46,58 @@ const claim = (status = "waiting") => ({
   story: "The flight was delayed.",
   items: [{ description: "Hotel", amount: 1200 }],
   documents: [{ name: "Hotel receipt", content: "Paid $1,200" }],
-  activity: ["Claim received."],
-  evidence_read: ["Read policy section 3.", "Read manual section 4."],
+  activity: [
+    {
+      kind: "status",
+      name: "UnderCover",
+      message: "Claim received.",
+      details: {},
+      sources: [],
+    },
+    {
+      kind: "lookup",
+      name: "read_section",
+      message: "Claims manual section 4.",
+      details: {},
+      sources: [
+        {
+          file: "claims_manual.md",
+          system: "Claims operations",
+          owner: "Claims Operations",
+          reviewed: "2026-08-01",
+        },
+      ],
+    },
+    {
+      kind: "lookup",
+      name: "read_section",
+      message: "Claims manual section 4.",
+      details: {},
+      sources: [
+        {
+          file: "claims_manual.md",
+          system: "Claims operations",
+          owner: "Claims Operations",
+          reviewed: "2026-08-01",
+        },
+      ],
+    },
+  ],
+  evidence_read: [],
   decision:
     status === "waiting_for_signoff" || status === "decided"
       ? {
           decision: "approve",
           payout: 1200,
           reason: "Section 3 covers the delay. Receipts support the costs.",
+          section: "Policy wording section 3",
+          decided_by: "UnderCover Agent, configuration v1",
+          decided_at: "2026-08-28T10:00:00+00:00",
+          manual_version: "2026.2",
+          calculation: [
+            { step: "Hotel and meals", amount: 1350 },
+            { step: "Less the deductible", amount: -150 },
+          ],
         }
       : null,
   signed_off: status === "decided",
@@ -230,8 +274,11 @@ it("renders the claims workspace, queue states and activity", async () => {
   fireEvent.click(screen.getByRole("button", { name: /CLM-1001/ }));
   expect(await screen.findByText("The flight was delayed.")).toBeDefined();
   expect(screen.getByText("Claim received.")).toBeDefined();
-  expect(screen.getByText("Sections read")).toBeDefined();
-  expect(screen.getByText("Read manual section 4.")).toBeDefined();
+  expect(screen.getByText("Context used")).toBeDefined();
+  expect(screen.getByText("claims_manual.md")).toBeDefined();
+  expect(
+    screen.getAllByText("read_section: Claims manual section 4."),
+  ).toHaveLength(1);
   expect(screen.queryByRole("textbox")).toBeNull();
   expect(screen.getByText("Hotel receipt")).toBeDefined();
   expect(screen.getByText("Customer claim history")).toBeDefined();

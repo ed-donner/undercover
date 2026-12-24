@@ -46,6 +46,7 @@ OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 DEFAULT_MODEL = "openai/gpt-6-luna"
 MAX_MODEL_CALLS = 30
 CLAIM_ARGUMENT_COUNT = 2
+TOOL_ARTIFACT_ITEM_COUNT = 3
 SYSTEM_PROMPT = CLAIM_PROMPT
 logger = logging.getLogger(__name__)
 
@@ -303,6 +304,33 @@ def refusal(error: Exception) -> str:
     raise error
 
 
+def activity_entry(
+    kind: str,
+    name: str,
+    message: str,
+    details: dict[str, Any] | None = None,
+    sources: list[dict[str, str]] | None = None,
+) -> dict[str, Any]:
+    """Build the stable activity shape sent to the backend."""
+    return {
+        "kind": kind,
+        "name": name,
+        "message": message,
+        "details": details or {},
+        "sources": sources or [],
+    }
+
+
+def log_activity(claim_id: str, entry: dict[str, Any]) -> None:
+    """Best-effort activity logging; operational steps must keep running."""
+    try:
+        agent_api.record_activity(claim_id, entry)
+    except Exception:
+        logger.warning(
+            "Could not record claim activity for %s", claim_id, exc_info=True
+        )
+
+
 def record_tool_result(
     request: ToolCallRequest,
     execute: Callable[[ToolCallRequest], ToolMessage | Command],
@@ -314,16 +342,59 @@ def record_tool_result(
         if isinstance(result, ToolMessage)
         else cast(dict[str, Any], result.update)["messages"][0]
     )
-    if message.status == "error" and message.text.startswith("Refused by the Gateway:"):
-        context = cast(ClaimContext, request.runtime.context)
-        operation = request.tool_call["name"]
-        target = TARGETS.get(operation)
-        name = context.route.name(target, operation) if target else operation
-        with backend() as client:
-            client.post(
-                f"/api/claims/{context.claim_id}/progress",
-                json={"message": f"{name}: {message.text}"},
-            ).raise_for_status()
+    runtime_context = request.runtime.context
+    if not isinstance(runtime_context, ClaimContext):
+        return result
+    context = runtime_context
+    operation = request.tool_call["name"]
+    target = TARGETS.get(operation)
+    name = context.route.name(target, operation) if target else operation
+    arguments = request.tool_call.get("args", {})
+    log_activity(
+        context.claim_id,
+        activity_entry("tool_call", name, f"Called {name}.", {"arguments": arguments}),
+    )
+    artifact = message.artifact
+    if isinstance(artifact, tuple) and len(artifact) == TOOL_ARTIFACT_ITEM_COUNT:
+        kind, description, content = artifact
+        if kind == "lookup":
+            log_activity(
+                context.claim_id,
+                activity_entry(
+                    "lookup", name, str(description), {"arguments": arguments}, content
+                ),
+            )
+        elif kind == "memory_search":
+            log_activity(
+                context.claim_id,
+                activity_entry(
+                    "memory_search",
+                    "Customer memory",
+                    "Searched earlier claim notes for this customer.",
+                    {"query": description, "results": content},
+                ),
+            )
+    if message.status == "error":
+        text = message.text
+        source = (
+            "gateway"
+            if text.startswith("Refused by the Gateway:")
+            else "section_14"
+            if "claims manual section 14" in text.lower()
+            else "memory"
+            if "customer memory search failed" in text.lower()
+            else "app"
+        )
+        label = {
+            "gateway": "Gateway",
+            "section_14": "Section 14",
+            "memory": "Customer memory",
+            "app": "UnderCover app",
+        }[source]
+        log_activity(
+            context.claim_id,
+            activity_entry("refusal", label, text, {"source": source, "tool": name}),
+        )
     return result
 
 
@@ -708,6 +779,29 @@ class ClaimGraphBuilder:
                 },
             )
         except (Refused, GatewayRefused) as error:
+            source = (
+                "gateway"
+                if isinstance(error, GatewayRefused)
+                else "section_14"
+                if "claims manual section 14" in str(error).lower()
+                else "app"
+            )
+            label = (
+                "Gateway"
+                if source == "gateway"
+                else "Section 14"
+                if source == "section_14"
+                else "UnderCover app"
+            )
+            log_activity(
+                self.tool_context.claim_id,
+                activity_entry(
+                    "refusal",
+                    label,
+                    str(error),
+                    {"source": source, "tool": "record_decision"},
+                ),
+            )
             return {
                 "messages": [
                     HumanMessage(content=f"{refusal(error)}. Correct and retry.")
@@ -752,7 +846,16 @@ class ClaimGraphBuilder:
             decision = claim.get("decision") or {}
             if decision.get("decided_by") == "Security check":
                 return {}
-            save_claim_events(self.memory_store, claim)
+            events = save_claim_events(self.memory_store, claim)
+            log_activity(
+                claim_id,
+                activity_entry(
+                    "memory_save",
+                    "Customer memory",
+                    "Saved the claim summary and recorded decision.",
+                    {"events": events},
+                ),
+            )
         except Exception:
             logger.warning(
                 "Could not save customer memory for %s", claim_id, exc_info=True

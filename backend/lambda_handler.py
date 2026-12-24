@@ -1,7 +1,5 @@
-"""AWS Lambda Function URL entry point."""
+"""Compatibility import for the app Lambda Function URL entry point."""
 
-from mangum import Mangum
+from backend.main import handler
 
-from backend.main import app
-
-handler = Mangum(app, lifespan="off")
+__all__ = ["handler"]

@@ -65,6 +65,7 @@ def main() -> None:
                 str(python),
                 "-c",
                 "import sys; import backend.main; import backend.lambda_handler; "
+                "assert backend.main.handler is backend.lambda_handler.handler; "
                 "assert 'agent.main' not in sys.modules; print('server imports passed')",
             ],
             cwd=temporary,

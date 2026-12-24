@@ -46,7 +46,9 @@ def configured_memory_store(evaluation: bool) -> MemoryStore | None:
     return create_memory_store(memory_id)
 
 
-def save_claim_events(store: MemoryStore, claim: dict[str, Any]) -> None:
+def save_claim_events(
+    store: MemoryStore, claim: dict[str, Any]
+) -> list[dict[str, str]]:
     """Save only the permitted claim summary and recorded decision fields."""
     customer_id = claim["customer_id"]
     claim_id = claim["claim_id"]
@@ -73,6 +75,10 @@ def save_claim_events(store: MemoryStore, claim: dict[str, Any]) -> None:
     )
     store.put(namespace, str(uuid4()), {"message": customer_message})
     store.put(namespace, str(uuid4()), {"message": agent_message})
+    return [
+        {"role": "customer", "text": str(customer_message.content)},
+        {"role": "agent", "text": str(agent_message.content)},
+    ]
 
 
 def is_current_claim_summary(value: dict[str, Any], claim_id: str) -> bool:

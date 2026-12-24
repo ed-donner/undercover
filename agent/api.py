@@ -80,6 +80,18 @@ def record_decision(claim_id: str, **request: Any) -> dict[str, Any]:
     )
 
 
+def record_activity(
+    claim_id: str,
+    entry: dict[str, Any],
+) -> dict[str, Any]:
+    """Record one structured tool, lookup, memory or refusal activity."""
+    return call(
+        "POST",
+        f"/api/claims/{claim_id}/activity",
+        json=entry,
+    )
+
+
 def pay_claim(claim_id: str, amount: float) -> dict[str, Any]:
     return call("POST", f"/api/claims/{claim_id}/pay", json={"amount": amount})
 

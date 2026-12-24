@@ -35,6 +35,7 @@ def function_url_event(path: str) -> dict:
 
 
 def test_lambda_handler_serves_health_dashboard_and_json_api_404(monkeypatch, tmp_path):
+    assert handler is main.handler
     monkeypatch.setenv("AWS_LAMBDA_FUNCTION_NAME", "undercover-test")
 
     def no_seed(*_args, **_kwargs):

@@ -281,6 +281,95 @@ details summary {
 .activity li {
   padding: 5px 0;
 }
+.context-used {
+  margin-top: 18px;
+  border-radius: 12px;
+  background: #f0f4f5;
+  padding: 14px;
+}
+.context-used h3 {
+  margin: 0 0 8px;
+}
+.context-used > ul,
+.context-used ul {
+  margin: 6px 0 0;
+}
+.context-used > ul > li {
+  padding: 8px 0;
+}
+.context-used p {
+  margin: 4px 0;
+  font-size: 12px;
+}
+.activity-entry {
+  display: grid;
+  grid-template-columns: 145px minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+}
+.activity-entry p {
+  margin: 3px 0;
+}
+.activity-kind {
+  display: inline-flex;
+  width: fit-content;
+  border-radius: 999px;
+  background: #e5eff1;
+  color: #214854;
+  padding: 3px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: capitalize;
+}
+.activity-kind.refusal {
+  background: #ffe6df;
+  color: #862e20;
+}
+.activity-detail {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.decision-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 8px 16px;
+  margin: 14px 0;
+}
+.decision-details dt {
+  color: #345660;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.decision-details dd {
+  margin: 3px 0 0;
+  overflow-wrap: anywhere;
+}
+.decision-calculation h4 {
+  margin: 14px 0 5px;
+}
+.decision-calculation ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.decision-calculation li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 1px solid #ccdedb;
+  padding: 7px 0;
+}
+.decision-calculation strong {
+  white-space: nowrap;
+  font-family: "JetBrains Mono", monospace;
+}
+.gateway-refusal {
+  border-left: 3px solid #d45238;
+  padding-left: 10px;
+}
 .decision {
   background: #eaf8f3;
   border-radius: 14px;
@@ -873,6 +962,21 @@ details summary {
   background: #10272f;
   color: #cdd8db;
 }
+:root[data-theme="dark"] .context-used,
+:root[data-theme="dark"] .activity-kind {
+  background: #10272f;
+  color: #cdd8db;
+}
+:root[data-theme="dark"] .activity-kind.refusal {
+  background: #5a2924;
+  color: #ffe0d8;
+}
+:root[data-theme="dark"] .decision-details dt {
+  color: #cdd8db;
+}
+:root[data-theme="dark"] .decision-calculation li {
+  border-color: #53737a;
+}
 :root[data-theme="dark"] .status-good,
 :root[data-theme="dark"] .status.waiting,
 :root[data-theme="dark"] .status.decided {
@@ -915,6 +1019,21 @@ details summary {
   :root[data-theme="system"] .decision {
     background: #10272f;
     color: #cdd8db;
+  }
+  :root[data-theme="system"] .context-used,
+  :root[data-theme="system"] .activity-kind {
+    background: #10272f;
+    color: #cdd8db;
+  }
+  :root[data-theme="system"] .activity-kind.refusal {
+    background: #5a2924;
+    color: #ffe0d8;
+  }
+  :root[data-theme="system"] .decision-details dt {
+    color: #cdd8db;
+  }
+  :root[data-theme="system"] .decision-calculation li {
+    border-color: #53737a;
   }
   :root[data-theme="system"] .eyebrow,
   :root[data-theme="system"] .summary,

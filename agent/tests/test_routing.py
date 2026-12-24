@@ -59,6 +59,25 @@ class ScriptedModel:
         return next(self.replies)
 
 
+class RetryingDecisionModel(ScriptedModel):
+    def __init__(self, decisions) -> None:
+        super().__init__(
+            [
+                AIMessage(content="Reviewing the claim."),
+                AIMessage(content="Corrected decision."),
+            ]
+        )
+        self.decisions = iter(decisions)
+
+    def with_structured_output(self, schema, **_kwargs):
+        if schema is main.ClaimDecision:
+            return RunnableLambda(lambda _messages: next(self.decisions))
+        return super().with_structured_output(schema)
+
+    def with_config(self, **_kwargs):
+        return self
+
+
 class PassingScreen:
     def with_structured_output(self, schema, include_raw=False):
         return RunnableLambda(
@@ -266,6 +285,54 @@ def test_stub_model_can_use_context_data_on_direct_route(product, monkeypatch):
     assert "Deductible" in lookup_message.text
     assert "glossary.yaml" in lookup_message.text
     assert all(tool.name != "pay_claim" for tool in model.bound_tools)
+    claim = product.get("/api/claims/CLM-1001").json()
+    lookup = next(item for item in claim["activity"] if item["kind"] == "lookup")
+    assert lookup["name"] == "lookup_term"
+    assert lookup["details"]["arguments"] == {"term": "deductible"}
+    assert lookup["sources"][0]["file"] == "glossary.yaml"
+    assert lookup["sources"][0]["owner"]
+
+
+def test_section14_refusal_is_recorded_before_a_corrected_decision(
+    product, monkeypatch
+):
+    model = RetryingDecisionModel(
+        [
+            main.ClaimDecision(
+                decision="approve",
+                payout=0,
+                section="Policy wording section 3",
+                reason="Section 3 covers the expense. The receipt supports the amount.",
+            ),
+            main.ClaimDecision(
+                decision="decline",
+                payout=0,
+                section="Policy wording section 5",
+                reason=(
+                    "Section 5 excludes this loss. The records support that outcome."
+                ),
+            ),
+        ]
+    )
+
+    run_on_route(product, monkeypatch, StandInRoute(gateway=False), "CLM-1001", model)
+
+    claim = product.get("/api/claims/CLM-1001").json()
+    refusal = next(
+        item
+        for item in claim["activity"]
+        if item["kind"] == "refusal" and item["details"].get("source") == "section_14"
+    )
+    assert refusal["name"] == "Section 14"
+    assert "above zero" in refusal["message"]
+    assert claim["decision"]["decision"] == "decline"
+    refusal_in_model = next(
+        item
+        for item in model.prompts[1]
+        if getattr(item, "type", None) == "human"
+        and "Claims manual section 14" in item.content
+    )
+    assert "Claims manual section 14" in refusal_in_model.content
 
 
 def test_stub_agent_records_a_complete_approval_decision(product, monkeypatch):
@@ -591,6 +658,12 @@ def test_gateway_payment_refusal_is_held_for_handler_signoff(product, monkeypatc
     claim = product.get("/api/claims/CLM-1002").json()
     assert claim["status"] == "waiting_for_signoff"
     assert "payment over $1,000" in claim["decision"]["gateway_refusal"]
+    assert any(
+        item["kind"] == "refusal"
+        and item["name"] == "Gateway"
+        and item["details"]["tool"] == "undercover-app___pay_claim"
+        for item in claim["activity"]
+    )
 
     paid = product.post("/api/claims/CLM-1002/signoff")
     assert paid.status_code == 200
@@ -626,4 +699,14 @@ def test_gateway_tool_refusal_is_recorded_and_returned_to_model(product, monkeyp
         refusal.text == "Refused by the Gateway: Tool Execution Denied: stand-in policy"
     )
     claim = product.get("/api/claims/CLM-1003").json()
-    assert any("undercover-app___get_policy" in item for item in claim["activity"])
+    assert any(
+        item["name"] == "undercover-app___get_policy" and item["kind"] == "tool_call"
+        for item in claim["activity"]
+    )
+    gateway_refusal = next(
+        item
+        for item in claim["activity"]
+        if item["kind"] == "refusal" and item["details"].get("source") == "gateway"
+    )
+    assert gateway_refusal["name"] == "Gateway"
+    assert gateway_refusal["details"]["tool"] == "undercover-app___get_policy"

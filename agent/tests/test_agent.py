@@ -479,7 +479,13 @@ def test_graph_restart_resumes_saved_tool_step_without_new_attempt(monkeypatch):
     assert result["attempts"] == attempts
     assert result["thread_id"] == thread_id
     assert result["decision"]["decision"] == "decline"
-    assert result["activity"].count("Decision recorded: decline.") == 1
+    assert (
+        sum(
+            item["message"] == "Decision recorded: decline."
+            for item in result["activity"]
+        )
+        == 1
+    )
     assert model_messages.calls == 2
     assert checker.calls == 1
     assert started["status"] == "in_progress"
@@ -692,7 +698,7 @@ def test_security_check_refers_flagged_claim_without_claim_model_access(monkeypa
     assert claim["decision"]["decided_by"] == "Security check"
     assert claim["decision"]["manual_version"] == "2026.2"
     assert "calculation" not in claim["decision"]
-    assert claim["activity"][2].startswith("Security check flagged")
+    assert claim["activity"][2]["message"].startswith("Security check flagged")
     assert claim["evidence_read"] == ["Security check."]
     assert claim_model.calls == 0
     submitted_text = str(checker.messages[0][1].content)

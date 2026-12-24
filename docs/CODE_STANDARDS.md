@@ -14,3 +14,5 @@
 12. Keep run summaries deterministic and derive them from saved claim records.
 13. Store evaluation labels separately from claims and never expose the answer key to claim operations or the claim-agent service. The backend judge may read handler reasons and references for grading. The improver may receive those labels and judge checks for the evaluation set; held-out improver context contains aggregate scores only and no held-out claims, labels, reasons or judge details.
 14. Treat the improver recipe as data surrounded by goal-focused instructions. Do not add claim-specific rules to the recipe or expose the held-out answer key; proposals take effect only after handler approval.
+15. Keep the app as the system of record. Keep context source files read-only, and keep customer memory separate from claim history; never use memory as the authority for repeat-claim rules.
+16. Record claim activity as structured kinds for tool calls, context lookups, memory search/save and refusals. Keep provenance with lookups so handlers can see where context came from.

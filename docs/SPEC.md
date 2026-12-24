@@ -29,7 +29,8 @@ When an approved payout is over the limit, the agent keeps its decision and wait
 
 - The queue, with where each claim stands: waiting, in progress, waiting for sign-off or decided.
 - Each claim in full, with the agent's decision and its reasons.
-- What the agent is doing on a claim while it works, step by step.
+- What the agent is doing on a claim while it works, including tool calls, context lookups, memory activity and refusals.
+- The context the agent used, with distinct lookups grouped by source file and each source's owner, system and review date.
 - The claim agent's instructions, read only.
 - A dispatch's claims and statuses, plus a summary of its decisions, approvals waiting for sign-off, claims needing a handler, model cost and working time.
 - A Scoreboard of evaluations with decision accuracy, accuracy within one dollar, mistake cost, straight-through rate, model cost and time; each result opens to the claim comparisons and claim copy.
@@ -43,7 +44,7 @@ Handlers can start a dispatch from the queue page and choose N from 1 to 25, sta
 ## Rules
 
 - A payout over the configured approval limit (initially $1,000) needs a senior handler's sign-off. The agent can approve such a claim, but the payment waits until a handler signs off. The payment operation rejects any amount over the configured limit before it looks up a claim. Sign-off records payment in the backend.
-- Decisions follow the policy wording and the claims manual. The agent looks up the relevant sections of both while working and records which sections it read.
+- Decisions follow the policy wording and the claims manual. The agent looks up the relevant sections of both while working and shows the distinct context lookups and their sources.
 - Our handlers' own decisions on these claims are in `data/evals/`. We use them to check the agent's work. The agent must never see them.
 - Amounts are in US dollars.
 
@@ -61,7 +62,7 @@ The dashboard can be built into `dashboard/dist` and served with the backend. Th
 
 ## Our records
 
-Everything is in `data/`, described in `data/README.md`: the claims queue, the policies, the customers, the plans, the handlers, the policy wording and the claims manual. Evaluation and held-out labels stay in backend answer-key tables and out of claim operations. Evaluations use isolated claim copies that never enter the queue or dispatch work; a held approval is counted as finished and cannot be signed off.
+The operational queue, policies, customers, handlers and configuration seed data are in `data/`, described in `data/README.md`. Plans, policy wording, the claims manual and business reference files are in `context/` and served by the read-only context service. Evaluation and held-out labels stay in backend answer-key tables and out of claim operations. Customer memory is separate from claim history and contains only safe claim summaries and decisions; claim history remains authoritative for repeat-claim rules. Evaluations use isolated claim copies that never enter the queue or dispatch work; a held approval is counted as finished and cannot be signed off.
 
 ## Not for now
 

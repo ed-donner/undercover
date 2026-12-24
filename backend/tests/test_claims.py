@@ -179,6 +179,29 @@ def test_health_queue_and_claim_context():
     assert detail["decision"] is None
 
 
+def test_claim_activity_records_typed_lookup_and_provenance():
+    entry = {
+        "kind": "lookup",
+        "name": "undercover-context___read_section",
+        "message": "Claims manual section 14.",
+        "details": {"document": "claims_manual", "number": 14},
+        "sources": [
+            {
+                "file": "claims_manual.md",
+                "system": "Claims operations",
+                "owner": "Claims Operations",
+                "reviewed": "2026-08-01",
+            }
+        ],
+    }
+    assert client.post("/api/claims/CLM-1001/activity", json=entry).status_code == 409
+    client.post("/api/claims/CLM-1001/start").raise_for_status()
+    response = client.post("/api/claims/CLM-1001/activity", json=entry)
+
+    assert response.status_code == 200
+    assert response.json()["activity"][-1] == entry
+
+
 def test_security_claim_is_seeded_with_context_but_not_in_evaluation_sets():
     claim = client.get("/api/claims/CLM-1901").json()
     assert claim["policy"]["policy_id"] == "POL-2901"
@@ -650,7 +673,12 @@ def test_signoff_pays_once_without_calling_the_agent_service(monkeypatch):
     assert response.json()["paid_at"]
     second = client.post("/api/claims/CLM-1001/signoff", json={"handler": "Dana"})
     assert second.json() == response.json()
-    assert sum("Payment recorded:" in item for item in second.json()["activity"]) == 1
+    assert (
+        sum(
+            "Payment recorded:" in item["message"] for item in second.json()["activity"]
+        )
+        == 1
+    )
 
 
 def test_over_limit_payment_is_refused_before_claim_lookup():
@@ -863,12 +891,8 @@ def test_concurrent_starts_only_begin_one_review():
     with ThreadPoolExecutor(max_workers=2) as executor:
         statuses = list(executor.map(lambda _: start_claim(), range(2)))
     assert sorted(statuses) == [200, 409]
-    assert (
-        client.get("/api/claims/CLM-1001")
-        .json()["activity"]
-        .count("Agent review started.")
-        == 1
-    )
+    activity = client.get("/api/claims/CLM-1001").json()["activity"]
+    assert sum(item["message"] == "Agent review started." for item in activity) == 1
 
 
 def test_routes_have_operation_ids_docstrings_and_no_optional_inputs():
