@@ -8,7 +8,7 @@ The pilot uses the 25 claims in `data/claims.json`. Import only the explicitly n
 
 Keep the existing quality checks and 80% Python and TypeScript coverage thresholds. All automated tests use a stub model and isolated test databases; they require no OpenRouter key and make no model calls. No sign-in, real payments, customer messages, evaluations, cloud resources or later-day features are included.
 
-The explicit CLI retry extension at the end of this document is implemented. Completed phases and their verification below describe the delivered baseline.
+The explicit CLI retry and local claim reset extensions at the end of this document are implemented. Completed phases and their verification below describe the delivered baseline and its extensions.
 
 ## Workflow and API approach
 
@@ -229,3 +229,47 @@ Success criteria:
 - [x] Check off only verified extension criteria, update status, and commit each implemented phase with the pre-commit hook enabled as required by `docs/PROCESS.md`. Nothing is pushed.
 
 Implementation verification — December 24, 2026: phases 7–10 completed with hooks enabled. `npm run check` passes 76 Python tests (99.39% coverage), 11 component tests (98.98% statement coverage) and nine isolated Playwright journeys. Browser MCP inspection confirmed retained failure history, a fresh retry thread, polling updates, desktop/mobile layouts and sign-off/payment enforcement. Verification used only scripted models and temporary databases. No real claims or models were run, and the dashboard-trigger addendum remains deferred. No changes were pushed.
+
+## Local claim reset extension
+
+Status: implemented and verified. This section records the terminal reset command added at the student's request. It is an explicit local administration action, separate from retrying one failed claim. No reset API or dashboard reset control is included.
+
+### Phase 11 — Reset all claim processing state from the terminal
+
+Allow the operator to start a fresh local processing demonstration while preserving the existing business records. Stop all agent commands and the backend/dashboard before running the reset.
+
+Preview the affected counts without changing data:
+
+```text
+uv run -m backend.reset_claims --dry-run
+```
+
+Reset all claims:
+
+```text
+uv run -m backend.reset_claims
+```
+
+Use the existing `undercover.sqlite3` in the working directory by default, or the path in the process environment variable `DATABASE_PATH`. An explicit path takes precedence:
+
+```text
+uv run -m backend.reset_claims --database path/to/claims.sqlite3
+```
+
+Before a real reset, create a complete SQLite backup beside the database with a unique filename and print its location. In one transaction, return every claim to `waiting`, clear its thread ID, failure flag, decision, payout, sign-off and simulated payment, and remove agent activity. Clear these fields together so old processing results cannot conflict with a fresh agent run.
+
+Preserve claim IDs, evidence, queue order, policies, customers and their prior claim history, plans, handlers, wording and instructions. This command resets processing state; it does not reload changed seed files. Require an existing initialized pilot database, and keep the reset offline with no backend API call or model invocation.
+
+Success criteria:
+
+- [x] `uv run -m backend.reset_claims` executes as a Python module using commands compatible with macOS and Windows terminals. Terminal smoke checks against a temporary seeded database report `Reset 25 claims to waiting.`
+- [x] Tests verify all claims become `waiting` with null thread, decision, payout, sign-off and payment fields, a false failure flag and no agent activity. Reopening and initializing the database preserves the reset state.
+- [x] Tests compare all business records before and after the reset and confirm they are unchanged. The backup retains the original processing results and activity as well as the business records.
+- [x] `--dry-run` reports affected counts, changes no data and creates no backup. The terminal smoke check exercises this command before the real reset on an isolated fixture.
+- [x] Tests cover `DATABASE_PATH`, explicit database paths, repeat resets with distinct backups, and missing or unrelated databases returning nonzero without creating a missing file or changing unrelated data.
+- [x] An injected SQLite update failure rolls back the reset, including activity deletion, and leaves the pre-reset backup available.
+- [x] An API schema test confirms no reset route is exposed. No dashboard reset control or agent reset tool is added.
+- [x] `docs/STATUS.md` and the README document the command, stop-services requirement, automatic backup, cleared processing data, preserved business records, dry run and database selection.
+- [x] `npm run check` passes with the original rules and thresholds intact: 87 Python tests (99.28% coverage), 11 component tests (98.98% statement coverage) and nine Playwright journeys. Reset verification uses temporary databases only; the working queue is not reset.
+
+Implementation reference: `backend/reset_claims.py`, with six reset tests in `backend/tests/test_reset.py`; committed as `4597bf8` with the pre-commit hook enabled. The full check ran in an isolated copy to leave the running local application undisturbed. This plan update documents the completed feature and does not execute a reset. Nothing is pushed.
