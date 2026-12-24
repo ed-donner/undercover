@@ -8,7 +8,7 @@
   "scripts": {
     "prepare": "lefthook install && playwright install chromium",
     "dev": "concurrently -k -n backend,dashboard,agent,context npm:dev:backend npm:dev:dashboard npm:dev:agent npm:dev:context",
-    "dev:backend": "uv run -m backend",
+    "dev:backend": "uv run --env-file .env -m backend",
     "dev:agent": "node scripts/start_agent.mjs",
     "dev:context": "uv run -m context",
     "dev:dashboard": "vite dashboard",

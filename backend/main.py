@@ -2649,15 +2649,20 @@ def read_coordinated_run(run_id: str) -> dict:
 @app.post("/api/runs/{run_id}/items/{claim_id}", operation_id="update_run_item")
 def update_run_item(run_id: str, claim_id: str, update: RunItemUpdate) -> dict:
     """Update the status of one claim task in a run."""
-    run = get_run(run_id)
-    if run is None:
-        raise HTTPException(404, "Run not found")
-    item = next((item for item in run["items"] if item["claim_id"] == claim_id), None)
-    if item is None:
-        raise HTTPException(404, "Run item not found")
-    item["status"] = update.status
-    save_run(run)
-    return run
+    # A dispatch updates different run items concurrently. Keep the read,
+    # modify and write together so one worker cannot overwrite another's status.
+    with DB_LOCK:
+        run = get_run(run_id)
+        if run is None:
+            raise HTTPException(404, "Run not found")
+        item = next(
+            (item for item in run["items"] if item["claim_id"] == claim_id), None
+        )
+        if item is None:
+            raise HTTPException(404, "Run item not found")
+        item["status"] = update.status
+        save_run(run)
+        return run
 
 
 @app.post("/api/runs/{run_id}/heartbeat", operation_id="heartbeat_run")

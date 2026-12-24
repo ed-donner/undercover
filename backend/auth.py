@@ -27,6 +27,7 @@ def verify_supabase_token(authorization: str | None = Header(default=None)) -> s
             key,
             algorithms=["ES256", "RS256"],
             audience="authenticated",
+            leeway=30,
         )
     except (jwt.PyJWTError, OSError, ValueError) as error:
         raise HTTPException(401, "Your sign-in has expired. Sign in again") from error

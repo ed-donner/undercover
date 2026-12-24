@@ -1244,6 +1244,34 @@ def test_supabase_token_signature_audience_and_handler_resolution(monkeypatch):
     )
     assert valid.status_code == 200
     assert valid.json()["name"] == "Dana Whitfield"
+    slightly_future = jwt.encode(
+        {
+            "aud": "authenticated",
+            "email": AUTH_HANDLER["email"],
+            "iat": (datetime.now(UTC) + timedelta(seconds=5)).timestamp(),
+        },
+        private_key,
+        algorithm="ES256",
+        headers={"kid": "test-key"},
+    )
+    tolerated_clock_skew = client.get(
+        "/api/auth/me", headers={"Authorization": f"Bearer {slightly_future}"}
+    )
+    assert tolerated_clock_skew.status_code == 200
+    outside_clock_skew = jwt.encode(
+        {
+            "aud": "authenticated",
+            "email": AUTH_HANDLER["email"],
+            "iat": (datetime.now(UTC) + timedelta(minutes=2)).timestamp(),
+        },
+        private_key,
+        algorithm="ES256",
+        headers={"kid": "test-key"},
+    )
+    rejected_clock_skew = client.get(
+        "/api/auth/me", headers={"Authorization": f"Bearer {outside_clock_skew}"}
+    )
+    assert rejected_clock_skew.status_code == 401
     marcus = client.get(
         "/api/auth/me",
         headers={"Authorization": f"Bearer {token('authenticated', MARCUS_EMAIL)}"},
@@ -1391,6 +1419,33 @@ def test_run_plan_and_item_status_are_persisted_in_order():
         ).json()["status"]
         == "complete"
     )
+
+
+def test_concurrent_run_item_updates_preserve_each_workers_status():
+    claim_ids = [f"CLM-100{index}" for index in range(1, 9)]
+    created = client.post(
+        "/api/runs",
+        json={
+            "items": [
+                {"claim_id": claim_id, "description": "Review claim"}
+                for claim_id in claim_ids
+            ],
+            "concurrency": len(claim_ids),
+        },
+    ).json()
+
+    def mark_done(claim_id: str) -> int:
+        return client.post(
+            f"/api/runs/{created['run_id']}/items/{claim_id}",
+            json={"status": "done"},
+        ).status_code
+
+    with ThreadPoolExecutor(max_workers=len(claim_ids)) as executor:
+        statuses = list(executor.map(mark_done, claim_ids))
+
+    assert statuses == [200] * len(claim_ids)
+    saved = client.get(f"/api/runs/{created['run_id']}").json()
+    assert {item["status"] for item in saved["items"]} == {"done"}
 
 
 def test_model_usage_is_attributed_and_included_in_run_totals():
