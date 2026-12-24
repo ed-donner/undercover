@@ -1,40 +1,31 @@
-"""The UnderCover Agent."""
+"""The API-only UnderCover claims agent."""
 
 import os
+from contextlib import suppress
 
 import httpx
 from dotenv import load_dotenv
 from langchain.agents import create_agent
 from langchain_core.language_models import BaseChatModel
-from langchain_core.tools import tool
 from langchain_openai import ChatOpenAI
 from pydantic import SecretStr
 
-load_dotenv(override=True)
+from agent.tools import claim_tools
 
-BACKEND_URL = "http://localhost:8000"
+load_dotenv()
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 DEFAULT_MODEL = "openai/gpt-6-luna"
-SYSTEM_PROMPT = """You are the UnderCover Agent.
-Check that the backend is running, then say hello."""
 
 
 def backend() -> httpx.Client:
-    """Return a client for the UnderCover backend."""
-    return httpx.Client(base_url=BACKEND_URL, timeout=10)
-
-
-@tool
-def check_backend() -> str:
-    """Check whether the UnderCover backend is running."""
-    with backend() as client:
-        response = client.get("/api/health")
-    response.raise_for_status()
-    return response.json()["status"]
+    """Return a client for the running UnderCover API."""
+    return httpx.Client(
+        base_url=os.getenv("BACKEND_URL", "http://127.0.0.1:8000"), timeout=30
+    )
 
 
 def model() -> ChatOpenAI:
-    """Return the model named in MODEL_NAME, or GPT-6 Luna by default."""
+    """Return the configured OpenRouter model."""
     name = os.getenv("MODEL_NAME")
     return ChatOpenAI(
         model=name or DEFAULT_MODEL,
@@ -45,12 +36,55 @@ def model() -> ChatOpenAI:
 
 
 def run(claim_id: str, thread_id: str, llm: BaseChatModel | None = None) -> str:
-    """Run the agent on one claim and return its final reply."""
-    agent = create_agent(
-        llm or model(), tools=[check_backend], system_prompt=SYSTEM_PROMPT
-    )
-    result = agent.invoke(
-        {"messages": [{"role": "user", "content": f"Claim {claim_id}"}]},
-        config={"configurable": {"thread_id": thread_id}},
-    )
-    return result["messages"][-1].text
+    """Process one waiting claim through backend APIs and return its outcome."""
+    with backend() as client:
+        start = client.post(
+            f"/api/claims/{claim_id}/start", json={"thread_id": thread_id}
+        )
+        start.raise_for_status()
+        try:
+            instructions = client.get("/api/instructions")
+            instructions.raise_for_status()
+            agent = create_agent(
+                llm or model(),
+                tools=claim_tools(client, claim_id, thread_id),
+                system_prompt=instructions.json()["text"],
+            )
+            for _update in agent.stream(
+                {
+                    "messages": [
+                        {"role": "user", "content": f"Process claim {claim_id}."}
+                    ]
+                },
+                config={
+                    "configurable": {"thread_id": thread_id},
+                    "recursion_limit": 60,
+                },
+                stream_mode="updates",
+            ):
+                pass
+            response = client.get(f"/api/claims/{claim_id}")
+            response.raise_for_status()
+            claim = response.json()
+            if claim["decision"] is None:
+                raise RuntimeError("Agent finished without recording a decision")
+            decision = claim["decision"]
+            return (
+                f"{claim_id}: {decision['outcome']}; "
+                f"USD {decision['payout']} ({claim['state']})"
+            )
+        except (Exception, KeyboardInterrupt) as error:
+            with suppress(httpx.HTTPError):
+                failure = client.post(
+                    f"/api/claims/{claim_id}/activity",
+                    json={
+                        "thread_id": thread_id,
+                        "kind": "run_failure",
+                        "summary": (
+                            f"Agent run failed ({type(error).__name__}); "
+                            "investigate before continuing."
+                        ),
+                    },
+                )
+                failure.raise_for_status()
+            raise

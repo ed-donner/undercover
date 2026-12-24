@@ -58,13 +58,13 @@ Add `agent/__main__.py` so `uv run -m agent CLM-1001` works one waiting claim, a
 
 Success criteria:
 
-- [ ] Stub-model integration tests exercise reading all required evidence, saving approve/decline/refer outcomes, calculations, two- or three-sentence reasons and valid policy-section references through the API.
-- [ ] Tests demonstrate correct representative calculations from the wording: benefit and per-item caps, add-ons, other-party reimbursement and a deductible applied once. Expected results come from explicit test fixtures, without reading the answer key.
-- [ ] A stub run for an approval over $1,000 leaves an unpaid approval waiting for sign-off, including when the stub tries to invoke payment. The run cannot invoke a sign-off tool.
-- [ ] Tests verify instructions are fetched from the API, tools use HTTP rather than local data/database reads, and no test invokes a real model. Model configuration tests cover the default and `MODEL_NAME` override without network access.
-- [ ] CLI tests invoke both command forms with a stub: the single-claim command reports its decision; queue mode processes only waiting claims in source order with distinct thread IDs, skipping claims already started or completed.
-- [ ] Tool failures and interrupted runs leave visible failure activity and no fabricated decision or payment. Queue mode reports failures, continues to other waiting claims and exits nonzero if any run fails. A failed in-progress claim is visibly left for investigation rather than silently retried or paid.
-- [ ] `npm run check:python` passes, including CLI and API-backed agent integration tests.
+- [x] Stub-model integration tests exercise reading all required evidence, saving approve/decline/refer outcomes, calculations, two- or three-sentence reasons and valid policy-section references through the API.
+- [x] Tests demonstrate correct representative calculations from the wording: benefit and per-item caps, add-ons, other-party reimbursement and a deductible applied once. Expected results come from explicit test fixtures, without reading the answer key.
+- [x] A stub run for an approval over $1,000 leaves an unpaid approval waiting for sign-off, including when the stub tries to invoke payment. The run cannot invoke a sign-off tool.
+- [x] Tests verify instructions are fetched from the API, tools use HTTP rather than local data/database reads, and no test invokes a real model. Model configuration tests cover the default and `MODEL_NAME` override without network access.
+- [x] CLI tests invoke both command forms with a stub: the single-claim command reports its decision; queue mode processes only waiting claims in source order with distinct thread IDs, skipping claims already started or completed.
+- [x] Tool failures and interrupted runs leave visible failure activity and no fabricated decision or payment. Queue mode reports failures, continues to other waiting claims and exits nonzero if any run fails. A failed in-progress claim is visibly left for investigation rather than silently retried or paid.
+- [x] `npm run check:python` passes, including CLI and API-backed agent integration tests.
 
 ## Phase 4 — Build the handler's queue and claim screens
 
