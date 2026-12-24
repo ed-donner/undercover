@@ -74,11 +74,11 @@ Apply the fonts, colors, rounded surfaces, US spelling and USD formatting in `do
 
 Success criteria:
 
-- [ ] Component tests cover queue loading, empty and error states; all four queue states; claim selection; full document text; customer history; and approve, decline and refer displays.
-- [ ] Component tests verify the decision explanation, calculation, relevant policy text, payment status, ordered activity and read-only instructions are visible, with accessible labels and no editing controls for instructions.
-- [ ] Polling tests show an in-progress claim receiving activity and moving to a completed decision without a page reload, and confirm polling stops on unmount.
-- [ ] With `npm run dev`, use the Playwright MCP server to inspect the queue, a claim detail, activity and instructions at desktop and mobile widths; check keyboard navigation, legibility, USD formatting and absence of horizontal overflow or browser console errors.
-- [ ] `npm run check:ts` passes with at least 80% coverage and no TypeScript `any`.
+- [x] Component tests cover queue loading, empty and error states; all four queue states; claim selection; full document text; customer history; and approve, decline and refer displays.
+- [x] Component tests verify the decision explanation, calculation, relevant policy text, payment status, ordered activity and read-only instructions are visible, with accessible labels and no editing controls for instructions.
+- [x] Polling tests show an in-progress claim receiving activity and moving to a completed decision without a page reload, and confirm polling stops on unmount.
+- [x] With `npm run dev`, use the Playwright MCP server to inspect the queue, a claim detail, activity and instructions at desktop and mobile widths; check keyboard navigation, legibility, USD formatting and absence of horizontal overflow or browser console errors.
+- [x] `npm run check:ts` passes with at least 80% coverage and no TypeScript `any`.
 
 ## Phase 5 — Complete handler sign-off and test the full journey
 
