@@ -1,11 +1,14 @@
 import react from "@vitejs/plugin-react";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { loadEnv } from "vite";
 import { defineConfig } from "vitest/config";
 
 import { resolveDashboardEnvironment } from "./src/build-env.js";
 
 export default defineConfig(({ mode }) => {
-  const envDir = mode === "test" ? undefined : "..";
+  const configDir = dirname(fileURLToPath(import.meta.url));
+  const envDir = mode === "test" ? undefined : resolve(configDir, "..");
   const dashboardEnv = resolveDashboardEnvironment(
     envDir ? loadEnv(mode, envDir, "VITE_") : {},
     process.env,
