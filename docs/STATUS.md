@@ -85,13 +85,27 @@ HTTP failures now include the method, endpoint path and status in the CLI and th
 
 A run that fails before its decision remains `in_progress` for investigation. Inspect **Agent activity**, the CLI error and the persisted state. Completed decisions and payments survive later errors. Failure activity is recorded when the backend is reachable; backend outages or abrupt process termination can prevent that final event. There is no automatic retry or resume for in-progress claims. The explicit `--retry` command is available only for a current recorded failure with no decision; it starts a fresh attempt. Do not silently reset or pay a failed claim.
 
-For a deliberate fresh local demonstration, stop the CLI and development server first. Back up or move the database using your file manager, then restart `npm run dev` to seed a fresh queue. Alternatively, the following command renames the default local database to a unique backup and prints its location; it works in macOS and Windows terminals:
+For a deliberate local reset, stop all agent commands and `npm run dev` first. Preview what will be cleared:
 
 ```text
-uv run python -c "from pathlib import Path; from uuid import uuid4; p=Path('undercover.sqlite3'); backup=p.with_name('undercover-backup-' + uuid4().hex + '.sqlite3'); p.rename(backup); print(backup)"
+uv run -m backend.reset_claims --dry-run
 ```
 
-Use the actual configured path if `DATABASE_PATH` was overridden. This resets the entire demonstration queue, so retain the backup if its decisions or activity matter. Tests never need this reset and never change the working database.
+Then reset every claim to `waiting`:
+
+```text
+uv run -m backend.reset_claims
+```
+
+The command creates a full SQLite backup beside the database and prints its path. It atomically clears each claim's current thread, failure flag, decision, payout, sign-off and simulated payment, and removes agent activity. Clearing these results together lets the agent process the queue from the beginning. All claim evidence, queue order, policies, customers and their prior claim history, plans, handlers, wording and instructions are preserved. It does not reload changed seed files. There is no reset API.
+
+The default database is `undercover.sqlite3` in the working directory, or the path in the process environment variable `DATABASE_PATH`. Override it explicitly when needed:
+
+```text
+uv run -m backend.reset_claims --database path/to/claims.sqlite3
+```
+
+The command requires an existing initialized pilot database and exits nonzero without creating a database when the path is missing or invalid. Dry-run mode changes nothing and creates no backup. Keep the printed backup if earlier results or activity matter. To restore it, stop services and replace the working database with that backup using your file manager. Tests exercise only temporary databases and do not reset the working queue.
 
 ## Verification
 
@@ -103,7 +117,7 @@ npm run check
 
 Individual checks are `npm run check:python`, `npm run check:ts` and `npm run e2e`. Do not bypass the pre-commit hook. Python and TypeScript retain their original 80% coverage thresholds and lint/type rules.
 
-- Python: 81 tests; 99.40% coverage. Tests cover allowlisted seeding, reopening, exact money, API contracts, state transitions, payment boundaries, concurrent payment protection, API-only tools, CLI processing and failures, legacy migration, concurrent retry protection, stale writes, ambiguous reservation responses, parallel reads of correctly linked policy/customer records and safe HTTP error reporting.
+- Python: 87 tests; 99.28% coverage. Tests cover allowlisted seeding, reopening, exact money, API contracts, state transitions, payment boundaries, concurrent payment protection, API-only tools, CLI processing and failures, legacy migration, concurrent retry protection, stale writes, ambiguous reservation responses, parallel reads of correctly linked policy/customer records and safe HTTP error reporting, backed-up claim resets, dry-run behavior and transactional reset rollback.
 - TypeScript: 11 component tests; 98.98% statement coverage. Tests cover queue states, evidence/history, decisions, instructions, polling cleanup, pending actions, sign-off errors and payment retry.
 - Playwright: nine passing end-to-end tests, isolated servers on ports 8001 and 5174, a fresh temporary SQLite database, and scripted LangChain models. Tests cover live CLI activity, persisted decisions, sign-off enforcement, payment retry, declines/referrals, both original CLI entry paths, CLI processing retries, repeated failures and rejection of retries after a decision.
 - Playwright MCP browser inspection: desktop and 390px mobile layouts, keyboard focus, instructions/evidence/history, USD formatting, activity and queue polling, sign-off pending feedback, an injected payment failure, a successful payment-only retry, and a failed claim retried from the CLI with both thread histories retained. No horizontal overflow or unexpected console errors; the deliberate failed request produced its expected console entry.

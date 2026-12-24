@@ -12,7 +12,7 @@ _If you're looking at this in VS Code or Cursor, right-click `README.md` in the 
 
 ## Run the local pilot
 
-Install with `uv sync` and root `npm install`, then start with `npm run dev`. In another terminal, use `uv run -m agent CLM-1001` for one waiting claim or `uv run -m agent` for the queue. To retry one failed, undecided in-progress claim, use `uv run -m agent CLM-1001 --retry`. Run `npm run check` with the development server stopped. See [pilot status and operations](docs/STATUS.md) for configuration, handler sign-off and verification details.
+Install with `uv sync` and root `npm install`, then start with `npm run dev`. In another terminal, use `uv run -m agent CLM-1001` for one waiting claim or `uv run -m agent` for the queue. To retry one failed, undecided in-progress claim, use `uv run -m agent CLM-1001 --retry`. Run `npm run check` with the development server stopped. To reset local processing results after stopping services, use `uv run -m backend.reset_claims`; it creates a backup. See [pilot status and operations](docs/STATUS.md) for configuration, handler sign-off and verification details.
 
 ## Key links
 
