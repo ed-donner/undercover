@@ -43,7 +43,9 @@ def list_claims(state: DispatchState) -> dict:
         )
         claims = client.get(path).json()
     eligible = [
-        claim for claim in claims if claim["status"] in ("waiting", "in_progress")
+        claim
+        for claim in claims
+        if claim["status"] in ("waiting", "sent_back", "in_progress")
     ]
     with agent.ACTIVE_CLAIMS_LOCK:
         active_claims = agent.ACTIVE_CLAIMS.copy()
@@ -120,25 +122,42 @@ def _work_one(state: DispatchState) -> dict:
     claim = state.get("claims", [{}])[0]
     claim_id = claim["claim_id"]
     run_id = state.get("run_id", "")
-    evaluation = state.get("evaluation", False)
     with agent.ACTIVE_CLAIMS_LOCK:
         if claim_id in agent.ACTIVE_CLAIMS:
             _mark(run_id, claim_id, "in_progress")
             return {"results": [claim_id]}
+    prepared = _prepare_claim(claim_id, run_id)
+    if prepared is None:
+        _mark(run_id, claim_id, "handler")
+        return {"results": [claim_id]}
+    current, configuration = prepared
+    _mark(run_id, claim_id, "in_progress")
+    status = _run_claim_attempts(
+        claim_id,
+        current,
+        configuration,
+        state,
+    )
+    _mark(run_id, claim_id, status)
+    return {"results": [claim_id]}
+
+
+def _prepare_claim(claim_id: str, run_id: str) -> tuple[dict, dict] | None:
+    """Start an eligible claim and resolve its durable configuration."""
     with backend() as client:
         current = client.get(f"/api/claims/{claim_id}").json()
         run_configuration = (
             client.get(f"/api/runs/{run_id}").json().get("configuration", {})
         )
         if current["status"] == "waiting_for_signoff":
-            _mark(run_id, claim_id, "handler")
-            return {"results": [claim_id]}
-        if current["status"] == "waiting":
+            return None
+        if current["status"] in ("waiting", "sent_back"):
             client.post(f"/api/claims/{claim_id}/start").raise_for_status()
-            client.post(
-                f"/api/claims/{claim_id}/configuration",
-                json={"configuration": run_configuration},
-            ).raise_for_status()
+            if current["status"] == "waiting":
+                client.post(
+                    f"/api/claims/{claim_id}/configuration",
+                    json={"configuration": run_configuration},
+                ).raise_for_status()
             current = client.get(f"/api/claims/{claim_id}").json()
         elif not current.get("configuration"):
             client.post(
@@ -147,7 +166,20 @@ def _work_one(state: DispatchState) -> dict:
             ).raise_for_status()
             current = client.get(f"/api/claims/{claim_id}").json()
         configuration = current.get("configuration") or run_configuration
-    _mark(run_id, claim_id, "in_progress")
+
+    return current, configuration
+
+
+def _run_claim_attempts(
+    claim_id: str,
+    current: dict,
+    configuration: dict,
+    state: DispatchState,
+) -> str:
+    """Run a claim twice at most, keeping recoverable failures visible."""
+    run_id = state.get("run_id", "")
+    evaluation = state.get("evaluation", False)
+    round_id = state.get("round_id") or None
     status = "in_progress"
     for attempt in range(2):
         try:
@@ -159,7 +191,7 @@ def _work_one(state: DispatchState) -> dict:
                     "run_id": run_id,
                     "evaluation": evaluation,
                     "configuration": configuration,
-                    "round_id": state.get("round_id") or None,
+                    "round_id": round_id,
                 },
             )
             with backend() as client:
@@ -188,8 +220,7 @@ def _work_one(state: DispatchState) -> dict:
                 current = client.get(f"/api/claims/{claim_id}").json()
                 if attempt == 1:
                     status = "handler"
-    _mark(run_id, claim_id, status)
-    return {"results": [claim_id]}
+    return status
 
 
 def _graph():
@@ -269,7 +300,9 @@ def new_run(concurrency: int) -> str:
     with backend() as client:
         claims = client.get("/api/claims").json()
         eligible = [
-            claim for claim in claims if claim["status"] in ("waiting", "in_progress")
+            claim
+            for claim in claims
+            if claim["status"] in ("waiting", "sent_back", "in_progress")
         ]
         run = client.post(
             "/api/runs",

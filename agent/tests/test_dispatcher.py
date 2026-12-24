@@ -127,3 +127,35 @@ def test_dispatcher_does_not_send_claim_held_for_signoff(monkeypatch):
     result = dispatcher.work_one({"run_id": "run-2", "claims": [claim]})
     assert result == {"results": ["C1"]}
     assert run["items"][0]["status"] == "handler"
+
+
+def test_dispatcher_recovers_a_sent_back_claim_the_agent_did_not_receive(monkeypatch):
+    claim = {
+        "claim_id": "C1",
+        "status": "sent_back",
+        "submitted_on": "2026-01-01",
+        "thread_id": "thread-c1",
+        "configuration": {"version": 2},
+        "pending_handler_note": {"note": "Check the other carrier's payment."},
+    }
+    run = {
+        "run_id": "run-sent-back",
+        "configuration": {"version": 2},
+        "items": [{"claim_id": "C1", "status": "to_do"}],
+    }
+    fake = FakeBackend([claim], run)
+    monkeypatch.setattr(dispatcher, "backend", lambda: fake)
+    monkeypatch.setattr(dispatcher.agent, "model", lambda _configuration: "stub")
+    worked = []
+
+    def resume(claim_id, _model, thread_id, context=None):
+        worked.append((claim_id, thread_id, context))
+        fake.claims[claim_id]["decision"] = {"decision": "decline"}
+        fake.claims[claim_id]["status"] = "decided"
+
+    monkeypatch.setattr(dispatcher.agent, "work_claim", resume)
+    result = dispatcher.work_one({"run_id": run["run_id"], "claims": [claim]})
+    assert result == {"results": ["C1"]}
+    assert worked[0][0:2] == ("C1", "thread-c1")
+    assert fake.claims["C1"]["status"] == "decided"
+    assert run["items"][0]["status"] == "done"

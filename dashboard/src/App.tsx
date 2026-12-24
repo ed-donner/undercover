@@ -20,7 +20,15 @@ export interface Claim {
   paid_by?: string | null;
   signed_off_at?: string | null;
   signed_off: boolean;
+  sent_back_decisions?: SentBackDecision[];
   evidence_read?: string[];
+}
+
+export interface SentBackDecision {
+  decision: DecisionRecord;
+  note: string;
+  sent_back_by: string;
+  sent_back_at: string;
 }
 
 export interface ActivityEntry {

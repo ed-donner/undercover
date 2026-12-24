@@ -376,6 +376,15 @@ details summary {
   padding: 17px;
   margin-top: 22px;
 }
+.sent-back-history {
+  background: #fff5dc;
+  border-radius: 14px;
+  padding: 17px;
+  margin-top: 22px;
+}
+.sent-back-history p:last-child {
+  margin-bottom: 0;
+}
 .decision h3 {
   font:
     22px "JetBrains Mono",
@@ -392,6 +401,15 @@ details summary {
   flex-wrap: wrap;
   gap: 10px;
   margin-top: 22px;
+}
+.sendback-form {
+  display: grid;
+  gap: 8px;
+  flex-basis: 100%;
+}
+.sendback-form textarea {
+  min-height: 90px;
+  resize: vertical;
 }
 .actions button {
   border: 0;
@@ -828,7 +846,8 @@ details summary {
 :root[data-theme="dark"] .progress-state,
 :root[data-theme="dark"] .proposal-card,
 :root[data-theme="dark"] .verdict-card,
-:root[data-theme="dark"] .unified-diff {
+:root[data-theme="dark"] .unified-diff,
+:root[data-theme="dark"] .sent-back-history {
   background: #21444e;
   color: #e4eff2;
 }
@@ -868,7 +887,8 @@ details summary {
   :root[data-theme="system"] .progress-state,
   :root[data-theme="system"] .proposal-card,
   :root[data-theme="system"] .verdict-card,
-  :root[data-theme="system"] .unified-diff {
+  :root[data-theme="system"] .unified-diff,
+  :root[data-theme="system"] .sent-back-history {
     background: #21444e;
     color: #e4eff2;
   }

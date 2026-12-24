@@ -37,12 +37,6 @@ class EvaluationRequest(BaseModel):
     concurrency: int = Field(ge=1, le=25)
 
 
-class ResumeRequest(BaseModel):
-    """Handler identity for a previously interrupted claim."""
-
-    handler: str = Field(min_length=1)
-
-
 class ImprovementResumeRequest(BaseModel):
     decision: str = Field(pattern="^(approve|reject)$")
     reason: str = Field(min_length=1, max_length=2000)
@@ -72,7 +66,7 @@ def run_thread(claim_id: str) -> str:
 
 
 def run_resumed_thread(claim_id: str) -> None:
-    """Resume a paused claim in the background after its handler's sign-off."""
+    """Resume a paused claim in the background after handler review."""
     with agent.ACTIVE_CLAIMS_LOCK:
         agent.ACTIVE_CLAIMS.add(claim_id)
     try:
@@ -113,11 +107,16 @@ def resume_claim_thread(claim_id: str) -> dict[str, object]:
             claim = response.json()
         thread_id = claim.get("thread_id", claim_id)
         configuration = claim.get("configuration")
-        if not agent.claim_is_paused(claim_id, thread_id, configuration):
+        if not agent.claim_is_paused(thread_id, configuration):
             raise HTTPException(409, "Claim is not paused for a handler response")
         with agent.ACTIVE_CLAIMS_LOCK:
             if claim_id in agent.ACTIVE_CLAIMS:
                 raise HTTPException(409, "Claim is already being worked")
+        if claim["status"] == "sent_back":
+            with backend_client(BACKEND_URL, timeout=10) as client:
+                client.post(f"/api/claims/{claim_id}/start").raise_for_status()
+        elif claim["status"] != "decided" or claim.get("paid_amount") is None:
+            raise HTTPException(409, "Claim is not waiting for handler review")
         thread = threading.Thread(
             target=run_resumed_thread, args=(claim_id,), daemon=True
         )

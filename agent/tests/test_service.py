@@ -13,6 +13,13 @@ from agent import service
 
 def test_agent_service_accepts_work_and_resume(monkeypatch):
     calls = []
+    claim = {
+        "thread_id": "thread-1",
+        "configuration": {"version": 1},
+        "status": "decided",
+        "paid_amount": 1200,
+    }
+    posts = []
     monkeypatch.setattr(
         service, "run_thread", lambda claim_id: calls.append(claim_id) or "resumed"
     )
@@ -24,7 +31,7 @@ def test_agent_service_accepts_work_and_resume(monkeypatch):
             return None
 
         def json(self):
-            return {"thread_id": "thread-1", "configuration": {"version": 1}}
+            return claim
 
     class Client:
         def __enter__(self):
@@ -34,6 +41,11 @@ def test_agent_service_accepts_work_and_resume(monkeypatch):
             return None
 
         def get(self, _path):
+            return Response()
+
+        def post(self, path):
+            posts.append(path)
+            claim["status"] = "in_progress"
             return Response()
 
     monkeypatch.setattr(service, "backend_client", lambda *_args, **_kwargs: Client())
@@ -57,6 +69,11 @@ def test_agent_service_accepts_work_and_resume(monkeypatch):
     refused = client.post("/claims/CLM-1001/resume")
     assert refused.status_code == 409
     assert refused.json()["detail"] == "Claim is not paused for a handler response"
+
+    claim["status"] = "sent_back"
+    monkeypatch.setattr(service.agent, "claim_is_paused", lambda *_args: True)
+    assert client.post("/claims/CLM-1001/resume").json() == {"accepted": True}
+    assert posts == ["/api/claims/CLM-1001/start"]
 
 
 def test_agent_service_requires_api_key_to_start(monkeypatch):

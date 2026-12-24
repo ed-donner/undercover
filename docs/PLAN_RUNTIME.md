@@ -15,11 +15,11 @@ Add a durable LangGraph pause for operational claims whose approved payment is w
 
 Let an authorized senior handler send a waiting-for-sign-off claim back with a required note of at most 1,000 characters. Preserve the sent-back decision, handler, time and note; clear the active decision and move the claim to `sent back`. Show the action and review history in the queue and claim detail. The agent resumes the same thread with the handler's note, forgets the prior decision and gets a fresh model-call allowance. A dispatch can recover a send-back the service never received. Claim reservation must ensure a resume and dispatch cannot take the same claim twice.
 
-- [ ] Backend and agent tests cover invalid/unauthorized notes, non-sign-off claims, evaluation copies, repeated or simultaneous send-back/sign-off attempts, decision history, and atomic first-taker behavior between resume and dispatch.
-- [ ] Stub-model graph tests verify the prior decision is cleared before the model sees the senior handler's note and identity; the model is directed to follow policy and the claims manual and refer the claim when the requested change is unsupported.
-- [ ] Tests cover new decisions after send-back: a within-limit approval is paid, an over-limit approval waits for sign-off again, and a refused or unreachable agent leaves the claim visibly sent back for the next dispatch.
-- [ ] Dashboard tests show the `sent back` queue state and the prior decision, note, sender and time beside the current decision, with the note also in claim activity.
-- [ ] End-to-end tests cover a senior handler sending a claim back, seeing both decisions and the note, and completing the follow-up decision through the browser.
+- [x] Backend and agent tests cover invalid/unauthorized notes, non-sign-off claims, evaluation copies, repeated or simultaneous send-back/sign-off attempts, decision history, and atomic first-taker behavior between resume and dispatch.
+- [x] Stub-model graph tests verify the prior decision is cleared before the model sees the senior handler's note and identity; the model is directed to follow policy and the claims manual and refer the claim when the requested change is unsupported.
+- [x] Tests cover new decisions after send-back: a within-limit approval is paid, an over-limit approval waits for sign-off again, and a refused or unreachable agent leaves the claim visibly sent back for the next dispatch.
+- [x] Dashboard tests show the `sent back` queue state and the prior decision, note, sender and time beside the current decision, with the note also in claim activity.
+- [x] End-to-end tests cover a senior handler sending a claim back, seeing both decisions and the note, and completing the follow-up decision through the browser.
 
 ## Phase 3: Run the agent as an AgentCore app
 

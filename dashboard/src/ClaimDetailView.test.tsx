@@ -1,5 +1,5 @@
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
 import type { Detail } from "./App";
 import { ClaimDetailView } from "./ClaimDetailView";
 
@@ -123,4 +123,64 @@ it("shows sourced context, activity kinds and the complete decision", () => {
   expect(screen.getByText("Payout calculation")).toBeDefined();
   expect(screen.getByText("Hotel and meals")).toBeDefined();
   expect(screen.getByText("Less the deductible")).toBeDefined();
+});
+
+it("shows sent-back history and lets a senior handler send a decision back", () => {
+  const act = vi.fn(() => Promise.resolve());
+  render(
+    <ClaimDetailView
+      selected={{
+        ...claim,
+        status: "waiting_for_signoff",
+        sent_back_decisions: [
+          {
+            decision: {
+              decision: "approve",
+              payout: 1200,
+              reason:
+                "Section 3 covers the delay. The receipt supports the cost.",
+            },
+            note: "Check the amount paid by the other carrier.",
+            sent_back_by: "Dana Whitfield",
+            sent_back_at: "2026-08-28T10:02:00+00:00",
+          },
+        ],
+      }}
+      act={act}
+      canApproveOverLimit
+    />,
+  );
+
+  expect(screen.getByText("Decision sent back")).toBeDefined();
+  expect(
+    screen.getByText(
+      "Handler note: Check the amount paid by the other carrier.",
+    ),
+  ).toBeDefined();
+  expect(screen.getByRole("button", { name: "Sign off" })).toBeDefined();
+  fireEvent.change(screen.getByLabelText("Note for the agent"), {
+    target: { value: "Please subtract the other carrier's payment." },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Send back" }));
+  expect(act).toHaveBeenCalledWith("send-back", {
+    note: "Please subtract the other carrier's payment.",
+  });
+});
+
+it("hides sign-off and send-back from a non-senior handler", () => {
+  render(
+    <ClaimDetailView
+      selected={{ ...claim, status: "waiting_for_signoff" }}
+      act={() => Promise.resolve()}
+      canApproveOverLimit={false}
+    />,
+  );
+
+  expect(
+    screen.getByText(
+      "Only a senior handler can sign off or send this claim back.",
+    ),
+  ).toBeDefined();
+  expect(screen.queryByRole("button", { name: "Sign off" })).toBeNull();
+  expect(screen.queryByLabelText("Note for the agent")).toBeNull();
 });

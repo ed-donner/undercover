@@ -181,35 +181,6 @@ it("requires handler credentials and signs in through Supabase", async () => {
   expect(screen.queryByText(/sign up/i)).toBeNull();
 });
 
-it("explains why a handler cannot sign off an over-limit payout", async () => {
-  const held = claim("waiting_for_signoff");
-  vi.stubGlobal(
-    "fetch",
-    vi.fn((input: RequestInfo | URL) => {
-      const path = pathOf(input);
-      let value: unknown = held;
-      if (path === "/api/auth/me") {
-        value = {
-          handler_id: "HND-02",
-          name: "Marcus Oyelaran",
-          can_approve_over_limit: false,
-        };
-      }
-      if (path === "/api/claims") value = [held];
-      if (path === "/api/instructions")
-        value = { claim_instructions: "Instructions." };
-      if (path === "/api/runs/current") value = null;
-      return Promise.resolve(new Response(JSON.stringify(value)));
-    }),
-  );
-  render(<App />);
-  fireEvent.click(await screen.findByText("Delayed flight"));
-  expect(
-    await screen.findByText("Only a senior handler can sign off this payout."),
-  ).toBeDefined();
-  expect(screen.queryByRole("button", { name: "Sign off" })).toBeNull();
-});
-
 it("renders the claims workspace, queue states and activity", async () => {
   const records = [
     "waiting",

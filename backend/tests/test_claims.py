@@ -686,6 +686,124 @@ def test_signoff_pays_once_and_warns_when_the_agent_cannot_resume(monkeypatch, c
     assert "agent could not be resumed" in caplog.text
 
 
+def test_send_back_preserves_decision_and_requires_a_senior_note(monkeypatch):
+    decide("CLM-1001", "approve", 1200)
+    original = client.get("/api/claims/CLM-1001").json()["decision"]
+    monkeypatch.setattr(main, "notify_agent_resume", lambda _claim_id: None)
+    sent_back = client.post(
+        "/api/claims/CLM-1001/send-back",
+        json={"note": "Please check the other carrier's payment."},
+    )
+    assert sent_back.status_code == 200
+    claim = sent_back.json()
+    assert claim["status"] == "sent_back"
+    assert claim["decision"] is None
+    assert claim["sent_back_decisions"] == [
+        {
+            "decision": original,
+            "note": "Please check the other carrier's payment.",
+            "sent_back_by": AUTH_HANDLER["name"],
+            "sent_back_at": claim["sent_back_decisions"][0]["sent_back_at"],
+        }
+    ]
+    assert claim["sent_back_decisions"][0]["sent_back_at"]
+    assert claim["pending_handler_note"]["note"] == (
+        "Please check the other carrier's payment."
+    )
+    assert claim["activity"][-1]["details"]["note"] == (
+        "Please check the other carrier's payment."
+    )
+    assert (
+        client.post(
+            "/api/claims/CLM-1001/send-back",
+            json={"note": "A second review."},
+        ).status_code
+        == 409
+    )
+
+
+def test_send_back_validates_note_authority_and_claim_state(monkeypatch):
+    decide("CLM-1001", "approve", 1200)
+    monkeypatch.setattr(main, "notify_agent_resume", lambda _claim_id: None)
+    empty = client.post("/api/claims/CLM-1001/send-back", json={"note": "   "})
+    assert empty.status_code == 422
+    too_long = client.post("/api/claims/CLM-1001/send-back", json={"note": "x" * 1001})
+    assert too_long.status_code == 422
+    main.app.dependency_overrides[get_handler] = lambda: {
+        **AUTH_HANDLER,
+        "can_approve_over_limit": False,
+    }
+    assert (
+        client.post(
+            "/api/claims/CLM-1001/send-back", json={"note": "Please review."}
+        ).status_code
+        == 403
+    )
+    main.app.dependency_overrides[get_handler] = lambda: AUTH_HANDLER
+    assert (
+        client.post(
+            "/api/claims/CLM-1001/send-back", json={"note": "Please review."}
+        ).status_code
+        == 200
+    )
+    assert client.post("/api/claims/CLM-1001/signoff").status_code == 409
+
+    evaluation = client.post(
+        "/api/evaluations/create",
+        json={"dataset": "held_out", "size": "tiny", "concurrency": 3},
+    ).json()
+    copy_id = evaluation["claim_ids"][0]
+    claim = main.get_claim(copy_id)
+    claim.update(status="waiting_for_signoff", decision={"decision": "approve"})
+    main.save(claim)
+    assert (
+        client.post(
+            f"/api/claims/{copy_id}/send-back", json={"note": "Please review."}
+        ).status_code
+        == 409
+    )
+
+
+def test_send_back_and_signoff_cannot_both_win(monkeypatch):
+    decide("CLM-1001", "approve", 1200)
+    monkeypatch.setattr(main, "notify_agent_resume", lambda _claim_id: None)
+
+    def send_back():
+        return client.post(
+            "/api/claims/CLM-1001/send-back", json={"note": "Check the receipt."}
+        )
+
+    def sign_off():
+        return client.post("/api/claims/CLM-1001/signoff")
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        responses = [executor.submit(operation) for operation in (send_back, sign_off)]
+        results = [future.result() for future in responses]
+    assert sorted(response.status_code for response in results) == [200, 409]
+    claim = client.get("/api/claims/CLM-1001").json()
+    assert claim["status"] in {"sent_back", "decided"}
+    assert (claim["status"] == "sent_back") == bool(claim.get("sent_back_decisions"))
+
+
+def test_dispatch_takes_a_sent_back_claim_once(monkeypatch):
+    decide("CLM-1001", "approve", 1200)
+    monkeypatch.setattr(main, "notify_agent_resume", lambda _claim_id: None)
+    claim = client.post(
+        "/api/claims/CLM-1001/send-back", json={"note": "Check the receipt."}
+    ).json()
+    assert claim["status"] == "sent_back"
+
+    def take_claim():
+        return client.post("/api/claims/CLM-1001/start")
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        results = list(executor.map(lambda _index: take_claim(), range(2)))
+    assert sorted(response.status_code for response in results) == [200, 409]
+    current = client.get("/api/claims/CLM-1001").json()
+    assert current["status"] == "in_progress"
+    assert current["pending_handler_note"]["note"] == "Check the receipt."
+
+
 def test_over_limit_payment_is_refused_before_claim_lookup():
     response = client.post("/api/claims/never-approved/pay", json={"amount": 1000.01})
     assert response.status_code == 403

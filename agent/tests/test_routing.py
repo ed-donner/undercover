@@ -744,6 +744,107 @@ def test_gateway_payment_refusal_is_held_for_handler_signoff(product, monkeypatc
     assert product.get("/api/claims/CLM-1002").json()["paid_amount"] == 1500
 
 
+def test_sent_back_claim_reuses_thread_and_reconsiders_handler_note(
+    product, monkeypatch
+):
+    route = StandInRoute(gateway=False)
+    monkeypatch.setattr(main.gateway, "from_environment", lambda: None)
+    monkeypatch.setattr(main.direct, "from_environment", lambda: route)
+    claim = product.get("/api/claims/CLM-1002").json()
+    deductible = claim["plan"]["deductible"]
+    model = ScriptedModel(
+        [
+            model_call(
+                "calculate_payout",
+                {
+                    "benefit": "emergency_medical",
+                    "lines": [
+                        {
+                            "description": "Covered expense",
+                            "amount": 1200 + deductible,
+                            "kind": "expense",
+                        }
+                    ],
+                    "paid_by_others": 0,
+                },
+                "initial-payout",
+            ),
+            model_call(
+                "record_decision",
+                {
+                    "decision": "approve",
+                    "payout": 1200,
+                    "section": "Policy wording section 3",
+                    "reason": (
+                        "Section 3 covers the expense. The receipt supports the amount."
+                    ),
+                },
+                "initial-decision",
+            ),
+            model_call(
+                "calculate_payout",
+                {
+                    "benefit": "emergency_medical",
+                    "lines": [
+                        {
+                            "description": "Covered expense after reimbursement",
+                            "amount": 900 + deductible,
+                            "kind": "expense",
+                        }
+                    ],
+                    "paid_by_others": 0,
+                },
+                "reviewed-payout",
+            ),
+            model_call(
+                "record_decision",
+                {
+                    "decision": "approve",
+                    "payout": 900,
+                    "section": "Policy wording section 3",
+                    "reason": (
+                        "Section 3 covers the remaining expense. "
+                        "The reimbursement is reflected in the calculation."
+                    ),
+                },
+                "reviewed-decision",
+            ),
+        ]
+    )
+    product.post("/api/claims/CLM-1002/start").raise_for_status()
+    thread_id = f"sent-back-{uuid4()}"
+    main.work_claim("CLM-1002", cast(BaseChatModel, model), thread_id)
+    note = "Check whether the other carrier paid for the same hotel night."
+    sent_back = product.post("/api/claims/CLM-1002/send-back", json={"note": note})
+    assert sent_back.status_code == 200
+    assert sent_back.json()["status"] == "sent_back"
+    product.post("/api/claims/CLM-1002/start").raise_for_status()
+    current = product.get("/api/claims/CLM-1002").json()
+    main.work_claim(
+        "CLM-1002",
+        cast(BaseChatModel, model),
+        thread_id,
+        context={"configuration": current.get("configuration")},
+        resume_only=True,
+    )
+
+    result = product.get("/api/claims/CLM-1002").json()
+    assert result["decision"]["payout"] == 900
+    assert result["paid_amount"] == 900
+    assert result["status"] == "decided"
+    assert result["sent_back_decisions"][0]["note"] == note
+    assert not result.get("pending_handler_note")
+    assert any(
+        isinstance(message.content, str) and note in message.content
+        for prompt in model.prompts
+        for message in prompt
+    )
+    snapshot = main.build_claim_graph(cast(BaseChatModel, model), thread_id).get_state(
+        {"configurable": {"thread_id": thread_id}}
+    )
+    assert snapshot.values["model_calls"] == 2
+
+
 def test_gateway_tool_refusal_is_recorded_and_returned_to_model(product, monkeypatch):
     route = StandInRoute(gateway=True)
     route.refuse.add("get_policy")

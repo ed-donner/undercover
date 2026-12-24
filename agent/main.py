@@ -77,7 +77,7 @@ class ClaimState(TypedDict, total=False):
     model_calls: int
     security_checked: bool
     security_flagged: bool
-    decision: dict
+    decision: dict | None
     handler: str
     error: str
     run_id: str | None
@@ -551,7 +551,20 @@ def work_claim(
 
     if snapshot.values:
         if snapshot.interrupts:
-            command = Command(resume={"handler": claim.get("signed_off_by", "Handler")})
+            review = claim.get("pending_handler_note")
+            answer = (
+                {
+                    "decision": "sent_back",
+                    "note": review["note"],
+                    "sent_back_by": review["sent_back_by"],
+                }
+                if review
+                else {
+                    "decision": "signed_off",
+                    "handler": claim.get("signed_off_by", "Handler"),
+                }
+            )
+            command = Command(resume=answer)
         else:
             command = None
         result = invoke_and_record(command)
@@ -586,9 +599,7 @@ def checkpointer(thread_id: str):
     return CHECKPOINTERS.get(thread_id)
 
 
-def claim_is_paused(
-    claim_id: str, thread_id: str, configuration: dict | None = None
-) -> bool:
+def claim_is_paused(thread_id: str, configuration: dict | None = None) -> bool:
     """Check the saved claim thread before accepting a handler resume."""
     graph = build_claim_graph(
         model(configuration),
@@ -887,21 +898,40 @@ class ClaimGraphBuilder:
 
     def route_after_memory(self, state: ClaimState) -> str:
         """Continue to handler sign-off, payment or the end of a decision."""
-        if (
-            state.get("decision", {}).get("decision") == "approve"
-            and state.get("status") == "in_progress"
-        ):
+        if (state.get("decision") or {}).get("decision") == "approve" and state.get(
+            "status"
+        ) == "in_progress":
             return "pay"
         return END
 
     def approval_node(self, state: ClaimState) -> dict:
-        """Wait for handler sign-off before continuing to payment."""
+        """Wait for handler sign-off or send-back before continuing the claim."""
         answer = interrupt(
             {
                 "claim_id": state.get("claim_id", ""),
                 "decision": state.get("decision"),
             }
         )
+        if answer.get("decision") == "sent_back":
+            return {
+                "handler": answer["sent_back_by"],
+                "messages": [
+                    HumanMessage(
+                        content=(
+                            f"Senior handler {answer['sent_back_by']} reviewed your "
+                            "decision and sent it back with this note: "
+                            f"{answer['note']} Treat this as a review of your "
+                            "decision. Check it against the policy wording and "
+                            "claims manual. If the wording does not support the "
+                            "requested change, refer the claim to a handler and "
+                            "explain why."
+                        )
+                    )
+                ],
+                "decision": None,
+                "status": "in_progress",
+                "model_calls": 0,
+            }
         with backend() as client:
             claim = client.get(f"/api/claims/{state.get('claim_id', '')}").json()
         return {
@@ -911,15 +941,19 @@ class ClaimGraphBuilder:
         }
 
     def route_after_approval(self, state: ClaimState) -> str:
-        """Save memory after backend sign-off has recorded payment."""
+        """Continue a handler review or save memory after sign-off payment."""
         with backend() as client:
             claim = client.get(f"/api/claims/{state.get('claim_id', '')}").json()
-        return "save_memory" if claim.get("paid_amount") is not None else "pay"
+        if claim.get("paid_amount") is not None:
+            return "save_memory"
+        if claim.get("pending_handler_note"):
+            return "agent"
+        return "pay"
 
     def pay_node(self, state: ClaimState) -> dict:
         """Pay the approved amount through the route, holding a Gateway refusal."""
         claim_id = state.get("claim_id", "")
-        amount = state.get("decision", {}).get("payout", 0)
+        amount = (state.get("decision") or {}).get("payout", 0)
         try:
             claim = self.tool_context.route.call(
                 Target.APP, "pay_claim", {"claim_id": claim_id, "amount": amount}
@@ -972,7 +1006,9 @@ class ClaimGraphBuilder:
             "save_memory", self.route_after_memory, ["pay", END]
         )
         builder.add_conditional_edges(
-            "approval", self.route_after_approval, ["save_memory", "pay"]
+            "approval",
+            self.route_after_approval,
+            ["agent", "save_memory", "pay"],
         )
         builder.add_conditional_edges(
             "pay", self.route_after_payment, ["approval", "save_memory"]

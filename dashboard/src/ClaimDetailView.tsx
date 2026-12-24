@@ -1,5 +1,6 @@
 import type { ActivityEntry, DecisionRecord, Detail } from "./App";
 import { PolicyContext } from "./PolicyContext";
+import { useState, type SyntheticEvent } from "react";
 
 const money = (amount: number) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(
@@ -67,6 +68,23 @@ export function ClaimDetailView({
           />
         ))}
       </ol>
+      {selected.sent_back_decisions?.map((record, index) => (
+        <section
+          className="sent-back-history"
+          key={`${record.sent_back_at}-${String(index)}`}
+        >
+          <h3>Decision sent back</h3>
+          <p>
+            {record.decision.decision} · {money(record.decision.payout)} ·{" "}
+            {record.decision.reason}
+          </p>
+          <p>Handler note: {record.note}</p>
+          <p>
+            Sent back by {record.sent_back_by} ·{" "}
+            {new Date(record.sent_back_at).toLocaleString()}
+          </p>
+        </section>
+      ))}
       {selected.decision && <DecisionPanel decision={selected.decision} />}
       <ClaimActions
         selected={selected}
@@ -105,17 +123,23 @@ function ClaimActions({
         </button>
       )}
       {selected.status === "waiting_for_signoff" && canApproveOverLimit && (
-        <button
-          className="secondary"
-          onClick={() => {
-            void act("signoff");
-          }}
-        >
-          Sign off
-        </button>
+        <>
+          <button
+            className="secondary"
+            onClick={() => {
+              void act("signoff");
+            }}
+          >
+            Sign off
+          </button>
+          <SendBackForm act={act} />
+        </>
       )}
       {selected.status === "waiting_for_signoff" && !canApproveOverLimit && (
-        <p>Only a senior handler can sign off this payout.</p>
+        <p>Only a senior handler can sign off or send this claim back.</p>
+      )}
+      {selected.status === "sent_back" && (
+        <p>Waiting for the next dispatch to review this claim.</p>
       )}
       {selected.decision?.decision === "approve" &&
         selected.paid_amount === null &&
@@ -129,6 +153,37 @@ function ClaimActions({
         </span>
       )}
     </div>
+  );
+}
+
+function SendBackForm({
+  act,
+}: Readonly<{
+  act: (operation: string, body?: object) => Promise<void>;
+}>) {
+  const [note, setNote] = useState("");
+  const submit = (event: SyntheticEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!note.trim()) return;
+    void act("send-back", { note });
+    setNote("");
+  };
+  return (
+    <form className="sendback-form" onSubmit={submit}>
+      <label htmlFor="send-back-note">Note for the agent</label>
+      <textarea
+        id="send-back-note"
+        maxLength={1000}
+        required
+        value={note}
+        onChange={(event) => {
+          setNote(event.target.value);
+        }}
+      />
+      <button type="submit" disabled={!note.trim()}>
+        Send back
+      </button>
+    </form>
   );
 }
 

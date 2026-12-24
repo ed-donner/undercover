@@ -371,17 +371,24 @@ def get_claim(claim_id: str) -> dict:
 
 
 def begin_review(claim_id: str) -> dict:
-    """Atomically move a waiting claim into agent review."""
+    """Atomically take a waiting or sent-back claim for agent review."""
     with CLAIM_LOCK:
         claim = get_claim(claim_id)
-        if claim["status"] != "waiting":
-            raise HTTPException(409, "Claim is not waiting")
+        if claim["status"] not in {"waiting", "sent_back"}:
+            raise HTTPException(409, "Claim is not waiting to be taken")
+        was_sent_back = claim["status"] == "sent_back"
         claim["status"] = "in_progress"
         claim.setdefault("thread_id", str(uuid.uuid4()))
         claim.setdefault("configuration", configuration_for_run())
         add_activity(
             claim,
-            activity_record("status", "UnderCover Agent", "Agent review started."),
+            activity_record(
+                "status",
+                "UnderCover Agent",
+                "Agent resumed the sent-back claim."
+                if was_sent_back
+                else "Agent review started.",
+            ),
         )
         save(claim)
         return claim
@@ -435,6 +442,18 @@ class Decision(BaseModel):
 
 class Progress(BaseModel):
     message: str = Field(min_length=1)
+
+
+class SendBackRequest(BaseModel):
+    note: str = Field(min_length=1, max_length=1000)
+
+    @field_validator("note")
+    @classmethod
+    def require_note(cls, value: str) -> str:
+        """Require meaningful handler guidance for another agent review."""
+        if not value.strip():
+            raise ValueError("A note is required to send a claim back")
+        return value.strip()
 
 
 class ClaimActivity(BaseModel):
@@ -1793,6 +1812,7 @@ def record_decision(claim_id: str, decision: Decision) -> dict:
                 )
             decision_record["calculation"] = calculation["calculation"]
         claim.pop("payout_calculation", None)
+        claim.pop("pending_handler_note", None)
         manual = DB.execute(
             "SELECT version FROM documents WHERE name = 'claims_manual'"
         ).fetchone()
@@ -1883,6 +1903,48 @@ def notify_agent_resume(claim_id: str) -> None:
             claim_id,
             exc_info=True,
         )
+
+
+@app.post("/api/claims/{claim_id}/send-back", operation_id="send_back_claim")
+def send_back_claim(
+    claim_id: str,
+    request: SendBackRequest,
+    background_tasks: BackgroundTasks,
+    handler: Annotated[dict, Depends(get_handler)],
+) -> dict:
+    """Save a senior handler's review and ask the agent to reconsider."""
+    with CLAIM_LOCK:
+        claim = get_claim(claim_id)
+        if claim.get("evaluation_id"):
+            raise HTTPException(409, "Evaluation claims cannot be sent back")
+        if not handler["can_approve_over_limit"]:
+            raise HTTPException(403, "Only a senior handler can send a claim back")
+        if claim["status"] != "waiting_for_signoff":
+            raise HTTPException(409, "Claim does not need sign-off")
+        sent_back_at = datetime.now(UTC).isoformat()
+        record = {
+            "decision": dict(claim["decision"]),
+            "note": request.note,
+            "sent_back_by": handler["name"],
+            "sent_back_at": sent_back_at,
+        }
+        claim.setdefault("sent_back_decisions", []).append(record)
+        claim["pending_handler_note"] = record
+        claim["decision"] = None
+        claim["status"] = "sent_back"
+        claim["configuration"] = configuration_for_run()
+        add_activity(
+            claim,
+            activity_record(
+                "status",
+                handler["name"],
+                "Decision sent back for another review.",
+                {"note": request.note},
+            ),
+        )
+        save(claim)
+        background_tasks.add_task(notify_agent_resume, claim_id)
+        return claim
 
 
 @app.post("/api/claims/{claim_id}/pay", operation_id="pay_claim")
