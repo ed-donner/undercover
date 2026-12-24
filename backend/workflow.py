@@ -35,7 +35,8 @@ class Workflow:
         def action(db: sqlite3.Connection, row: sqlite3.Row) -> None:
             require(row["state"] == "waiting", "Claim is not waiting")
             db.execute(
-                "UPDATE claims SET state='in_progress', thread_id=? WHERE id=?",
+                """UPDATE claims SET state='in_progress', thread_id=?, run_failed=0
+                   WHERE id=?""",
                 (request.thread_id, claim_id),
             )
             self.store.event(
@@ -47,7 +48,9 @@ class Workflow:
     def decide(self, claim_id: str, request: Decision) -> None:
         def action(db: sqlite3.Connection, row: sqlite3.Row) -> None:
             require(
-                row["state"] == "in_progress" and row["decision"] is None,
+                row["state"] == "in_progress"
+                and row["decision"] is None
+                and not row["run_failed"],
                 "Claim is not awaiting a decision",
             )
             require(
@@ -147,6 +150,9 @@ class Workflow:
             require(
                 row["thread_id"] == request.thread_id, "Thread does not own this run"
             )
+            require(not row["run_failed"], "Attempt has already failed")
+            if request.kind == "run_failure":
+                db.execute("UPDATE claims SET run_failed=1 WHERE id=?", (claim_id,))
             self.store.event(
                 db, claim_id, request.thread_id, request.kind, request.summary
             )

@@ -2,6 +2,8 @@
 
 The original claims pilot is implemented: a FastAPI/SQLite backend, the API-only LangChain UnderCover Agent, and a React handler dashboard. The dashboard-trigger addendum in `PLAN_DASHBOARD_TRIGGER.md` is deferred. Start agent runs from the command line.
 
+Retry extension in progress: phase 7 persists current-attempt failure state and migrates existing databases without resetting claims. Recorded failures block further agent decisions/activity from that attempt. Retry reservation and the CLI flag are not available yet. Python checks pass: 44 tests, over 99% coverage.
+
 ## Install and configure
 
 From the repository root, with Python 3.12, uv and Node 26 installed:

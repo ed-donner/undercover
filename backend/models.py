@@ -68,6 +68,7 @@ class Claim(BaseModel):
     customer_name: str
     state: State
     thread_id: str | None
+    run_failed: bool
     decision: Decision | None
     sign_off: SignOffRecord | None
     payment: PaymentRecord | None

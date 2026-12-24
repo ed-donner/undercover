@@ -63,6 +63,7 @@ class Store:
                 CREATE TABLE IF NOT EXISTS claims (
                     id TEXT PRIMARY KEY, position INTEGER NOT NULL,
                     state TEXT NOT NULL DEFAULT 'waiting', thread_id TEXT,
+                    run_failed INTEGER NOT NULL DEFAULT 0,
                     decision TEXT, payout_cents INTEGER,
                     sign_off TEXT, payment TEXT
                 );
@@ -73,9 +74,23 @@ class Store:
                     kind TEXT NOT NULL, summary TEXT NOT NULL
                 );
             """)
+            self._migrate_failure(db)
             if db.execute("SELECT 1 FROM records LIMIT 1").fetchone():
                 return
             self._seed(db)
+
+    @staticmethod
+    def _migrate_failure(db: sqlite3.Connection) -> None:
+        db.execute("BEGIN IMMEDIATE")
+        columns = {row["name"] for row in db.execute("PRAGMA table_info(claims)")}
+        if "run_failed" not in columns:
+            db.execute(
+                "ALTER TABLE claims ADD COLUMN run_failed INTEGER NOT NULL DEFAULT 0"
+            )
+            db.execute("""UPDATE claims SET run_failed=EXISTS(
+                SELECT 1 FROM activity WHERE activity.claim_id=claims.id
+                AND activity.thread_id=claims.thread_id AND kind='run_failure'
+            )""")
 
     def _seed(self, db: sqlite3.Connection) -> None:
         sources = {name: (DATA / name).read_text() for name in SEED_FILES}
@@ -147,6 +162,7 @@ class Store:
                     "customer_name": customer["name"],
                     "state": row["state"],
                     "thread_id": row["thread_id"],
+                    "run_failed": bool(row["run_failed"]),
                     **{
                         key: json.loads(row[key]) if row[key] else None
                         for key in ("decision", "sign_off", "payment")

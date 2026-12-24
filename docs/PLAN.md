@@ -8,7 +8,11 @@ The pilot uses the 25 claims in `data/claims.json`. Import only the explicitly n
 
 Keep the existing quality checks and 80% Python and TypeScript coverage thresholds. All automated tests use a stub model and isolated test databases; they require no OpenRouter key and make no model calls. No sign-in, real payments, customer messages, evaluations, cloud resources or later-day features are included.
 
+The explicit CLI retry extension at the end of this document is being implemented. Completed phases and their verification below describe the delivered baseline.
+
 ## Workflow and API approach
+
+These rules describe the delivered phases 1–6. The planned retry extension below adds a controlled exception for a failed in-progress claim.
 
 - Queue states: `waiting`, `in_progress`, `waiting_for_sign_off`, `decided`. Map seed status `open` to `waiting`, retaining the original queue order.
 - Store the decision (`approve`, `decline`, `refer`) separately from queue state and payment state. An approval over $1,000 remains an approval while it waits for sign-off. A referral is a completed agent decision for a handler to consider.
@@ -117,3 +121,111 @@ This document is the planning deliverable only. Implementation begins when reque
 The original six-phase pilot is complete. `uv sync`, root `npm install` and `npm run dev` were verified. Final `npm run check` passed: 39 Python tests (99.24% coverage), 11 TypeScript component tests (98.98% statement coverage) and six Playwright journeys, including both CLI entry paths through isolated stub-driven runs. Playwright MCP inspection covered desktop/mobile evidence, instructions, activity, keyboard focus, sign-off pending/error feedback and payment-only retry. The working database remains at 25 waiting claims with no activity.
 
 All six implementation phases are committed with hooks enabled. No changes were pushed. The dashboard-trigger addendum was not implemented. Tests make no live model calls and do not establish live model decision accuracy. See `docs/STATUS.md` for operation and limitations.
+
+
+## Planned extension — Explicit CLI retry of a failed claim
+
+Status: implementation in progress; phase 7 is complete. The original phases 1–6 above remain delivered. The following phases extend that pilot only when implementation is requested. They replace the blanket exclusion of retries with an explicit, single-claim CLI retry. The dashboard-trigger addendum remains deferred; this extension adds no dashboard trigger or background dispatcher.
+
+### User workflow and scope
+
+A claim can remain `in_progress` after the agent fails before recording a decision. A handler inspects its activity, addresses the cause when possible, then explicitly requests another attempt:
+
+```text
+uv run -m agent CLM-1001 --retry
+```
+
+The command retrieves the current claim and its activity through the API. The backend accepts a retry only when the current thread has a persisted `run_failure` and the claim has no decision, sign-off or payment. It atomically replaces the failed thread with a fresh thread and records the retry, while retaining every earlier activity event. The CLI then reruns evidence collection and decision processing from the beginning through the existing API-backed agent tools.
+
+A retry starts a new attempt; it does not resume model execution or reuse partial model context. The claim stays `in_progress` during the retry and follows the original decision, payment and sign-off transitions afterward. Successful completion is printed by the CLI and appears in the dashboard through its existing polling. If the retry fails, record failure for the new thread and leave the claim for another explicit operator decision. There is no automatic retry loop or backoff scheduler.
+
+Keep these boundaries:
+
+- Ordinary `uv run -m agent` remains waiting-only and never picks up failed in-progress claims automatically. Ordinary `uv run -m agent CLM-1001` retains its waiting-only behavior.
+- `--retry` requires exactly one claim ID. `uv run -m agent --retry` is a usage error and changes no claim. The retry flag cannot be used to retry the whole queue.
+- An old failure from a previous attempt is insufficient. A current healthy in-progress run, a waiting claim, or a run with no recorded failure cannot be retried. Missing activity after a crash or network outage does not prove failure; those cases still require investigation.
+- A failure recorded after a decision does not permit re-decision. Preserve the existing decision and use the existing handler sign-off or payment-only retry flow as applicable. Never clear a decision, sign-off or payment to make a claim eligible.
+- Retain the four existing queue states. Track current-attempt failure separately from the claim's queue state. Retrying must not briefly return the claim to `waiting`, where another CLI queue worker could take it.
+- Tests use stub models and isolated databases. No evaluation data, durable execution service, cloud resource, real payment or additional model provider is introduced.
+
+### Phase 7 — Persist terminal failure for the current attempt
+
+Make a recorded `run_failure` an authoritative end to an attempt, rather than only a display event. Store a current-attempt failure flag alongside the claim's current thread. This provides a transactional eligibility check and prevents an old failed process from continuing to mutate the claim.
+
+Implementation approach:
+
+- Add a persisted `run_failed` boolean to claim storage and the typed claim response. Set it to false on a normal start and true when recording the first `run_failure` for the owning thread, in the same transaction as the event insert.
+- Add a repeatable migration for existing pilot databases. Preserve all business records, decisions, payments and activity. Backfill the failure flag from `run_failure` events for the claim's current thread only. A recorded decision still makes that claim ineligible for a processing retry.
+- Reject further agent decisions and tool action/result writes from a failed attempt, even before a retry is accepted. Reject all writes bearing a retired thread after ownership changes. Repeated failure reports must not reopen an attempt or duplicate its terminal failure event.
+- Existing failures after a recorded decision must leave the decision and payment workflow intact. Handler payment retry remains available for an approved unpaid decision.
+
+Success criteria:
+
+- [x] Migration tests cover a fresh database and an existing database with failures, decisions and payments; running the migration twice preserves all records and flags.
+- [x] Tests show a current-thread `run_failure` sets `run_failed` and persists the event atomically, while a different thread cannot mark the current run failed.
+- [x] A failure belonging only to an earlier thread does not mark the current attempt failed. Current-attempt failure and full history survive database reopening.
+- [x] Tests reject a decision or tool action/result after that attempt is marked failed; duplicate failure reports cannot create multiple terminal events or change ownership.
+- [x] A failure recorded after a decision preserves that decision, sign-off and payment, and does not enable re-decision.
+- [x] `npm run check:python` passes without weakening existing checks or coverage thresholds.
+
+### Phase 8 — Add an atomic retry reservation API
+
+Add `POST /api/claims/{claim_id}/retry`, operation ID `retry_claim`, with a one-line docstring, a typed claim response and two required body fields:
+
+```json
+{
+  "failed_thread_id": "the-thread-the-operator-observed-failing",
+  "thread_id": "a-fresh-thread-generated-by-the-cli"
+}
+```
+
+This endpoint reserves a new attempt; model execution remains in the CLI. Return HTTP 200 after committing the reservation. Return 404 for an unknown claim, 422 for malformed input and 409 for stale or ineligible requests.
+
+Inside one SQLite write transaction:
+
+1. Require `state == in_progress`, the supplied failed thread to equal the current thread, and a persisted failure flag backed by a `run_failure` event for that thread.
+2. Require no decision, sign-off or payment. Require the replacement thread ID to be different from every prior thread ID for this claim.
+3. Set the current thread to the replacement, clear only the current-attempt failure flag, and retain `in_progress` and all evidence/history.
+4. Append a backend-owned retry event identifying the previous failed thread and its failure event, followed by the new thread's run-start event. Do not expose retry as an agent tool.
+
+Bind payment requests to their approved decision's thread by adding a required `decision_thread_id` field to the existing payment request. Update the agent payment tool and dashboard payment caller to supply it, and reject mismatches transactionally. This prevents a delayed payment request from a retired attempt from paying a replacement attempt's decision. Existing amount, duplicate-payment and human sign-off checks still apply; a handler may retry payment for the same approved decision after a later operational failure.
+
+Success criteria:
+
+- [ ] A failed, undecided in-progress claim can be reserved once for a fresh thread. Its evidence is unchanged, its state remains `in_progress`, and the old failure plus new retry/start events remain in order.
+- [ ] API tests reject waiting claims, healthy in-progress claims, failures from earlier threads, unknown IDs, reused replacement thread IDs and any claim with a decision, sign-off or payment. Rejections leave storage and activity unchanged.
+- [ ] Concurrent retry requests observing the same failed thread produce one successful reservation and one conflict. A stale CLI cannot replace a newer running or failed attempt.
+- [ ] Old-thread decision, activity and failure writes cannot change the replacement attempt. Payment tests prove an old `decision_thread_id` cannot pay a new decision, including for the same amount.
+- [ ] Updated agent and dashboard payment callers pass the required decision thread. Existing $999.99, $1,000.00 and $1,000.01 boundary, sign-off and payment-only retry tests still pass.
+- [ ] OpenAPI tests verify the retry operation ID, docstring and required inputs, plus the revised payment schema. `npm run check:python` and `npm run check:ts` pass with existing thresholds intact.
+
+### Phase 9 — Execute explicit CLI retries through the shared agent
+
+Separate the normal start reservation from the existing model-execution body internally. Keep `run(claim_id, thread_id)` for ordinary starts, and share its evidence/tool/decision execution logic with retries. The retry command must consume its already reserved thread without posting a second start request.
+
+Before reserving, validate the local model configuration and load the backend instructions so obvious setup or connectivity failures do not unnecessarily consume the failed attempt. The backend remains the authority for retry eligibility. Generate one fresh thread ID per command invocation, submit the observed failed thread and the fresh thread to the retry endpoint, then execute only after a successful response.
+
+Success criteria:
+
+- [ ] CLI parsing tests cover the existing single-claim and queue forms, `uv run -m agent CLM-1001 --retry`, and rejection of `--retry` without a claim ID.
+- [ ] A stub-driven integration test fails an initial run, invokes the explicit retry, then saves a valid decision through API-backed tools. It observes distinct threads, one new reservation/start and preserved failure history, without direct CLI database access.
+- [ ] A replacement attempt that fails records its own failure, exits nonzero and remains eligible only for another explicit retry using that newer failed thread.
+- [ ] Ineligible, stale and competing CLI requests report the conflict and invoke no model. Missing configuration leaves the existing failed attempt untouched.
+- [ ] A lost or ambiguous reservation response does not trigger a blind repeat request or model execution. The CLI reports uncertainty and directs the operator to inspect the persisted thread and activity. A crash after reservation can still leave an in-progress claim without a failure event; durable recovery is outside this extension.
+- [ ] Normal queue mode continues to process waiting claims in source order and skips failed or healthy in-progress claims. The existing CLI failure-continuation behavior and unique thread IDs remain covered.
+- [ ] `npm run check:python` passes with stub models only and all existing coverage thresholds intact.
+
+### Phase 10 — Verify recovery and update the handover
+
+Confirm the retry command works with the real local API and that the existing dashboard displays attempt history and the eventual outcome through polling. Retain the dashboard's current controls; only its payment request needs the decision-thread field introduced above.
+
+Success criteria:
+
+- [ ] An isolated Playwright journey opens a claim whose stub run has failed, invokes the CLI retry from the test process and observes new activity and a persisted decision without refreshing the page. Both failed and successful thread IDs remain visible.
+- [ ] End-to-end tests cover a second failed attempt, a stale retry request, and rejection of processing retry after an approval, decline or referral. A larger approval still needs human sign-off, and payment retry never starts a fresh claim decision.
+- [ ] Use the Playwright MCP server to inspect failure history, the replacement thread, live activity and the final decision/payment state at desktop and mobile widths, with no unexpected console errors or horizontal overflow.
+- [ ] `docs/STATUS.md` documents the exact CLI retry command, eligibility, fresh-attempt behavior, retained history, model-call costs, unchanged queue mode and the difference between processing retry and payment-only retry. It explains the unresolved abrupt-crash/ambiguous-reservation cases without recommending a blind reset.
+- [ ] Final `npm run check` passes Python, TypeScript and Playwright checks using isolated databases and stubs, with all thresholds and rules intact. Review the diff for secrets, unrelated changes, evaluation access and accidental implementation of the deferred dashboard trigger.
+- [ ] Check off only verified extension criteria, update status, and commit each implemented phase with the pre-commit hook enabled as required by `docs/PROCESS.md`. Nothing is pushed.
+
+Implementation was explicitly requested. Complete phases 7–10 in order with stub-driven verification; do not run real claims or models for verification.
