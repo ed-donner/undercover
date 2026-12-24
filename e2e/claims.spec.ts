@@ -1,6 +1,8 @@
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { installClaimMockRoutes, type E2EClaim } from "./claims_mocks";
 
+test.describe.configure({ mode: "serial" });
+
 interface DecisionInput {
   decision: string;
   payout: number;
@@ -224,7 +226,7 @@ test("a dashboard sign-off reaches the agent stand-in and records payment", asyn
   expect(claim.paid_at).toBeTruthy();
 });
 
-test("dispatch and evaluation choices reach the agent service stand-in", async ({
+test("dispatch and evaluation runs are created by the app and finished by the stand-in", async ({
   page,
   request,
 }) => {
@@ -236,35 +238,63 @@ test("dispatch and evaluation choices reach the agent service stand-in", async (
   await page.getByRole("button", { name: "Start dispatch" }).click();
   const dispatchResult = await dispatchResponse;
   expect(dispatchResult.ok(), await dispatchResult.text()).toBeTruthy();
+  const dispatchRecord = (await dispatchResult.json()) as { run_id: string };
   await expect
     .poll(async () => {
       const response = await request.get("http://127.0.0.1:8003/calls");
-      const calls = (await response.json()) as {
-        body: Record<string, unknown>;
-      } | null;
-      return calls?.body ?? null;
+      const result = (await response.json()) as {
+        calls: { body: Record<string, unknown> }[];
+      };
+      return result.calls.find(
+        (call) => call.body.run_id === dispatchRecord.run_id,
+      )?.body;
     })
-    .toEqual({ operation: "start_dispatch", agents: 2 });
+    .toMatchObject({ operation: "work_run", run_id: dispatchRecord.run_id });
+  const dispatchRun = await request.get(
+    `http://127.0.0.1:8000/api/runs/${dispatchRecord.run_id}`,
+    { headers: agentHeaders },
+  );
+  expect((await dispatchRun.json()) as { status: string }).toMatchObject({
+    status: "complete",
+  });
 
   await page.getByRole("button", { name: "Scoreboard" }).click();
   await page.getByLabel("Set").selectOption("held_out");
   await page.getByLabel("Claims").selectOption("tiny");
   await page.getByLabel("Claim agents at once").fill("5");
+  const evaluationResponse = page.waitForResponse((response) =>
+    response.url().endsWith("/api/evaluations/start"),
+  );
   await page.getByRole("button", { name: "Start evaluation" }).click();
+  const evaluationResult = await evaluationResponse;
+  expect(evaluationResult.ok(), await evaluationResult.text()).toBeTruthy();
+  const evaluationRecord = (await evaluationResult.json()) as {
+    run_id: string;
+  };
   await expect
     .poll(async () => {
       const response = await request.get("http://127.0.0.1:8003/calls");
-      const calls = (await response.json()) as {
-        body: Record<string, unknown>;
+      const result = (await response.json()) as {
+        calls: { body: Record<string, unknown> }[];
       };
-      return calls.body;
+      return result.calls.find(
+        (call) => call.body.run_id === evaluationRecord.run_id,
+      )?.body;
     })
-    .toEqual({
-      operation: "start_evaluation",
+    .toMatchObject({ operation: "work_run", run_id: evaluationRecord.run_id });
+  const evaluationRun = await request.get(
+    `http://127.0.0.1:8000/api/runs/${evaluationRecord.run_id}`,
+    { headers: agentHeaders },
+  );
+  expect((await evaluationRun.json()) as Record<string, unknown>).toMatchObject(
+    {
+      status: "complete",
+      run_type: "evaluation",
       dataset: "held_out",
       size: "tiny",
       concurrency: 5,
-    });
+    },
+  );
 });
 
 test("Scoreboard shows an evaluation played out through the backend API", async ({

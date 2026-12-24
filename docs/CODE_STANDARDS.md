@@ -16,3 +16,4 @@
 14. Treat the improver recipe as data surrounded by goal-focused instructions. Do not add claim-specific rules to the recipe or expose the held-out answer key; proposals take effect only after handler approval.
 15. Keep the app as the system of record. Keep context source files read-only, and keep customer memory separate from claim history; never use memory as the authority for repeat-claim rules.
 16. Record claim activity as structured kinds for tool calls, context lookups, memory search/save and refusals. Keep provenance with lookups so handlers can see where context came from.
+17. Create dispatch, evaluation and improvement records in the app and commit them before invoking AgentCore. Coordinate the shared active-work slot with a database transaction and conditional update, not process-local state. Give each operation its own run or round ID; heartbeat and stop only that ID. Keep resumed claims on their own heartbeat lease.

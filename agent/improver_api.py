@@ -21,6 +21,10 @@ class ImproverBackend:
         """Read the persisted state for this round."""
         return self._request("GET", f"/api/service/improvements/{self.round_id}")
 
+    def get_round_for_work(self) -> dict:
+        """Read this round only while the app's coordination lease is active."""
+        return self._request("GET", f"/api/service/improvements/{self.round_id}/work")
+
     def current_recipe(self) -> dict:
         """Read the recipe currently assigned to new improvement rounds."""
         return self._request("GET", "/api/recipes/current")

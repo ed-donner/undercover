@@ -21,9 +21,9 @@ Our goal is to handle claims straight through, as accurately as our handlers do.
 
 The dispatcher works every waiting claim and every claim left in progress, oldest submitted first, with up to N claim agents at once. It uses no model to choose work. Each claim runs in its own graph thread and saves progress after every step, so a later dispatch resumes from the saved step without counting a new attempt. A dispatch skips a claim the service is already resuming after sign-off.
 
-A rate limit or timeout retries the same claim attempt from its last saved step. If those retries run out, the claim stays in progress for the next dispatch. Any other failure resets the claim and the dispatch tries it once more; a second failure leaves it for a handler. One failed claim does not stop the dispatch, and the system never decides or pays a claim twice. Only one dispatch or evaluation can run at a time.
+A rate limit or timeout retries the same claim attempt from its last saved step. If those retries run out, the claim stays in progress for the next dispatch. Any other failure resets the claim and the dispatch tries it once more; a second failure leaves it for a handler. One failed claim does not stop the dispatch, and the system never decides or pays a claim twice. The app coordinates one dispatch, evaluation or working improvement round at a time in the database, so this limit also holds across app processes. A claim resuming after sign-off or send-back runs independently and the dispatcher skips it while its resume heartbeat is current. Work with no heartbeat for five minutes is marked stopped with the reason `The agent stopped answering` and can be retried.
 
-When an approved payout is over the limit, the agent keeps its decision and waits for a handler. The handler signs off in the dashboard. The backend records the authenticated handler and payment together and completes the claim without contacting the agent service. A resumed agent thread sees the saved payment and finishes without calling the payment operation. Approved payouts at or below the limit are paid by the agent workflow.
+When an approved payout is over the limit, the agent keeps its decision and waits for a handler. The handler signs off in the dashboard or sends the claim back with a required note of up to 1,000 characters. The backend records the authenticated handler's sign-off and payment together; the agent resumes the same thread and finishes without calling the payment operation again. When sent back, the prior decision and note stay in history, the current decision is cleared, and the agent resumes the same thread with a fresh model-call allowance. Approved payouts at or below the limit are paid by the agent workflow.
 
 ## What the team needs to see
 
@@ -39,7 +39,7 @@ When an approved payout is over the limit, the agent keeps its decision and wait
 - A Settings page for the approval limit and improvement objectives, thresholds, spending cap and evaluation concurrency. Show the allowed claim-agent models and their prices.
 - An Improvement page where senior handlers can review measured proposals, round progress, held-out results, verdicts, spending and recipe history.
 
-Handlers can start a dispatch from the queue page and choose N from 1 to 25, starting at 3. They can start an evaluation on the Scoreboard for either the evaluation set or the held-out set, using all claims or its five `tiny` claims.
+Handlers can start a dispatch from the queue page and choose N from 1 to 25, starting at 3. They can start an evaluation on the Scoreboard for either the evaluation set or the held-out set, using all claims or its five `tiny` claims. The app saves each run, evaluation and improvement round before sending its ID to the AgentCore app. It also records proposal reviews before asking the agent to continue. A request that times out leaves its work open for status checks; a definite refusal stops the app-created record or restores the proposal review.
 
 ## Rules
 
@@ -58,7 +58,7 @@ A senior handler can start or stop one improvement round at a time and approve o
 
 Handlers sign in with email and password through Supabase Auth. There is no sign-up. The backend resolves each session to a seeded handler and enforces permissions for sign-off, dispatches, evaluations, settings and improvement actions. Dana Whitfield can approve over-limit payouts; Marcus Oyelaran and Priya Raman cannot. Agent-to-backend requests carry `UNDERCOVER_API_KEY` in `X-API-Key`. Agent-only operations require that key, shared reads accept the key or a signed-in handler, and the key never authorizes handler actions. Before the claim agent sees submitted claim text, a separate structured-output security check screens it. A flagged claim is referred with zero payout, and a failed check stops work before the claim agent runs. Appearance is stored per browser as light, dark or system.
 
-The dashboard can be built into `dashboard/dist` and served with the backend. The backend also runs as an AWS Lambda Function URL app through `backend.lambda_handler.handler`; Lambda does not run the local database-seeding startup hook. Lambda uses the Supabase transaction pooler with one connection per operation and prepared statements disabled. No AWS resources are created by the build or package commands.
+The dashboard can be built into `dashboard/dist` and served with the backend. The backend also runs as an AWS Lambda Function URL app through `backend.lambda_handler.handler`; Lambda does not run the local database-seeding startup hook. Lambda uses the Supabase transaction pooler with one connection per operation and prepared statements disabled. The AgentCore app runs locally on port 8080 or on AgentCore Runtime; the backend calls the local `/invocations` route by default or Runtime when `UNDERCOVER_AGENT_RUNTIME` is configured. No AWS resources are created by the build or package commands.
 
 ## Our records
 

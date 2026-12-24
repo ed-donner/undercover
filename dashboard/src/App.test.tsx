@@ -209,6 +209,7 @@ it("renders the claims workspace, queue states and activity", async () => {
           run_id: "run-1",
           status: "in_progress",
           summary: "",
+          stop_reason: "The agent stopped answering",
           items: [
             {
               claim_id: "CLM-1001",
@@ -240,6 +241,9 @@ it("renders the claims workspace, queue states and activity", async () => {
   expect(await screen.findByText("Dispatch")).toBeDefined();
   expect(screen.getByText(/Review claim/)).toBeDefined();
   const runPlan = screen.getByLabelText("Current agent run");
+  expect(
+    within(runPlan).getByText("The agent stopped answering"),
+  ).toBeDefined();
   for (const status of ["to do", "in progress", "done", "handler"])
     expect(within(runPlan).getByText(status)).toBeDefined();
   fireEvent.click(screen.getByRole("button", { name: /CLM-1001/ }));

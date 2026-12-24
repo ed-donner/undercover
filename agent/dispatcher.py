@@ -2,7 +2,6 @@
 
 import operator
 import os
-import uuid
 from typing import Annotated, TypedDict
 
 import httpx
@@ -295,27 +294,3 @@ def dispatch(
         if evaluation:
             client.post(f"/api/evaluations/{run_id}/clear").raise_for_status()
         return {"run_id": run_id, "worked": result.get("results", [])}
-
-
-def new_run(concurrency: int) -> str:
-    """Create a run record for all eligible queue claims."""
-    with backend() as client:
-        claims = client.get("/api/claims").json()
-        eligible = [
-            claim
-            for claim in claims
-            if claim["status"] in ("waiting", "sent_back", "in_progress")
-        ]
-        run = client.post(
-            "/api/runs",
-            json={
-                "items": [
-                    {"claim_id": claim["claim_id"], "description": "Review claim"}
-                    for claim in eligible
-                ],
-                "run_id": str(uuid.uuid4()),
-                "concurrency": concurrency,
-            },
-        )
-        run.raise_for_status()
-        return run.json()["run_id"]

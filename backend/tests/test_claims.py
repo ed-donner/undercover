@@ -2,6 +2,7 @@
 
 import json
 from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
 from importlib import import_module
 from typing import Literal
 
@@ -255,6 +256,24 @@ def test_database_configuration_uses_sqlite_or_four_connection_postgres_pool(
     assert postgres.engine.pool.size() == 4
     assert postgres.engine.pool._max_overflow == 0
     postgres.engine.dispose()
+
+
+def test_database_transaction_commits_together_and_rolls_back_on_error():
+    database = create_database("sqlite:///:memory:")
+    database.execute("CREATE TABLE transaction_check (id INTEGER PRIMARY KEY)")
+    with database.transaction() as transaction:
+        transaction.execute("INSERT INTO transaction_check VALUES (?)", (1,))
+    assert database.execute("SELECT id FROM transaction_check").fetchone() == {"id": 1}
+
+    def insert_then_fail():
+        with database.transaction() as transaction:
+            transaction.execute("INSERT INTO transaction_check VALUES (?)", (2,))
+            raise RuntimeError("roll this transaction back")
+
+    with pytest.raises(RuntimeError):
+        insert_then_fail()
+    assert list(database.execute("SELECT id FROM transaction_check")) == [{"id": 1}]
+    database.engine.dispose()
 
 
 def test_backend_entrypoint_loads_environment_and_starts_server(monkeypatch):
@@ -817,24 +836,17 @@ def test_dispatch_handoffs_allow_remote_database_startup_time(monkeypatch):
         return {"accepted": True, "run_id": "run-live", "status": "in_progress"}
 
     monkeypatch.setattr(main, "invoke_agent", accept)
-    assert (
-        main.start_dispatch(main.DispatchStart(concurrency=3), AUTH_HANDLER)["status"]
-        == "in_progress"
+    dispatch = main.start_dispatch(main.DispatchStart(concurrency=3), AUTH_HANDLER)
+    assert dispatch["status"] == "in_progress"
+    assert calls[-1] == {"operation": "work_run", "run_id": dispatch["run_id"]}
+    main.complete_run(dispatch["run_id"], main.Progress(message="finished"))
+
+    evaluation = main.start_evaluation(
+        main.EvaluationStart(dataset="held_out", size="tiny", concurrency=5),
+        AUTH_HANDLER,
     )
-    assert calls[-1] == {"operation": "start_dispatch", "agents": 3}
-    assert (
-        main.start_evaluation(
-            main.EvaluationStart(dataset="held_out", size="tiny", concurrency=5),
-            AUTH_HANDLER,
-        )["status"]
-        == "in_progress"
-    )
-    assert calls[-1] == {
-        "operation": "start_evaluation",
-        "dataset": "held_out",
-        "size": "tiny",
-        "concurrency": 5,
-    }
+    assert evaluation["status"] == "in_progress"
+    assert calls[-1] == {"operation": "work_run", "run_id": evaluation["run_id"]}
 
 
 @pytest.mark.parametrize(
@@ -858,6 +870,305 @@ def test_dispatch_refusal_and_unknown_outcome_keep_handler_responses(
     response = client.post("/api/dispatch", json={"concurrency": 3})
     assert response.status_code == status
     assert message in response.json()["detail"]
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        ("dispatch", "evaluation"),
+        ("evaluation", "dispatch"),
+        ("dispatch", "round"),
+        ("round", "dispatch"),
+        ("evaluation", "round"),
+        ("round", "evaluation"),
+    ],
+)
+def test_dispatch_evaluation_and_round_share_one_active_slot(
+    monkeypatch, first, second
+):
+    monkeypatch.setattr(
+        main, "invoke_agent", lambda *_args, **_kwargs: {"accepted": True}
+    )
+
+    def start(kind):
+        if kind == "dispatch":
+            return main.start_dispatch(main.DispatchStart(concurrency=2), AUTH_HANDLER)
+        if kind == "evaluation":
+            return main.start_evaluation(
+                main.EvaluationStart(dataset="held_out", size="tiny", concurrency=2),
+                AUTH_HANDLER,
+            )
+        return main.start_improvement(AUTH_HANDLER)
+
+    start(first)
+    with pytest.raises(main.HTTPException) as refused:
+        start(second)
+    assert refused.value.status_code == 409
+
+
+def test_two_simultaneous_dispatch_starts_reserve_only_one_run(monkeypatch):
+    monkeypatch.setattr(
+        main, "invoke_agent", lambda *_args, **_kwargs: {"accepted": True}
+    )
+
+    def start(_index):
+        try:
+            return main.start_dispatch(main.DispatchStart(concurrency=2), AUTH_HANDLER)
+        except main.HTTPException as error:
+            return error
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(start, range(2)))
+    assert sum(isinstance(result, dict) for result in results) == 1
+    errors = [result for result in results if isinstance(result, main.HTTPException)]
+    assert len(errors) == 1
+    assert errors[0].status_code == 409
+    assert (
+        len(
+            [
+                json.loads(row["payload"])
+                for row in main.DB.execute("SELECT payload FROM runs")
+                if json.loads(row["payload"]).get("run_type") == "dispatch"
+            ]
+        )
+        == 1
+    )
+
+
+def test_agent_can_read_work_only_when_the_matching_slot_is_reserved(monkeypatch):
+    orphan = main.create_run(main.RunPlan(items=[], concurrency=1))
+    with pytest.raises(main.HTTPException) as orphan_error:
+        main.read_coordinated_run(orphan["run_id"])
+    assert orphan_error.value.status_code == 409
+
+    monkeypatch.setattr(
+        main, "invoke_agent", lambda *_args, **_kwargs: {"accepted": True}
+    )
+    coordinated = main.start_dispatch(main.DispatchStart(concurrency=1), AUTH_HANDLER)
+    assert main.read_coordinated_run(coordinated["run_id"])["status"] == "in_progress"
+    main.complete_run(coordinated["run_id"], main.Progress(message="done"))
+
+    uncoordinated_round = {
+        "round_id": "round-without-lease",
+        "status": "starting",
+        "history": [],
+    }
+    main.save_improvement_round(uncoordinated_round)
+    with pytest.raises(main.HTTPException) as round_error:
+        main.get_coordinated_service_improvement(uncoordinated_round["round_id"])
+    assert round_error.value.status_code == 409
+
+
+def test_start_recovers_only_expired_work_and_keeps_exact_reason(monkeypatch):
+    monkeypatch.setattr(
+        main, "invoke_agent", lambda *_args, **_kwargs: {"accepted": True}
+    )
+    old = main.start_dispatch(main.DispatchStart(concurrency=2), AUTH_HANDLER)
+    expired = (datetime.now(UTC) - timedelta(minutes=6)).isoformat()
+    main.DB.execute(
+        "UPDATE work_coordination SET heartbeat_at = ? WHERE id = 1", (expired,)
+    )
+
+    new = main.start_evaluation(
+        main.EvaluationStart(dataset="held_out", size="tiny", concurrency=2),
+        AUTH_HANDLER,
+    )
+    stopped = main.get_run(old["run_id"])
+    assert stopped is not None
+    assert stopped["status"] == "stopped"
+    assert stopped["stop_reason"] == "The agent stopped answering"
+    coordination = main.DB.execute(
+        "SELECT active_id FROM work_coordination WHERE id = 1"
+    ).fetchone()
+    assert coordination is not None
+    assert coordination["active_id"] == new["run_id"]
+
+
+@pytest.mark.parametrize(
+    ("failure", "expected_status", "active"),
+    [
+        (main.AgentRefused("Run is not running"), "stopped", False),
+        (main.AgentOutcomeUnknown("request timed out"), "in_progress", True),
+    ],
+)
+def test_run_creation_failure_stops_only_definite_nonacceptance(
+    monkeypatch, failure, expected_status, active
+):
+    def fail(*_args, **_kwargs):
+        raise failure
+
+    monkeypatch.setattr(main, "invoke_agent", fail)
+    with pytest.raises(main.HTTPException):
+        main.start_dispatch(main.DispatchStart(concurrency=2), AUTH_HANDLER)
+    row = main.DB.execute("SELECT payload FROM runs").fetchone()
+    assert row is not None
+    run = json.loads(row["payload"])
+    assert run["status"] == expected_status
+    coordination = main.DB.execute(
+        "SELECT active_id FROM work_coordination WHERE id = 1"
+    ).fetchone()
+    assert coordination is not None
+    assert bool(coordination["active_id"]) is active
+
+
+def test_resume_claim_lease_is_independent_from_dispatch(monkeypatch):
+    monkeypatch.setattr(
+        main, "invoke_agent", lambda *_args, **_kwargs: {"accepted": True}
+    )
+    claim = main.get_claim("CLM-1001")
+    claim.update(status="sent_back", signed_off=False, paid_amount=None)
+    main.save(claim)
+    main.start_claim_resume("CLM-1001")
+    main.heartbeat_claim_resume("CLM-1001")
+    run = main.start_dispatch(main.DispatchStart(concurrency=2), AUTH_HANDLER)
+    assert "CLM-1001" not in {item["claim_id"] for item in run["items"]}
+    assert main.get_claim("CLM-1001")["resume_heartbeat_at"]
+
+
+def test_only_one_concurrent_resume_claim_takes_the_lease():
+    claim = main.get_claim("CLM-1001")
+    claim.update(status="decided", signed_off=True, paid_amount=1200)
+    main.save(claim)
+
+    def start(_index):
+        try:
+            return main.start_claim_resume("CLM-1001")
+        except main.HTTPException as error:
+            return error
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(start, range(2)))
+    assert sum(isinstance(result, dict) for result in results) == 1
+    errors = [result for result in results if isinstance(result, main.HTTPException)]
+    assert len(errors) == 1
+    assert errors[0].status_code == 409
+
+
+def test_stale_claim_resume_lease_is_recovered_with_stop_activity():
+    claim = main.get_claim("CLM-1001")
+    claim.update(status="decided", signed_off=True, paid_amount=1200)
+    claim["resume_started_at"] = (datetime.now(UTC) - timedelta(minutes=6)).isoformat()
+    claim["resume_heartbeat_at"] = claim["resume_started_at"]
+    main.save(claim)
+
+    resumed = main.start_claim_resume("CLM-1001")
+    assert resumed["resume_heartbeat_at"]
+    assert any(
+        "The agent stopped answering" in item.get("message", "")
+        for item in resumed["activity"]
+    )
+
+
+def test_heartbeat_refreshes_the_active_run_lease(monkeypatch):
+    monkeypatch.setattr(
+        main, "invoke_agent", lambda *_args, **_kwargs: {"accepted": True}
+    )
+    run = main.start_dispatch(main.DispatchStart(concurrency=2), AUTH_HANDLER)
+    previous_row = main.DB.execute(
+        "SELECT heartbeat_at FROM work_coordination WHERE id = 1"
+    ).fetchone()
+    assert previous_row is not None
+    main.heartbeat_run(run["run_id"])
+    current_row = main.DB.execute(
+        "SELECT heartbeat_at FROM work_coordination WHERE id = 1"
+    ).fetchone()
+    assert current_row is not None
+    previous = previous_row["heartbeat_at"]
+    current = current_row["heartbeat_at"]
+    assert datetime.fromisoformat(current) >= datetime.fromisoformat(previous)
+
+
+def test_round_start_definite_refusal_stops_its_record_and_releases_slot(monkeypatch):
+    def refuse(*_args, **_kwargs):
+        raise main.AgentRefused("round closed")
+
+    monkeypatch.setattr(main, "invoke_agent", refuse)
+    with pytest.raises(main.HTTPException):
+        main.start_improvement(AUTH_HANDLER)
+    row = main.DB.execute("SELECT payload FROM improvement_rounds").fetchone()
+    assert row is not None
+    round_record = json.loads(row["payload"])
+    assert round_record["status"] == "stopped"
+    coordination = main.DB.execute(
+        "SELECT active_id FROM work_coordination WHERE id = 1"
+    ).fetchone()
+    assert coordination is not None
+    assert coordination["active_id"] is None
+
+
+@pytest.mark.parametrize(
+    ("failure", "expected_status", "has_review"),
+    [
+        (main.AgentRefused("proposal closed"), 409, False),
+        (main.AgentOutcomeUnknown("request timed out"), 504, True),
+    ],
+)
+def test_proposal_review_is_cleared_only_when_agent_did_not_take_work(
+    monkeypatch, failure, expected_status, has_review
+):
+    monkeypatch.setattr(
+        main, "invoke_agent", lambda *_args, **_kwargs: {"accepted": True}
+    )
+    round_record = main.start_improvement(AUTH_HANDLER)
+    main.save_improvement_state(
+        round_record["round_id"],
+        {
+            "status": "awaiting_approval",
+            "proposal": {"type": "propose_change"},
+            "history": [],
+        },
+    )
+
+    def fail(*_args, **_kwargs):
+        raise failure
+
+    monkeypatch.setattr(main, "invoke_agent", fail)
+    with pytest.raises(main.HTTPException) as response:
+        main.decide_improvement_proposal(
+            round_record["round_id"],
+            main.ImprovementDecision(decision="reject", reason="Revise this rule."),
+            AUTH_HANDLER,
+        )
+    assert response.value.status_code == expected_status
+    saved = main.read_improvement_round(round_record["round_id"])
+    assert saved is not None
+    assert ("proposal_review" in saved) is has_review
+    assert saved["status"] == ("working" if has_review else "awaiting_approval")
+
+
+def test_stopping_a_round_stops_only_its_child_evaluation(monkeypatch):
+    monkeypatch.setattr(
+        main, "invoke_agent", lambda *_args, **_kwargs: {"accepted": True}
+    )
+    record = main.start_improvement(AUTH_HANDLER)
+    round_id = record["round_id"]
+    run = {
+        "run_id": "round-owned-evaluation",
+        "created_at": datetime.now(UTC).isoformat(),
+        "status": "in_progress",
+        "run_type": "evaluation",
+        "round_id": round_id,
+        "items": [],
+    }
+    unrelated = {
+        **run,
+        "run_id": "unrelated-evaluation",
+        "round_id": "another-round",
+    }
+    main.save_run(run)
+    main.save_run(unrelated)
+    updated_round = main.read_improvement_round(round_id)
+    assert updated_round is not None
+    updated_round["evaluation_runs"] = [{"run_id": run["run_id"]}]
+    main.save_improvement_round(updated_round)
+
+    main.stop_improvement(round_id, AUTH_HANDLER)
+    stopped_run = main.get_run(run["run_id"])
+    unrelated_run = main.get_run(unrelated["run_id"])
+    assert stopped_run is not None
+    assert stopped_run["status"] == "stopped"
+    assert unrelated_run is not None
+    assert unrelated_run["status"] == "in_progress"
 
 
 def test_payment_limit_and_approved_amount():
@@ -1140,14 +1451,6 @@ def test_tiny_evaluation_uses_isolated_copies_and_scores_from_private_labels():
         "handler_decision"
         not in client.get(f"/api/claims/{copies[0]['claim_id']}").json()
     )
-    assert (
-        client.post(
-            "/api/evaluations/create",
-            json={"dataset": "held_out", "size": "tiny", "concurrency": 5},
-        ).status_code
-        == 409
-    )
-
     for copy in copies:
         claim_id = copy["claim_id"]
         assert client.post(f"/api/claims/{claim_id}/start").status_code == 200
@@ -1489,7 +1792,6 @@ def test_approval_pause_survives_restart_and_reseed_uses_a_fresh_thread(monkeypa
     )
     main.save_improvement_round(first)
 
-    assert client.post("/api/improvements/stop-interrupted").json() == {"stopped": 0}
     recovered = main.read_improvement_round(first["round_id"])
     assert recovered is not None
     assert recovered["status"] == "awaiting_approval"
@@ -1529,6 +1831,8 @@ def test_stopping_before_verdict_blocks_new_work_and_keeps_current_version(
         "items": [],
     }
     main.save_run(run)
+    record["evaluation_runs"] = [{"run_id": run["run_id"]}]
+    main.save_improvement_round(record)
     main.stop_improvement(round_id, AUTH_HANDLER)
 
     with pytest.raises(main.HTTPException) as stopped_write:
@@ -1564,7 +1868,7 @@ def test_stopping_before_verdict_blocks_new_work_and_keeps_current_version(
     assert main.current_configuration()["version"] == 1
     stopped_round = main.read_improvement_round(round_id)
     assert stopped_round is not None
-    assert stopped_round["status"] == "stopping"
+    assert stopped_round["status"] == "stopped"
 
 
 def test_stopping_after_verdict_keeps_promoted_version(monkeypatch):

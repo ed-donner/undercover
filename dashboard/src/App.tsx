@@ -83,6 +83,7 @@ export interface Run {
   run_id: string;
   status: string;
   summary: string;
+  stop_reason?: string;
   model_cost?: number;
   work_seconds?: number;
   items: { claim_id: string; description: string; status: string }[];

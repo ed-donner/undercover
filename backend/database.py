@@ -3,10 +3,11 @@
 import os
 import re
 from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 
 from sqlalchemy import create_engine, text
-from sqlalchemy.engine import Engine, RowMapping
+from sqlalchemy.engine import Connection, Engine, RowMapping
 from sqlalchemy.pool import NullPool, StaticPool
 
 
@@ -41,26 +42,48 @@ class Database:
 
     def execute(self, statement: str, parameters: tuple | dict = ()) -> Result:
         """Execute one statement and materialize rows before closing the connection."""
-        if isinstance(parameters, tuple):
-            index = 0
-
-            def replace(_: re.Match) -> str:
-                nonlocal index
-                name = f"p{index}"
-                index += 1
-                return f":{name}"
-
-            statement = re.sub(r"\?", replace, statement)
-            values = {f"p{i}": value for i, value in enumerate(parameters)}
-        else:
-            values = parameters
         with self.engine.begin() as connection:
-            result = connection.execute(text(statement), values)
-            rows = list(result.mappings()) if result.returns_rows else []
-            return Result(rows, result.rowcount)
+            return execute(connection, statement, parameters)
+
+    @contextmanager
+    def transaction(self) -> Iterator["DatabaseTransaction"]:
+        """Run related database operations in one committed transaction."""
+        with self.engine.begin() as connection:
+            yield DatabaseTransaction(connection)
 
     def commit(self) -> None:
         """Keep the old commit call; each statement commits atomically."""
+
+
+class DatabaseTransaction:
+    """Execute multiple backend statements on one transaction connection."""
+
+    def __init__(self, connection: Connection) -> None:
+        self.connection = connection
+
+    def execute(self, statement: str, parameters: tuple | dict = ()) -> Result:
+        """Run one parameterized statement inside the open transaction."""
+        return execute(self.connection, statement, parameters)
+
+
+def execute(connection: Connection, statement: str, parameters: tuple | dict) -> Result:
+    """Translate positional placeholders and execute using one connection."""
+    if isinstance(parameters, tuple):
+        index = 0
+
+        def replace(_: re.Match) -> str:
+            nonlocal index
+            name = f"p{index}"
+            index += 1
+            return f":{name}"
+
+        statement = re.sub(r"\?", replace, statement)
+        values = {f"p{i}": value for i, value in enumerate(parameters)}
+    else:
+        values = parameters
+    result = connection.execute(text(statement), values)
+    rows = list(result.mappings()) if result.returns_rows else []
+    return Result(rows, result.rowcount)
 
 
 def create_database(url: str | None = None, initialize_schema: bool = True) -> Database:

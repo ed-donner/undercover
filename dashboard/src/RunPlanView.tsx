@@ -43,6 +43,7 @@ export function RunPlanView({
       {run && (
         <>
           {run.summary && <p>{run.summary}</p>}
+          {run.stop_reason && <p role="status">{run.stop_reason}</p>}
           {run.model_cost !== undefined && (
             <p>Model cost: {money(run.model_cost)}</p>
           )}

@@ -6,7 +6,6 @@ import os
 import random
 import threading
 from collections.abc import Callable
-from datetime import UTC, datetime
 from http import HTTPStatus
 from typing import Any, Literal
 
@@ -25,9 +24,6 @@ app = BedrockAgentCoreApp()
 BACKEND_URL = os.getenv(
     "UNDERCOVER_API", os.getenv("UNDERCOVER_BACKEND", "http://127.0.0.1:8000")
 )
-RUN_LOCK = threading.Lock()
-RUN_ACTIVE = {"value": False}
-RUN_KIND = {"value": ""}
 INITIALIZATION_LOCK = threading.Lock()
 INITIALIZATION = {"ready": False}
 
@@ -52,33 +48,25 @@ class ClaimRequest(Payload):
     claim_id: str = Field(min_length=1)
 
 
-class ImprovementStart(Payload):
+class RunRequest(Payload):
+    run_id: str = Field(min_length=1)
+
+
+class RoundRequest(Payload):
     round_id: str = Field(min_length=1)
 
 
-class ImprovementResume(Payload):
+class CarryRoundRequest(Payload):
     round_id: str = Field(min_length=1)
-    decision: Literal["approve", "reject"]
-    reason: str = Field(min_length=1, max_length=2000)
-    handler: str = Field(min_length=1)
-
-
-class ImprovementStop(Payload):
-    round_id: str = Field(min_length=1)
-
-
-class WorkRefusal(Exception):
-    """A durable work record cannot be accepted in its current state."""
+    proposal_id: str = Field(min_length=1)
 
 
 OPERATIONS: dict[str, type[Payload]] = {
-    "start_dispatch": StartDispatch,
-    "start_evaluation": StartEvaluation,
+    "work_run": RunRequest,
+    "work_round": RoundRequest,
+    "carry_round_on": CarryRoundRequest,
     "run_claim_thread": ClaimRequest,
     "resume_claim": ClaimRequest,
-    "start_improvement_round": ImprovementStart,
-    "resume_improvement_round": ImprovementResume,
-    "request_improvement_stop": ImprovementStop,
 }
 
 
@@ -132,16 +120,6 @@ def open_checkpoints() -> None:
     improver.CHECKPOINTER.open()
 
 
-def stop_interrupted_work() -> None:
-    """Recover work the previous agent process left active."""
-    try:
-        with backend_client(BACKEND_URL, timeout=5) as client:
-            client.post("/api/runs/stop-active").raise_for_status()
-            client.post("/api/improvements/stop-interrupted").raise_for_status()
-    except httpx.HTTPError:
-        logger.warning("Could not recover interrupted work", exc_info=True)
-
-
 def ensure_ready() -> None:
     """Initialize credentials and resources once, retrying after any failure."""
     if INITIALIZATION["ready"]:
@@ -155,7 +133,6 @@ def ensure_ready() -> None:
         if not os.getenv("UNDERCOVER_API_KEY"):
             raise RuntimeError("UNDERCOVER_API_KEY is missing")
         open_checkpoints()
-        stop_interrupted_work()
         INITIALIZATION["ready"] = True
 
 
@@ -204,110 +181,158 @@ def entrypoint(payload: dict, context: Any) -> dict:
     return invoke_operation(payload, context)
 
 
-def _reserve_run(kind: str) -> str | None:
-    with RUN_LOCK:
-        if RUN_ACTIVE["value"]:
-            return f"A {RUN_KIND['value']} is already running"
-        RUN_ACTIVE.update(value=True)
-        RUN_KIND.update(value=kind)
-    return None
-
-
-def _release_run() -> None:
-    with RUN_LOCK:
-        RUN_ACTIVE.update(value=False)
-        RUN_KIND.update(value="")
-
-
-def _start_task(name: str, work: Callable[[], None], run_kind: str = "") -> None:
+def _start_task(name: str, work: Callable[[], None]) -> None:
     task_id = app.add_async_task(name)
     thread = threading.Thread(
         target=_run_task,
-        args=(task_id, work, run_kind),
+        args=(task_id, work),
         daemon=True,
     )
     try:
         thread.start()
     except Exception:
         app.complete_async_task(task_id)
-        if run_kind:
-            _release_run()
         raise
 
 
-def _run_task(task_id: int, work: Callable[[], None], run_kind: str) -> None:
+def _run_task(task_id: int, work: Callable[[], None]) -> None:
     try:
         work()
     except Exception:
         logger.exception("Background agent work failed")
     finally:
-        if run_kind:
-            _release_run()
         app.complete_async_task(task_id)
 
 
-def _schedule_exclusive(
-    kind: str,
-    operation: str,
-    prepare: Callable[[], tuple[dict, Callable[[], None]]],
-) -> dict:
-    refusal = _reserve_run(kind)
-    if refusal:
-        return {"refused": refusal}
+def _with_heartbeat(kind: str, work_id: str, work: Callable[[], None]) -> None:
+    """Refresh one app lease each minute while its background task is active."""
+    endpoint = (
+        f"/api/runs/{work_id}/heartbeat"
+        if kind == "run"
+        else f"/api/improvements/{work_id}/heartbeat"
+        if kind == "round"
+        else f"/api/claims/{work_id}/heartbeat"
+    )
+    finished = threading.Event()
+
+    def beat() -> None:
+        while not finished.wait(60):
+            try:
+                with backend_client(BACKEND_URL, timeout=10) as client:
+                    client.post(endpoint).raise_for_status()
+            except httpx.HTTPError:
+                logger.warning("Could not refresh %s heartbeat", kind, exc_info=True)
+
+    heartbeat = threading.Thread(target=beat, daemon=True)
+    heartbeat.start()
     try:
-        result, work = prepare()
-        _start_task(operation, work, kind)
+        work()
+    finally:
+        finished.set()
+        heartbeat.join(timeout=1)
+
+
+def _read_run(run_id: str) -> dict:
+    with backend_client(BACKEND_URL, timeout=10) as client:
+        response = client.get(f"/api/runs/{run_id}/work")
+        response.raise_for_status()
+        return response.json()
+
+
+def work_run(request: RunRequest) -> dict:
+    """Work one app-created dispatch or evaluation run in the background."""
+    try:
+        run = _read_run(request.run_id)
     except httpx.HTTPStatusError as error:
-        _release_run()
+        if error.response.status_code == HTTPStatus.NOT_FOUND:
+            return {"refused": "Run was not created by the app"}
         if error.response.status_code == HTTPStatus.CONFLICT:
-            return {"refused": error.response.json().get("detail", "Work was refused")}
+            return {"refused": "Run is not running"}
         raise
-    except WorkRefusal as error:
-        _release_run()
-        return {"refused": str(error)}
-    except Exception:
-        _release_run()
-        raise
-    return {"accepted": True, **result}
+    if run.get("status") != "in_progress":
+        return {"refused": "Run is not running"}
+    evaluation = run.get("run_type") == "evaluation"
+    claim_ids = (
+        [item["claim_id"] for item in run.get("items", [])] if evaluation else None
+    )
 
-
-def start_dispatch(request: StartDispatch) -> dict:
-    """Create a queue run and hand it to a background worker."""
-
-    def prepare() -> tuple[dict, Callable[[], None]]:
-        run_id = dispatcher.new_run(request.agents)
-
-        def work() -> None:
-            dispatcher.dispatch(run_id, request.agents)
-
-        return {"run_id": run_id, "status": "in_progress"}, work
-
-    return _schedule_exclusive("dispatch", "dispatch", prepare)
-
-
-def start_evaluation(request: StartEvaluation) -> dict:
-    """Create evaluation copies and hand them to a background worker."""
-
-    def prepare() -> tuple[dict, Callable[[], None]]:
-        with backend_client(BACKEND_URL, timeout=60) as client:
-            response = client.post("/api/evaluations/create", json=request.model_dump())
-            response.raise_for_status()
-            run = response.json()
-
-        def work() -> None:
+    def work() -> None:
+        def dispatch() -> None:
             dispatcher.dispatch(
-                run["run_id"],
-                request.concurrency,
-                run["claim_ids"],
-                evaluation=True,
+                request.run_id,
+                run.get("concurrency", 3),
+                claim_ids,
+                evaluation=evaluation,
             )
 
-        return (
-            {"run_id": run["run_id"], "status": "in_progress"},
-            work,
+        try:
+            _with_heartbeat("run", request.run_id, dispatch)
+        except Exception as error:
+            try:
+                with backend_client(BACKEND_URL, timeout=10) as client:
+                    client.post(
+                        f"/api/runs/{request.run_id}/stop",
+                        json={"reason": f"The agent failed: {type(error).__name__}"},
+                    ).raise_for_status()
+            except httpx.HTTPError:
+                logger.warning("Could not stop failed run %s", request.run_id)
+            raise
+
+    _start_task(f"run:{request.run_id}", work)
+    return {"accepted": True, "run_id": request.run_id}
+
+
+def work_round(request: RoundRequest) -> dict:
+    """Work one open app-created improvement round in the background."""
+    try:
+        record = ImproverBackend(request.round_id).get_round_for_work()
+    except httpx.HTTPStatusError as error:
+        if error.response.status_code == HTTPStatus.NOT_FOUND:
+            return {"refused": "Improvement round was not created by the app"}
+        if error.response.status_code == HTTPStatus.CONFLICT:
+            return {"refused": "Improvement round is not open for work"}
+        raise
+    if record.get("status") != "starting" or record.get("stop_requested"):
+        return {"refused": "Improvement round is not open for work"}
+
+    def work() -> None:
+        _with_heartbeat(
+            "round", request.round_id, lambda: _run_improvement(request.round_id)
         )
 
-    return _schedule_exclusive("evaluation", "evaluation", prepare)
+    _start_task(f"round:{request.round_id}", work)
+    return {"accepted": True, "round_id": request.round_id}
+
+
+def carry_round_on(request: CarryRoundRequest) -> dict:
+    """Continue a reviewed round using its app-recorded proposal decision."""
+    try:
+        record = ImproverBackend(request.round_id).get_round_for_work()
+    except httpx.HTTPStatusError as error:
+        if error.response.status_code == HTTPStatus.NOT_FOUND:
+            return {"refused": "Improvement round was not found"}
+        if error.response.status_code == HTTPStatus.CONFLICT:
+            return {"refused": "The proposal review is no longer open"}
+        raise
+    review = record.get("proposal_review", {})
+    if (
+        record.get("status") != "working"
+        or record.get("stop_requested")
+        or review.get("proposal_id") != request.proposal_id
+    ):
+        return {"refused": "The proposal review is no longer open"}
+
+    def work() -> None:
+        _with_heartbeat(
+            "round",
+            request.round_id,
+            lambda: _run_improvement(
+                request.round_id, review["decision"], review["reason"]
+            ),
+        )
+
+    _start_task(f"carry-round:{request.round_id}", work)
+    return {"accepted": True, "round_id": request.round_id}
 
 
 def _claim_details(claim_id: str) -> dict:
@@ -332,6 +357,20 @@ def _work_claim(claim_id: str, resume_only: bool) -> None:
     finally:
         with claim_agent.ACTIVE_CLAIMS_LOCK:
             claim_agent.ACTIVE_CLAIMS.discard(claim_id)
+
+
+def _resume_claim_work(claim_id: str) -> None:
+    """Heartbeat a resumed claim and release its app lease when the thread ends."""
+    try:
+        _with_heartbeat(
+            "claim", claim_id, lambda: _work_claim(claim_id, resume_only=True)
+        )
+    finally:
+        try:
+            with backend_client(BACKEND_URL, timeout=10) as client:
+                client.post(f"/api/claims/{claim_id}/resume-stop").raise_for_status()
+        except httpx.HTTPError:
+            logger.warning("Could not clear claim resume lease for %s", claim_id)
 
 
 def _reserve_claim(claim_id: str) -> bool:
@@ -373,17 +412,12 @@ def resume_claim(request: ClaimRequest) -> dict:
     if not _reserve_claim(request.claim_id):
         return {"refused": "Claim is already being worked"}
     try:
-        if claim.get("status") == "sent_back":
-            with backend_client(BACKEND_URL, timeout=10) as client:
-                response = client.post(f"/api/claims/{request.claim_id}/start")
-                response.raise_for_status()
-        elif claim.get("status") != "decided" or claim.get("paid_amount") is None:
-            with claim_agent.ACTIVE_CLAIMS_LOCK:
-                claim_agent.ACTIVE_CLAIMS.discard(request.claim_id)
-            return {"refused": "Claim is not waiting for handler review"}
+        with backend_client(BACKEND_URL, timeout=10) as client:
+            response = client.post(f"/api/claims/{request.claim_id}/resume-start")
+            response.raise_for_status()
         _start_task(
             f"resume:{request.claim_id}",
-            lambda: _work_claim(request.claim_id, True),
+            lambda: _resume_claim_work(request.claim_id),
         )
     except httpx.HTTPStatusError as error:
         with claim_agent.ACTIVE_CLAIMS_LOCK:
@@ -396,61 +430,6 @@ def resume_claim(request: ClaimRequest) -> dict:
             claim_agent.ACTIVE_CLAIMS.discard(request.claim_id)
         raise
     return {"accepted": True}
-
-
-def start_improvement_round(request: ImprovementStart) -> dict:
-    """Start one improvement round or refuse a competing dispatch or round."""
-
-    def work() -> None:
-        _run_improvement(request.round_id)
-
-    return _schedule_exclusive(
-        "improvement",
-        "improvement",
-        lambda: (
-            {"round_id": request.round_id, "status": "in_progress"},
-            work,
-        ),
-    )
-
-
-def resume_improvement_round(request: ImprovementResume) -> dict:
-    """Record a handler review, then resume the improvement graph in background."""
-
-    def prepare() -> tuple[dict, Callable[[], None]]:
-        client = ImproverBackend(request.round_id)
-        record = client.get_round()
-        if record.get("status") not in (
-            "awaiting_approval",
-            "awaiting_recipe_approval",
-        ):
-            raise WorkRefusal("This improvement round is no longer waiting for review")
-        history = record.get("history", [])
-        history.append(
-            {
-                "type": request.decision,
-                "reason": request.reason,
-                "handler": request.handler,
-                "at": datetime.now(UTC).isoformat(),
-            }
-        )
-        client.save_state(
-            {
-                "status": "working",
-                "review_handler": request.handler,
-                "history": history,
-            }
-        )
-        return (
-            {"round_id": request.round_id, "status": "working"},
-            lambda: _run_improvement(
-                request.round_id,
-                request.decision,
-                request.reason,
-            ),
-        )
-
-    return _schedule_exclusive("improvement", "improvement", prepare)
 
 
 def _run_improvement(
@@ -470,13 +449,12 @@ def _run_improvement(
                 client.save_state({"status": status})
             else:
                 client.save_state(
-                    {"status": "failed", "error": f"{type(error).__name__}: {error}"}
+                    {
+                        "status": "failed",
+                        "stop_reason": f"The agent failed: {type(error).__name__}",
+                        "error": f"{type(error).__name__}: {error}",
+                    }
                 )
         except httpx.HTTPError:
             logger.warning("Could not record failed improvement round", exc_info=True)
         raise
-
-
-def request_improvement_stop(request: ImprovementStop) -> dict:
-    """Acknowledge the app's durable improvement stop request."""
-    return {"accepted": True, "round_id": request.round_id, "status": "stopping"}

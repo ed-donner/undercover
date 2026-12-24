@@ -9,8 +9,8 @@ import secrets
 import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import asynccontextmanager, suppress
-from datetime import UTC, datetime
+from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -31,7 +31,7 @@ from backend.agent_client import (
 )
 from backend.auth import verify_supabase_token
 from backend.context_data import load_documents, load_plan_rules
-from backend.database import create_database
+from backend.database import DatabaseTransaction, create_database
 from backend.payout import Benefit, Line, configure_plans, work_out_payout
 from backend.prompts import CLAIM_PROMPT
 
@@ -51,6 +51,8 @@ RUNS: dict[str, dict] = {}
 MIN_REASON_SENTENCES = 2
 MAX_REASON_SENTENCES = 3
 logger = logging.getLogger(__name__)
+WORK_EXPIRY_SECONDS = 300
+AGENT_STOPPED_REASON = "The agent stopped answering"
 
 
 def seed_improvement_state(reset: bool) -> None:
@@ -253,6 +255,15 @@ def seed(reset: bool = True) -> None:
         "created_at TEXT NOT NULL)"
     )
     DB.execute(
+        "CREATE TABLE IF NOT EXISTS work_coordination ("
+        "id INTEGER PRIMARY KEY, active_id TEXT, active_kind TEXT, "
+        "started_at TEXT, heartbeat_at TEXT)"
+    )
+    DB.execute(
+        "INSERT INTO work_coordination VALUES (1, NULL, NULL, NULL, NULL) "
+        "ON CONFLICT(id) DO NOTHING"
+    )
+    DB.execute(
         "CREATE TABLE IF NOT EXISTS model_usage ("
         "id TEXT PRIMARY KEY, claim_id TEXT NOT NULL, "
         "run_id TEXT, model TEXT NOT NULL, input_tokens INTEGER NOT NULL, "
@@ -288,6 +299,10 @@ def seed(reset: bool = True) -> None:
         )
     if reset:
         RUNS.clear()
+        DB.execute(
+            "UPDATE work_coordination SET active_id = NULL, active_kind = NULL, "
+            "started_at = NULL, heartbeat_at = NULL WHERE id = 1"
+        )
         DB.execute("DELETE FROM claims")
         DB.execute("DELETE FROM runs")
         DB.execute("DELETE FROM model_usage")
@@ -356,6 +371,170 @@ def get_run(run_id: str) -> dict | None:
     return json.loads(row["payload"]) if row else None
 
 
+def _write_run(transaction: DatabaseTransaction, run: dict) -> None:
+    transaction.execute(
+        "UPDATE runs SET payload = ? WHERE id = ?",
+        (json.dumps(run), run["run_id"]),
+    )
+
+
+def _write_round(transaction: DatabaseTransaction, record: dict) -> None:
+    transaction.execute(
+        "UPDATE improvement_rounds SET payload = ? WHERE id = ?",
+        (json.dumps(record), record["round_id"]),
+    )
+
+
+def _stop_owned_work(
+    transaction: DatabaseTransaction,
+    work_id: str,
+    kind: str,
+    reason: str,
+    stopped_at: str,
+) -> None:
+    """Stop only the run or round whose coordination lease expired."""
+    if kind == "run":
+        row = transaction.execute(
+            "SELECT payload FROM runs WHERE id = ?", (work_id,)
+        ).fetchone()
+        if row:
+            run = json.loads(row["payload"])
+            if run.get("status") == "in_progress":
+                run.update(
+                    status="stopped", stop_reason=reason, completed_at=stopped_at
+                )
+                _write_run(transaction, run)
+                RUNS[work_id] = run
+        return
+
+    row = transaction.execute(
+        "SELECT payload FROM improvement_rounds WHERE id = ?", (work_id,)
+    ).fetchone()
+    if not row:
+        return
+    record = json.loads(row["payload"])
+    if record.get("status") not in ("complete", "stopped", "failed"):
+        record.update(
+            status="stopped",
+            stop_requested=True,
+            stop_reason=reason,
+            updated_at=stopped_at,
+        )
+        _write_round(transaction, record)
+    for evaluation in record.get("evaluation_runs", []):
+        run_row = transaction.execute(
+            "SELECT payload FROM runs WHERE id = ?", (evaluation["run_id"],)
+        ).fetchone()
+        if not run_row:
+            continue
+        run = json.loads(run_row["payload"])
+        if run.get("status") == "in_progress":
+            run.update(status="stopped", stop_reason=reason, completed_at=stopped_at)
+            _write_run(transaction, run)
+            RUNS[run["run_id"]] = run
+
+
+def _active_work_detail(transaction: DatabaseTransaction, row: dict) -> str:
+    if row.get("active_kind") == "round":
+        return "An improvement round is already working"
+    run_row = transaction.execute(
+        "SELECT payload FROM runs WHERE id = ?", (row.get("active_id"),)
+    ).fetchone()
+    run = json.loads(run_row["payload"]) if run_row else {}
+    if run.get("run_type") == "evaluation":
+        return "An evaluation is already running"
+    return "A dispatch is already running"
+
+
+def _release_expired_work(
+    transaction: DatabaseTransaction, now: datetime
+) -> dict | None:
+    row = transaction.execute(
+        "SELECT active_id, active_kind, started_at, heartbeat_at "
+        "FROM work_coordination WHERE id = 1"
+    ).fetchone()
+    if not row or not row.get("active_id"):
+        return None
+    last_seen = row.get("heartbeat_at") or row.get("started_at")
+    cutoff = (now - timedelta(seconds=WORK_EXPIRY_SECONDS)).isoformat()
+    if last_seen and last_seen > cutoff:
+        return row
+    stopped_at = now.isoformat()
+    released = transaction.execute(
+        "UPDATE work_coordination SET active_id = NULL, active_kind = NULL, "
+        "started_at = NULL, heartbeat_at = NULL WHERE id = 1 AND active_id = ? "
+        "AND active_kind = ? AND COALESCE(heartbeat_at, started_at) <= ?",
+        (row["active_id"], row["active_kind"], cutoff),
+    )
+    if released.rowcount:
+        _stop_owned_work(
+            transaction,
+            row["active_id"],
+            row["active_kind"],
+            AGENT_STOPPED_REASON,
+            stopped_at,
+        )
+        return None
+    return transaction.execute(
+        "SELECT active_id, active_kind, started_at, heartbeat_at "
+        "FROM work_coordination WHERE id = 1"
+    ).fetchone()
+
+
+def _reserve_work(
+    transaction: DatabaseTransaction, kind: str, work_id: str, now: datetime
+) -> None:
+    active = _release_expired_work(transaction, now)
+    if active and active.get("active_id"):
+        raise HTTPException(409, _active_work_detail(transaction, active))
+    timestamp = now.isoformat()
+    result = transaction.execute(
+        "UPDATE work_coordination SET active_id = ?, active_kind = ?, "
+        "started_at = ?, heartbeat_at = ? WHERE id = 1 AND active_id IS NULL",
+        (work_id, kind, timestamp, timestamp),
+    )
+    if result.rowcount != 1:
+        active = transaction.execute(
+            "SELECT active_id, active_kind FROM work_coordination WHERE id = 1"
+        ).fetchone()
+        raise HTTPException(
+            409,
+            _active_work_detail(transaction, active or {})
+            if active and active.get("active_id")
+            else "Another work item is starting",
+        )
+
+
+def _release_work(
+    transaction: DatabaseTransaction, work_id: str, kind: str | None = None
+) -> None:
+    if kind:
+        transaction.execute(
+            "UPDATE work_coordination SET active_id = NULL, active_kind = NULL, "
+            "started_at = NULL, heartbeat_at = NULL "
+            "WHERE id = 1 AND active_id = ? AND active_kind = ?",
+            (work_id, kind),
+        )
+    else:
+        transaction.execute(
+            "UPDATE work_coordination SET active_id = NULL, active_kind = NULL, "
+            "started_at = NULL, heartbeat_at = NULL WHERE id = 1 AND active_id = ?",
+            (work_id,),
+        )
+
+
+def _release_work_after_definite_failure(work_id: str, kind: str) -> None:
+    with DB_LOCK, DB.transaction() as transaction:
+        _stop_owned_work(
+            transaction,
+            work_id,
+            kind,
+            "The agent did not accept this work",
+            datetime.now(UTC).isoformat(),
+        )
+        _release_work(transaction, work_id, kind)
+
+
 def save(claim: dict) -> None:
     """Persist a changed claim record."""
     with DB_LOCK:
@@ -379,8 +558,14 @@ def get_claim(claim_id: str) -> dict:
 
 def begin_review(claim_id: str) -> dict:
     """Atomically take a waiting or sent-back claim for agent review."""
-    with CLAIM_LOCK:
-        claim = get_claim(claim_id)
+    with CLAIM_LOCK, DB_LOCK, DB.transaction() as transaction:
+        row = transaction.execute(
+            "SELECT payload FROM claims WHERE id = ?", (claim_id,)
+        ).fetchone()
+        if row is None:
+            raise HTTPException(404, "Claim not found")
+        stored_payload = row["payload"]
+        claim = json.loads(stored_payload)
         if claim["status"] not in {"waiting", "sent_back"}:
             raise HTTPException(409, "Claim is not waiting to be taken")
         was_sent_back = claim["status"] == "sent_back"
@@ -397,7 +582,12 @@ def begin_review(claim_id: str) -> dict:
                 else "Agent review started.",
             ),
         )
-        save(claim)
+        updated = transaction.execute(
+            "UPDATE claims SET payload = ? WHERE id = ? AND payload = ?",
+            (json.dumps(claim), claim_id, stored_payload),
+        )
+        if updated.rowcount != 1:
+            raise HTTPException(409, "Claim is not waiting to be taken")
         return claim
 
 
@@ -506,6 +696,10 @@ class RunItemUpdate(BaseModel):
     status: Literal["to_do", "in_progress", "done", "handler", "stopped"]
 
 
+class StopRequest(BaseModel):
+    reason: str = Field(min_length=1)
+
+
 class ModelUsage(BaseModel):
     claim_id: str
     run_id: str | None
@@ -604,6 +798,109 @@ load_reference_data()
 app = FastAPI(title="UnderCover", lifespan=lifespan)
 
 
+@app.post("/api/claims/{claim_id}/resume-start", operation_id="start_claim_resume")
+def start_claim_resume(claim_id: str) -> dict:
+    """Mark a sent-back or signed-off claim as actively resumed by the agent."""
+    now = datetime.now(UTC)
+    timestamp = now.isoformat()
+    with CLAIM_LOCK, DB_LOCK, DB.transaction() as transaction:
+        row = transaction.execute(
+            "SELECT payload FROM claims WHERE id = ?", (claim_id,)
+        ).fetchone()
+        if row is None:
+            raise HTTPException(404, "Claim not found")
+        stored_payload = row["payload"]
+        claim = json.loads(stored_payload)
+        previous_heartbeat = claim.get("resume_heartbeat_at") or claim.get(
+            "resume_started_at"
+        )
+        if previous_heartbeat and datetime.fromisoformat(previous_heartbeat) > (
+            now - timedelta(seconds=WORK_EXPIRY_SECONDS)
+        ):
+            raise HTTPException(409, "Claim resume is already active")
+        if claim.get("status") == "sent_back":
+            claim["status"] = "in_progress"
+            claim.setdefault("thread_id", str(uuid.uuid4()))
+            claim.setdefault("configuration", configuration_for_run())
+            add_activity(
+                claim,
+                activity_record(
+                    "status",
+                    "UnderCover Agent",
+                    "Agent resumed the sent-back claim.",
+                ),
+            )
+        elif not (
+            claim.get("status") == "decided"
+            and claim.get("signed_off")
+            and claim.get("paid_amount") is not None
+        ):
+            raise HTTPException(409, "Claim is not waiting for handler review")
+        claim["resume_started_at"] = timestamp
+        claim["resume_heartbeat_at"] = timestamp
+        if previous_heartbeat:
+            add_activity(
+                claim,
+                activity_record(
+                    "status",
+                    "UnderCover Agent",
+                    f"Resumed work after a stale lease: {AGENT_STOPPED_REASON}.",
+                ),
+            )
+        updated = transaction.execute(
+            "UPDATE claims SET payload = ? WHERE id = ? AND payload = ?",
+            (json.dumps(claim), claim_id, stored_payload),
+        )
+        if updated.rowcount != 1:
+            raise HTTPException(409, "Claim resume is already active")
+        return claim
+
+
+@app.post("/api/claims/{claim_id}/heartbeat", operation_id="heartbeat_claim_resume")
+def heartbeat_claim_resume(claim_id: str) -> dict[str, str]:
+    """Refresh the lease for one resumed claim thread."""
+    with CLAIM_LOCK, DB_LOCK, DB.transaction() as transaction:
+        row = transaction.execute(
+            "SELECT payload FROM claims WHERE id = ?", (claim_id,)
+        ).fetchone()
+        if row is None:
+            raise HTTPException(404, "Claim not found")
+        stored_payload = row["payload"]
+        claim = json.loads(stored_payload)
+        if not claim.get("resume_started_at"):
+            raise HTTPException(409, "Claim resume is no longer active")
+        claim["resume_heartbeat_at"] = datetime.now(UTC).isoformat()
+        updated = transaction.execute(
+            "UPDATE claims SET payload = ? WHERE id = ? AND payload = ?",
+            (json.dumps(claim), claim_id, stored_payload),
+        )
+        if updated.rowcount != 1:
+            raise HTTPException(409, "Claim resume is no longer active")
+    return {"status": "recorded"}
+
+
+@app.post("/api/claims/{claim_id}/resume-stop", operation_id="stop_claim_resume")
+def stop_claim_resume(claim_id: str) -> dict[str, str]:
+    """Clear the lease after one resumed claim thread finishes."""
+    with CLAIM_LOCK, DB_LOCK, DB.transaction() as transaction:
+        row = transaction.execute(
+            "SELECT payload FROM claims WHERE id = ?", (claim_id,)
+        ).fetchone()
+        if row is None:
+            raise HTTPException(404, "Claim not found")
+        stored_payload = row["payload"]
+        claim = json.loads(stored_payload)
+        claim.pop("resume_started_at", None)
+        claim.pop("resume_heartbeat_at", None)
+        updated = transaction.execute(
+            "UPDATE claims SET payload = ? WHERE id = ? AND payload = ?",
+            (json.dumps(claim), claim_id, stored_payload),
+        )
+        if updated.rowcount != 1:
+            raise HTTPException(409, "Claim resume changed during completion")
+    return {"status": "recorded"}
+
+
 def get_handler(email: Annotated[str, Depends(verify_supabase_token)]) -> dict:
     """Resolve a verified Supabase email to a seeded UnderCover handler."""
     row = DB.execute(
@@ -616,8 +913,10 @@ def get_handler(email: Annotated[str, Depends(verify_supabase_token)]) -> dict:
 
 AGENT_ONLY_ROUTES = {
     ("GET", "/api/recipes/current"),
-    ("POST", "/api/improvements/stop-interrupted"),
     ("GET", "/api/service/improvements/{round_id}"),
+    ("GET", "/api/service/improvements/{round_id}/work"),
+    ("GET", "/api/runs/{run_id}/work"),
+    ("POST", "/api/improvements/{round_id}/heartbeat"),
     ("POST", "/api/improvements/{round_id}/state"),
     ("POST", "/api/improvements/{round_id}/configuration"),
     ("POST", "/api/improvements/{round_id}/recipe"),
@@ -629,6 +928,9 @@ AGENT_ONLY_ROUTES = {
     ("POST", "/api/payout"),
     ("POST", "/api/claims/{claim_id}/payout"),
     ("POST", "/api/claims/{claim_id}/start"),
+    ("POST", "/api/claims/{claim_id}/resume-start"),
+    ("POST", "/api/claims/{claim_id}/heartbeat"),
+    ("POST", "/api/claims/{claim_id}/resume-stop"),
     ("POST", "/api/claims/{claim_id}/configuration"),
     ("POST", "/api/claims/{claim_id}/activity"),
     ("POST", "/api/claims/{claim_id}/progress"),
@@ -642,7 +944,8 @@ AGENT_ONLY_ROUTES = {
     ("POST", "/api/runs/{run_id}/items/{claim_id}"),
     ("POST", "/api/runs/{run_id}/items"),
     ("POST", "/api/runs/{run_id}/complete"),
-    ("POST", "/api/runs/stop-active"),
+    ("POST", "/api/runs/{run_id}/heartbeat"),
+    ("POST", "/api/runs/{run_id}/stop"),
     ("POST", "/api/evaluations/create"),
     ("POST", "/api/evaluations/{evaluation_id}/clear"),
 }
@@ -890,18 +1193,18 @@ def read_improvement_round(round_id: str) -> dict | None:
     return json.loads(row["payload"]) if row else None
 
 
-def improvement_round_cost(round_record: dict) -> float:
+def improvement_round_cost(round_record: dict, database: Any = DB) -> float:
     """Sum the improver, claim-agent and judge spend for one round."""
     run_ids = [item["run_id"] for item in round_record.get("evaluation_runs", [])]
     usage = sum(
         row["cost"]
-        for row in DB.execute("SELECT run_id, cost FROM model_usage")
+        for row in database.execute("SELECT run_id, cost FROM model_usage")
         if row["run_id"] == round_record["round_id"] or row["run_id"] in run_ids
     )
     judge_cost = sum(
         json.loads(row["payload"]).get("judge_cost", 0)
         for run_id in run_ids
-        for row in DB.execute(
+        for row in database.execute(
             "SELECT payload FROM evaluation_grades WHERE evaluation_id = ?",
             (run_id,),
         )
@@ -1140,21 +1443,6 @@ def read_current_recipe() -> dict:
     return current_recipe()
 
 
-@app.post("/api/improvements/stop-interrupted", operation_id="stop_interrupted_rounds")
-def stop_interrupted_rounds() -> dict[str, int]:
-    """Close rounds left active by an agent service restart."""
-    count = 0
-    for record in list_improvement_records():
-        if record.get("status") in ("starting", "working", "evaluating", "stopping"):
-            record["status"] = (
-                "complete" if record.get("verdict_reached") else "stopped"
-            )
-            record["stop_requested"] = not record.get("verdict_reached", False)
-            save_improvement_round(record)
-            count += 1
-    return {"stopped": count}
-
-
 @app.get("/api/improvements/{round_id}", operation_id="get_improvement")
 def get_improvement(
     round_id: str, handler: Annotated[dict, Depends(get_handler)]
@@ -1175,42 +1463,45 @@ def get_service_improvement(round_id: str) -> dict:
     return round_record
 
 
+@app.get(
+    "/api/service/improvements/{round_id}/work",
+    operation_id="get_coordinated_service_improvement",
+)
+def get_coordinated_service_improvement(round_id: str) -> dict:
+    """Read a round only while its app-owned coordination lease is active."""
+    record = read_improvement_round(round_id)
+    if record is None:
+        raise HTTPException(404, "Improvement round not found")
+    active = DB.execute(
+        "SELECT active_id, active_kind FROM work_coordination WHERE id = 1"
+    ).fetchone()
+    if (
+        not active
+        or active.get("active_id") != round_id
+        or active.get("active_kind") != "round"
+        or record.get("status") not in ("starting", "working")
+    ):
+        raise HTTPException(409, "Improvement round is not open for work")
+    return record
+
+
 @app.post("/api/improvements/start", operation_id="start_improvement")
 def start_improvement(handler: Annotated[dict, Depends(get_handler)]) -> dict:
-    """Start a round using the signed-in senior handler's frozen settings."""
+    """Create an improvement round before asking the agent app to work it."""
     if not handler["can_approve_over_limit"]:
         raise HTTPException(403, "Only a senior handler can start an improvement round")
-    open_rounds = [
-        json.loads(row["payload"])
-        for row in DB.execute("SELECT payload FROM improvement_rounds")
-        if json.loads(row["payload"]).get("status")
-        not in ("complete", "stopped", "failed")
-    ]
-    if open_rounds:
-        raise HTTPException(
-            409, f"Improvement round {open_rounds[-1]['round_id']} is open"
-        )
-    active_run = next(
-        (
-            json.loads(row["payload"])
-            for row in DB.execute("SELECT payload FROM runs")
-            if json.loads(row["payload"]).get("status") == "in_progress"
-        ),
-        None,
-    )
-    if active_run:
-        raise HTTPException(409, "A dispatch or evaluation is already running")
     settings_row = DB.execute(
         "SELECT payload FROM improvement_settings WHERE id = 1"
     ).fetchone()
     if settings_row is None:
         raise RuntimeError("Improvement settings have not been seeded")
+    now = datetime.now(UTC)
     record = {
         "round_id": str(uuid.uuid4()),
         "thread_id": str(uuid.uuid4()),
         "status": "starting",
         "stage": "baseline",
-        "created_at": datetime.now(UTC).isoformat(),
+        "created_at": now.isoformat(),
         "started_by": handler["name"],
         "configuration_version": current_configuration()["version"],
         "recipe_version": current_recipe()["version"],
@@ -1219,52 +1510,73 @@ def start_improvement(handler: Annotated[dict, Depends(get_handler)]) -> dict:
         "cost": 0.0,
         "history": [],
     }
-    save_improvement_round(record)
-    try:
-        invoke_agent(
-            {"operation": "start_improvement_round", "round_id": record["round_id"]}
+    with DB_LOCK, DB.transaction() as transaction:
+        _reserve_work(transaction, "round", record["round_id"], now)
+        transaction.execute(
+            "INSERT INTO improvement_rounds VALUES (?, ?)",
+            (record["round_id"], json.dumps(record)),
         )
-    except AgentUnavailable as error:
-        record.update(status="failed", error="The agent service is unavailable")
-        save_improvement_round(record)
-        raise HTTPException(503, record["error"]) from error
-    except AgentRefused as error:
-        record.update(status="failed", error="Another run is active")
-        save_improvement_round(record)
-        raise HTTPException(409, str(error)) from error
-    except AgentOutcomeUnknown as error:
-        raise HTTPException(
-            504, "The agent may still be starting the round; reload to check its status"
-        ) from error
-    except (AgentRejected, AgentCallError) as error:
-        record.update(
-            status="failed", error="The agent service could not start the round"
-        )
-        save_improvement_round(record)
-        raise HTTPException(502, record["error"]) from error
+    _invoke_created_work(
+        {"operation": "work_round", "round_id": record["round_id"]},
+        record["round_id"],
+        "round",
+        "improvement round",
+    )
     return record
 
 
 @app.post("/api/improvements/{round_id}/state", operation_id="save_improvement_state")
 def save_improvement_state(round_id: str, update: dict) -> dict:
-    """Save service progress unless a handler has stopped this round."""
-    record = read_improvement_round(round_id)
-    if record is None:
-        raise HTTPException(404, "Improvement round not found")
-    if record.get("stop_requested") or record.get("status") in ("stopped", "stopping"):
-        terminal_status = update.get("status")
-        if terminal_status in ("stopped", "complete"):
+    """Save progress and release coordination when review or terminal work waits."""
+    with DB_LOCK, DB.transaction() as transaction:
+        row = transaction.execute(
+            "SELECT payload FROM improvement_rounds WHERE id = ?", (round_id,)
+        ).fetchone()
+        if row is None:
+            raise HTTPException(404, "Improvement round not found")
+        record = json.loads(row["payload"])
+        if record.get("stop_requested") or record.get("status") in (
+            "stopped",
+            "stopping",
+        ):
+            terminal_status = update.get("status")
+            if terminal_status not in ("stopped", "complete"):
+                raise HTTPException(409, "This improvement round has been stopped")
             record["status"] = (
                 "complete"
                 if terminal_status == "complete" and record.get("verdict_reached")
                 else "stopped"
             )
             record["updated_at"] = datetime.now(UTC).isoformat()
-            return save_improvement_round(record)
-        raise HTTPException(409, "This improvement round has been stopped")
-    record.update(update)
-    record["updated_at"] = datetime.now(UTC).isoformat()
-    return save_improvement_round(record)
+        else:
+            record.update(update)
+            record["updated_at"] = datetime.now(UTC).isoformat()
+        record["cost"] = improvement_round_cost(record, transaction)
+        _write_round(transaction, record)
+        if record.get("status") in (
+            "awaiting_approval",
+            "awaiting_recipe_approval",
+            "complete",
+            "stopped",
+            "failed",
+        ):
+            _release_work(transaction, round_id, "round")
+    return record
+
+
+@app.post("/api/improvements/{round_id}/heartbeat", operation_id="heartbeat_round")
+def heartbeat_round(round_id: str) -> dict[str, str]:
+    """Refresh the active improvement round's app-owned lease."""
+    now = datetime.now(UTC).isoformat()
+    with DB_LOCK, DB.transaction() as transaction:
+        result = transaction.execute(
+            "UPDATE work_coordination SET heartbeat_at = ? "
+            "WHERE id = 1 AND active_id = ? AND active_kind = 'round'",
+            (now, round_id),
+        )
+        if result.rowcount != 1:
+            raise HTTPException(409, "This improvement round is no longer active")
+    return {"status": "recorded"}
 
 
 @app.post(
@@ -1275,63 +1587,143 @@ def decide_improvement_proposal(
     decision: ImprovementDecision,
     handler: Annotated[dict, Depends(get_handler)],
 ) -> dict:
-    """Approve or reject a pending round proposal as a senior handler."""
+    """Record a handler review, then ask the agent to carry the round forward."""
     if not handler["can_approve_over_limit"]:
         raise HTTPException(
             403, "Only a senior handler can review improvement proposals"
         )
-    record = read_improvement_round(round_id)
-    if record is None:
-        raise HTTPException(404, "Improvement round not found")
-    if record.get("status") not in ("awaiting_approval", "awaiting_recipe_approval"):
-        raise HTTPException(409, "This round has no proposal waiting for review")
+    now = datetime.now(UTC)
+    with DB_LOCK, DB.transaction() as transaction:
+        row = transaction.execute(
+            "SELECT payload FROM improvement_rounds WHERE id = ?", (round_id,)
+        ).fetchone()
+        if row is None:
+            raise HTTPException(404, "Improvement round not found")
+        record = json.loads(row["payload"])
+        if record.get("status") not in (
+            "awaiting_approval",
+            "awaiting_recipe_approval",
+        ):
+            raise HTTPException(409, "This round has no proposal waiting for review")
+        proposal_id = record.get("proposal_id") or str(uuid.uuid4())
+        _reserve_work(transaction, "round", round_id, now)
+        review = {
+            "proposal_id": proposal_id,
+            "decision": decision.decision,
+            "reason": decision.reason,
+            "handler": handler["name"],
+            "at": now.isoformat(),
+        }
+        record["proposal_id"] = proposal_id
+        record["proposal_review"] = review
+        record["review_handler"] = handler["name"]
+        record["status"] = "working"
+        record.setdefault("history", []).append(
+            {
+                "type": decision.decision,
+                "reason": decision.reason,
+                "handler": handler["name"],
+                "at": review["at"],
+                "proposal_id": proposal_id,
+            }
+        )
+        _write_round(transaction, record)
     try:
         response = invoke_agent(
             {
-                "operation": "resume_improvement_round",
+                "operation": "carry_round_on",
                 "round_id": round_id,
-                **decision.model_dump(),
-                "handler": handler["name"],
+                "proposal_id": proposal_id,
             }
         )
     except AgentUnavailable as error:
+        _clear_round_review(round_id, proposal_id)
         raise HTTPException(503, "The agent service is unavailable") from error
     except AgentRefused as error:
+        _clear_round_review(round_id, proposal_id)
         raise HTTPException(409, str(error)) from error
     except AgentOutcomeUnknown as error:
         raise HTTPException(
             504, "The round may still be running; reload the page to check its status"
         ) from error
     except (AgentRejected, AgentCallError) as error:
+        _clear_round_review(round_id, proposal_id)
         raise HTTPException(
             502, "The agent service could not resume the round"
         ) from error
     return response
 
 
+def _clear_round_review(round_id: str, proposal_id: str) -> None:
+    """Undo a review only when the agent definitely did not take it."""
+    with DB_LOCK, DB.transaction() as transaction:
+        row = transaction.execute(
+            "SELECT payload FROM improvement_rounds WHERE id = ?", (round_id,)
+        ).fetchone()
+        if row:
+            record = json.loads(row["payload"])
+            review = record.get("proposal_review", {})
+            if review.get("proposal_id") == proposal_id:
+                record["status"] = (
+                    "awaiting_recipe_approval"
+                    if record.get("proposal", {}).get("type") == "propose_recipe"
+                    else "awaiting_approval"
+                )
+                record.pop("proposal_review", None)
+                record.pop("review_handler", None)
+                record["history"] = [
+                    item
+                    for item in record.get("history", [])
+                    if item.get("proposal_id") != proposal_id
+                ]
+                _write_round(transaction, record)
+        _release_work(transaction, round_id, "round")
+
+
 @app.post("/api/improvements/{round_id}/stop", operation_id="stop_improvement")
 def stop_improvement(
     round_id: str, handler: Annotated[dict, Depends(get_handler)]
 ) -> dict:
-    """Stop an open round and prevent later writes from its service thread."""
+    """Stop an open round and its active evaluation in one transaction."""
     if not handler["can_approve_over_limit"]:
         raise HTTPException(403, "Only a senior handler can stop an improvement round")
-    record = read_improvement_round(round_id)
-    if record is None:
-        raise HTTPException(404, "Improvement round not found")
-    if record.get("status") in ("complete", "stopped", "failed"):
-        raise HTTPException(409, "This improvement round is already closed")
-    record.update(status="stopping", stop_requested=True)
-    record.setdefault("history", []).append(
-        {
-            "type": "stopped",
-            "handler": handler["name"],
-            "at": datetime.now(UTC).isoformat(),
-        }
-    )
-    save_improvement_round(record)
-    with suppress(AgentCallError):
-        invoke_agent({"operation": "request_improvement_stop", "round_id": round_id})
+    now = datetime.now(UTC)
+    record = None
+    with DB_LOCK, DB.transaction() as transaction:
+        row = transaction.execute(
+            "SELECT payload FROM improvement_rounds WHERE id = ?", (round_id,)
+        ).fetchone()
+        if row is None:
+            raise HTTPException(404, "Improvement round not found")
+        record = json.loads(row["payload"])
+        if record.get("status") in ("complete", "stopped", "failed"):
+            raise HTTPException(409, "This improvement round is already closed")
+        reason = f"Stopped by {handler['name']}."
+        record.update(
+            status="stopped",
+            stop_requested=True,
+            stop_reason=reason,
+            updated_at=now.isoformat(),
+        )
+        record.setdefault("history", []).append(
+            {"type": "stopped", "handler": handler["name"], "at": now.isoformat()}
+        )
+        _write_round(transaction, record)
+        for evaluation in record.get("evaluation_runs", []):
+            run_row = transaction.execute(
+                "SELECT payload FROM runs WHERE id = ?", (evaluation["run_id"],)
+            ).fetchone()
+            if run_row:
+                run = json.loads(run_row["payload"])
+                if run.get("status") == "in_progress":
+                    run.update(
+                        status="stopped",
+                        stop_reason=reason,
+                        completed_at=now.isoformat(),
+                    )
+                    _write_run(transaction, run)
+                    RUNS[run["run_id"]] = run
+        _release_work(transaction, round_id, "round")
     return record
 
 
@@ -1443,17 +1835,10 @@ def save_approved_recipe(round_id: str, proposal: ImprovementRecipeProposal) -> 
     "/api/improvements/{round_id}/evaluations", operation_id="create_round_evaluation"
 )
 def create_round_evaluation(round_id: str, request: ImprovementEvaluationStart) -> dict:
-    """Create an isolated round evaluation pinned to its candidate version."""
+    """Create an evaluation under its already-coordinated improvement round."""
     record = read_improvement_round(round_id)
     if record is None or record.get("stop_requested"):
         raise HTTPException(409, "This improvement round is stopped or missing")
-    row = DB.execute(
-        "SELECT payload FROM configuration_versions WHERE version = ?",
-        (request.configuration_version,),
-    ).fetchone()
-    if row is None:
-        raise HTTPException(404, "Configuration version not found")
-    config = json.loads(row["payload"])
     estimate = estimate_round_evaluation(
         record, request.dataset, request.configuration_version, 1
     )
@@ -1464,29 +1849,50 @@ def create_round_evaluation(round_id: str, request: ImprovementEvaluationStart) 
             f"${estimate['estimated_cost']:.2f} exceeds the "
             f"${estimate['budget_left']:.2f} round budget remaining",
         )
-    result = create_evaluation_for_configuration(
-        EvaluationStart(
-            dataset=request.dataset,
-            size=request.size,
-            concurrency=request.concurrency,
-        ),
-        config,
-    )
-    run = get_run(result["run_id"])
-    if run is None:
-        raise HTTPException(500, "The evaluation run could not be loaded")
-    run["round_id"] = round_id
-    save_run(run)
-    record.setdefault("evaluation_runs", []).append(
-        {
-            "dataset": request.dataset,
-            "run_id": result["run_id"],
-            "version": request.configuration_version,
-        }
-    )
-    record["stage"] = "evaluating"
-    save_improvement_round(record)
-    return result
+    with DB_LOCK, DB.transaction() as transaction:
+        current_row = transaction.execute(
+            "SELECT payload FROM improvement_rounds WHERE id = ?", (round_id,)
+        ).fetchone()
+        coordination = transaction.execute(
+            "SELECT active_id, active_kind FROM work_coordination WHERE id = 1"
+        ).fetchone()
+        if (
+            current_row is None
+            or json.loads(current_row["payload"]).get("stop_requested")
+            or not coordination
+            or coordination.get("active_id") != round_id
+            or coordination.get("active_kind") != "round"
+        ):
+            raise HTTPException(409, "This improvement round is no longer working")
+        current = json.loads(current_row["payload"])
+        config_row = transaction.execute(
+            "SELECT payload FROM configuration_versions WHERE version = ?",
+            (request.configuration_version,),
+        ).fetchone()
+        if config_row is None:
+            raise HTTPException(404, "Configuration version not found")
+        run, claim_ids = _create_evaluation_records(
+            transaction,
+            EvaluationStart(
+                dataset=request.dataset,
+                size=request.size,
+                concurrency=request.concurrency,
+            ),
+            json.loads(config_row["payload"]),
+            round_id=round_id,
+        )
+        current.setdefault("evaluation_runs", []).append(
+            {
+                "dataset": request.dataset,
+                "run_id": run["run_id"],
+                "version": request.configuration_version,
+            }
+        )
+        current["stage"] = "evaluating"
+        current["cost"] = improvement_round_cost(current, transaction)
+        _write_round(transaction, current)
+    RUNS[run["run_id"]] = run
+    return {"run_id": run["run_id"], "claim_ids": claim_ids}
 
 
 @app.post(
@@ -2055,6 +2461,83 @@ def current_run() -> dict | None:
     return run
 
 
+def _has_fresh_resume_heartbeat(claim: dict, now: datetime) -> bool:
+    heartbeat = claim.get("resume_heartbeat_at") or claim.get("resume_started_at")
+    if not heartbeat:
+        return False
+    return datetime.fromisoformat(heartbeat) > now - timedelta(
+        seconds=WORK_EXPIRY_SECONDS
+    )
+
+
+def create_dispatch_record(concurrency: int) -> dict:
+    """Create a dispatch and reserve the app's single active-work slot."""
+    now = datetime.now(UTC)
+    configuration = configuration_for_run()
+    claims = [
+        json.loads(row["payload"])
+        for row in DB.execute("SELECT payload FROM claims ORDER BY id")
+        if not json.loads(row["payload"]).get("evaluation_id")
+    ]
+    eligible = [
+        claim
+        for claim in claims
+        if claim.get("status") in ("waiting", "sent_back", "in_progress")
+        and not _has_fresh_resume_heartbeat(claim, now)
+    ]
+    run_id = str(uuid.uuid4())
+    run = {
+        "run_id": run_id,
+        "created_at": now.isoformat(),
+        "status": "in_progress",
+        "run_type": "dispatch",
+        "concurrency": concurrency,
+        "configuration_version": configuration["version"],
+        "configuration": configuration,
+        "model": configuration["model"],
+        "reasoning_effort": configuration["reasoning_effort"],
+        "items": [
+            {
+                "claim_id": claim["claim_id"],
+                "description": "Review claim",
+                "status": "to_do",
+            }
+            for claim in eligible
+        ],
+        "summary": "",
+    }
+    with DB_LOCK, DB.transaction() as transaction:
+        _reserve_work(transaction, "run", run_id, now)
+        transaction.execute(
+            "INSERT INTO runs (id, payload, created_at) VALUES (?, ?, ?)",
+            (run_id, json.dumps(run), run["created_at"]),
+        )
+    RUNS[run_id] = run
+    return run
+
+
+def _invoke_created_work(payload: dict, work_id: str, kind: str, label: str) -> None:
+    """Invoke accepted work, stopping only known failures before acceptance."""
+    try:
+        invoke_agent(payload)
+    except AgentOutcomeUnknown as error:
+        raise HTTPException(
+            HTTPStatus.GATEWAY_TIMEOUT,
+            f"The {label} may still be running; reload the page to check its status",
+        ) from error
+    except AgentUnavailable as error:
+        _release_work_after_definite_failure(work_id, kind)
+        raise HTTPException(503, "The agent service is unavailable") from error
+    except AgentRefused as error:
+        _release_work_after_definite_failure(work_id, kind)
+        raise HTTPException(409, str(error)) from error
+    except (AgentRejected, AgentCallError) as error:
+        _release_work_after_definite_failure(work_id, kind)
+        raise HTTPException(
+            502, f"The agent service could not start the {label}"
+        ) from error
+
+
 @app.post("/api/model-usage", operation_id="record_model_usage")
 def record_model_usage(usage: ModelUsage) -> dict[str, str]:
     """Record reported model usage for a claim and run."""
@@ -2078,50 +2561,30 @@ def record_model_usage(usage: ModelUsage) -> dict[str, str]:
 def start_dispatch(
     request: DispatchStart, handler: Annotated[dict, Depends(get_handler)]
 ) -> dict:
-    """Ask the agent app to create and start a queue dispatch."""
-    try:
-        return invoke_agent(
-            {"operation": "start_dispatch", "agents": request.concurrency}
-        )
-    except AgentUnavailable as error:
-        raise HTTPException(
-            HTTPStatus.SERVICE_UNAVAILABLE, "The agent service is unavailable"
-        ) from error
-    except AgentRefused as error:
-        raise HTTPException(HTTPStatus.CONFLICT, str(error)) from error
-    except AgentOutcomeUnknown as error:
-        raise HTTPException(
-            HTTPStatus.GATEWAY_TIMEOUT,
-            "The dispatch may still be running; reload the page to check its status",
-        ) from error
-    except (AgentRejected, AgentCallError) as error:
-        raise HTTPException(
-            502, "The agent service could not start the dispatch"
-        ) from error
+    """Create a queue run before asking the agent app to work it."""
+    run = create_dispatch_record(request.concurrency)
+    _invoke_created_work(
+        {"operation": "work_run", "run_id": run["run_id"]},
+        run["run_id"],
+        "run",
+        "dispatch",
+    )
+    return run
 
 
 @app.post("/api/evaluations/start", operation_id="start_evaluation")
 def start_evaluation(
     request: EvaluationStart, handler: Annotated[dict, Depends(get_handler)]
 ) -> dict:
-    """Ask the agent app to start an isolated evaluation."""
-    try:
-        return invoke_agent({"operation": "start_evaluation", **request.model_dump()})
-    except AgentUnavailable as error:
-        raise HTTPException(
-            HTTPStatus.SERVICE_UNAVAILABLE, "The agent service is unavailable"
-        ) from error
-    except AgentRefused as error:
-        raise HTTPException(HTTPStatus.CONFLICT, str(error)) from error
-    except AgentOutcomeUnknown as error:
-        raise HTTPException(
-            HTTPStatus.GATEWAY_TIMEOUT,
-            "The evaluation may still be running; reload the page to check its status",
-        ) from error
-    except (AgentRejected, AgentCallError) as error:
-        raise HTTPException(
-            HTTPStatus.BAD_GATEWAY, "The evaluation could not start"
-        ) from error
+    """Create evaluation copies before asking the agent app to work them."""
+    run = create_coordinated_evaluation(request, current_configuration())
+    _invoke_created_work(
+        {"operation": "work_run", "run_id": run["run_id"]},
+        run["run_id"],
+        "run",
+        "evaluation",
+    )
+    return run
 
 
 @app.post("/api/runs", operation_id="create_run")
@@ -2158,16 +2621,35 @@ def create_run(plan: RunPlan) -> dict:
 @app.get("/api/runs/{run_id}", operation_id="get_run")
 def read_run(run_id: str) -> dict:
     """Read one saved run and its configuration snapshot."""
-    run = RUNS.get(run_id) or get_run(run_id)
+    run = get_run(run_id)
     if run is None:
         raise HTTPException(404, "Run not found")
+    return run
+
+
+@app.get("/api/runs/{run_id}/work", operation_id="get_coordinated_run")
+def read_coordinated_run(run_id: str) -> dict:
+    """Read a run only while its app-owned coordination lease is active."""
+    run = get_run(run_id)
+    if run is None:
+        raise HTTPException(404, "Run not found")
+    active = DB.execute(
+        "SELECT active_id, active_kind FROM work_coordination WHERE id = 1"
+    ).fetchone()
+    if (
+        not active
+        or active.get("active_id") != run_id
+        or active.get("active_kind") != "run"
+        or run.get("status") != "in_progress"
+    ):
+        raise HTTPException(409, "Run is not running")
     return run
 
 
 @app.post("/api/runs/{run_id}/items/{claim_id}", operation_id="update_run_item")
 def update_run_item(run_id: str, claim_id: str, update: RunItemUpdate) -> dict:
     """Update the status of one claim task in a run."""
-    run = RUNS.get(run_id) or get_run(run_id)
+    run = get_run(run_id)
     if run is None:
         raise HTTPException(404, "Run not found")
     item = next((item for item in run["items"] if item["claim_id"] == claim_id), None)
@@ -2178,10 +2660,60 @@ def update_run_item(run_id: str, claim_id: str, update: RunItemUpdate) -> dict:
     return run
 
 
+@app.post("/api/runs/{run_id}/heartbeat", operation_id="heartbeat_run")
+def heartbeat_run(run_id: str) -> dict[str, str]:
+    """Refresh the app-owned lease for one running dispatch or evaluation."""
+    now = datetime.now(UTC).isoformat()
+    with DB_LOCK, DB.transaction() as transaction:
+        run_row = transaction.execute(
+            "SELECT payload FROM runs WHERE id = ?", (run_id,)
+        ).fetchone()
+        if run_row is None:
+            raise HTTPException(404, "Run not found")
+        run = json.loads(run_row["payload"])
+        if run.get("status") != "in_progress":
+            raise HTTPException(409, "This run is no longer active")
+        result = transaction.execute(
+            "UPDATE work_coordination SET heartbeat_at = ? "
+            "WHERE id = 1 AND active_id = ? AND active_kind = 'run'",
+            (now, run_id),
+        )
+        if result.rowcount != 1:
+            raise HTTPException(409, "This run is no longer active")
+    return {"status": "recorded"}
+
+
+@app.post("/api/runs/{run_id}/stop", operation_id="stop_run")
+def stop_run(run_id: str, request: StopRequest) -> dict:
+    """Stop only the named run and release its matching coordination lease."""
+    now = datetime.now(UTC)
+    with DB_LOCK, DB.transaction() as transaction:
+        row = transaction.execute(
+            "SELECT payload FROM runs WHERE id = ?", (run_id,)
+        ).fetchone()
+        if row is None:
+            raise HTTPException(404, "Run not found")
+        run = json.loads(row["payload"])
+        if run.get("status") == "in_progress":
+            run.update(
+                status="stopped",
+                stop_reason=request.reason,
+                completed_at=now.isoformat(),
+            )
+            run["run_seconds"] = max(
+                0,
+                (now - datetime.fromisoformat(run["created_at"])).total_seconds(),
+            )
+            _write_run(transaction, run)
+        _release_work(transaction, run_id, "run")
+    RUNS[run_id] = run
+    return run
+
+
 @app.post("/api/runs/{run_id}/complete", operation_id="complete_run")
 def complete_run(run_id: str, summary: Progress) -> dict:
     """Mark a run complete with its short handler summary."""
-    run = RUNS.get(run_id) or get_run(run_id)
+    run = get_run(run_id)
     if run is None:
         raise HTTPException(404, "Run not found")
     if run.get("run_type") == "evaluation":
@@ -2200,7 +2732,10 @@ def complete_run(run_id: str, summary: Progress) -> dict:
             - datetime.fromisoformat(run["created_at"])
         ).total_seconds(),
     )
-    save_run(run)
+    with DB_LOCK, DB.transaction() as transaction:
+        _write_run(transaction, run)
+        _release_work(transaction, run_id, "run")
+    RUNS[run_id] = run
     return run
 
 
@@ -2283,19 +2818,6 @@ def grade_evaluation(evaluation_id: str) -> None:
                 )
 
 
-@app.post("/api/runs/stop-active", operation_id="stop_active_runs")
-def stop_active_runs() -> dict[str, int]:
-    """Mark runs left active by an agent service restart as stopped."""
-    stopped = 0
-    for row in DB.execute("SELECT payload FROM runs"):
-        run = json.loads(row["payload"])
-        if run.get("status") == "in_progress":
-            run["status"] = "stopped"
-            save_run(run)
-            stopped += 1
-    return {"stopped": stopped}
-
-
 @app.post("/api/evaluations/create", operation_id="create_evaluation")
 def create_evaluation(request: EvaluationStart) -> dict:
     """Create isolated claim copies and store their answer key separately."""
@@ -2305,23 +2827,38 @@ def create_evaluation(request: EvaluationStart) -> dict:
 def create_evaluation_for_configuration(
     request: EvaluationStart, configuration: dict
 ) -> dict:
-    """Create evaluation copies pinned to a supplied immutable configuration."""
-    if any(
-        json.loads(row["payload"]).get("status") == "in_progress"
-        for row in DB.execute("SELECT payload FROM runs")
-    ):
-        raise HTTPException(409, "A dispatch or evaluation is already running")
+    """Create isolated copies for internal evaluation-only workflows."""
+    with DB_LOCK, DB.transaction() as transaction:
+        run, claim_ids = _create_evaluation_records(transaction, request, configuration)
+    RUNS[run["run_id"]] = run
+    return {"run_id": run["run_id"], "claim_ids": claim_ids}
+
+
+def _create_evaluation_records(
+    transaction: DatabaseTransaction,
+    request: EvaluationStart,
+    configuration: dict,
+    round_id: str | None = None,
+    run_id: str | None = None,
+) -> tuple[dict, list[str]]:
+    """Write an evaluation run, its copies and answer rows in one transaction."""
     claims = (
-        list(CLAIMS.values())
+        [
+            json.loads(row["payload"])
+            for row in transaction.execute("SELECT payload FROM claims ORDER BY id")
+            if not json.loads(row["payload"]).get("evaluation_id")
+        ]
         if request.dataset == "queue"
         else [
             json.loads(row["payload"])
-            for row in DB.execute("SELECT payload FROM held_out_claims ORDER BY id")
+            for row in transaction.execute(
+                "SELECT payload FROM held_out_claims ORDER BY id"
+            )
         ]
     )
     answers = [
         json.loads(row["payload"])
-        for row in DB.execute(
+        for row in transaction.execute(
             "SELECT payload FROM answer_key WHERE dataset = ? ORDER BY id",
             (request.dataset,),
         )
@@ -2332,7 +2869,7 @@ def create_evaluation_for_configuration(
         claims = [
             claim for claim in claims if answer_by_id[claim["claim_id"]].get("tiny")
         ]
-    run_id = str(uuid.uuid4())
+    run_id = run_id or str(uuid.uuid4())
     copies: list[dict] = []
     for source in claims:
         claim_id = f"EVAL-{uuid.uuid4().hex[:10]}"
@@ -2349,11 +2886,11 @@ def create_evaluation_for_configuration(
             "attempts": 0,
             "thread_id": str(uuid.uuid4()),
         }
-        DB.execute(
+        transaction.execute(
             "INSERT INTO claims (id, payload) VALUES (?, ?)",
             (claim_id, json.dumps(copy)),
         )
-        DB.execute(
+        transaction.execute(
             "INSERT INTO evaluation_answers VALUES (?, ?, ?)",
             (run_id, claim_id, json.dumps(answer_by_id[source["claim_id"]])),
         )
@@ -2380,8 +2917,28 @@ def create_evaluation_for_configuration(
         ],
         "summary": "",
     }
-    save_run(run)
-    return {"run_id": run_id, "claim_ids": [copy["claim_id"] for copy in copies]}
+    if round_id:
+        run["round_id"] = round_id
+    transaction.execute(
+        "INSERT INTO runs (id, payload, created_at) VALUES (?, ?, ?)",
+        (run_id, json.dumps(run), run["created_at"]),
+    )
+    return run, [copy["claim_id"] for copy in copies]
+
+
+def create_coordinated_evaluation(
+    request: EvaluationStart, configuration: dict
+) -> dict:
+    """Create an evaluation and reserve the active-work slot atomically."""
+    run_id = str(uuid.uuid4())
+    now = datetime.now(UTC)
+    with DB_LOCK, DB.transaction() as transaction:
+        _reserve_work(transaction, "run", run_id, now)
+        run, _claim_ids = _create_evaluation_records(
+            transaction, request, configuration, run_id=run_id
+        )
+    RUNS[run_id] = run
+    return run
 
 
 @app.get("/api/evaluations", operation_id="list_evaluations")
@@ -2607,7 +3164,7 @@ def retry_claim(claim_id: str, retry: RetryAttempt) -> dict:
 @app.post("/api/runs/{run_id}/items", operation_id="add_run_item")
 def add_run_item(run_id: str, item: RunItem) -> dict:
     """Add a missed waiting claim to an active run plan."""
-    run = RUNS.get(run_id)
+    run = get_run(run_id)
     if run is None:
         raise HTTPException(404, "Run not found")
     if any(existing["claim_id"] == item.claim_id for existing in run["items"]):

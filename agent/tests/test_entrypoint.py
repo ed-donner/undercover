@@ -13,18 +13,13 @@ from agent import entrypoint
 
 @pytest.fixture(autouse=True)
 def local_agent(monkeypatch):
-    entrypoint.RUN_ACTIVE.update(value=False)
-    entrypoint.RUN_KIND.update(value="")
     entrypoint.INITIALIZATION.update(ready=False)
     entrypoint.claim_agent.ACTIVE_CLAIMS.clear()
     monkeypatch.setenv("UNDERCOVER_API_KEY", "local-test-key")
     monkeypatch.delenv("UNDERCOVER_AGENT_RUNTIME", raising=False)
     monkeypatch.setattr(entrypoint, "is_runtime", lambda: False)
     monkeypatch.setattr(entrypoint, "open_checkpoints", lambda: None)
-    monkeypatch.setattr(entrypoint, "stop_interrupted_work", lambda: None)
     yield
-    entrypoint.RUN_ACTIVE.update(value=False)
-    entrypoint.RUN_KIND.update(value="")
     entrypoint.claim_agent.ACTIVE_CLAIMS.clear()
 
 
@@ -57,22 +52,31 @@ def test_runtime_identity_credentials_are_fetched_from_configured_providers(
         "UNDERCOVER_API_KEY": "undercover-provider",
         "DATABASE_URL": "database-provider",
     }
-    for name, provider in providers.items():
-        if name in os.environ:
-            monkeypatch.setenv(name, os.environ[name])
-        else:
-            monkeypatch.delenv(name, raising=False)
-        monkeypatch.setenv(f"AGENTCORE_CREDENTIAL_{name}_NAME", provider)
+    original = {name: os.environ.get(name) for name in providers}
+    try:
+        for name, provider in providers.items():
+            if original[name] is not None:
+                monkeypatch.setenv(name, original[name] or "")
+            else:
+                monkeypatch.delenv(name, raising=False)
+            monkeypatch.setenv(f"AGENTCORE_CREDENTIAL_{name}_NAME", provider)
 
-    entrypoint.load_runtime_credentials(Identity, "workload-token")
+        entrypoint.load_runtime_credentials(Identity, "workload-token")
 
-    assert requested[0] == {"region": "us-west-2"}
-    assert requested[1:] == [
-        {"provider": provider, "token": "workload-token"}
-        for provider in providers.values()
-    ]
-    for name, provider in providers.items():
-        assert os.environ[name] == f"secret-for-{provider}"
+        assert requested[0] == {"region": "us-west-2"}
+        assert requested[1:] == [
+            {"provider": provider, "token": "workload-token"}
+            for provider in providers.values()
+        ]
+        for name, provider in providers.items():
+            assert os.environ[name] == f"secret-for-{provider}"
+    finally:
+        for name, value in original.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
+    assert {name: os.environ.get(name) for name in providers} == original
 
 
 def test_first_health_request_initializes_credentials_and_resources_once(monkeypatch):
@@ -85,15 +89,12 @@ def test_first_health_request_initializes_credentials_and_resources_once(monkeyp
     monkeypatch.setattr(entrypoint, "is_runtime", lambda: True)
     monkeypatch.setattr(entrypoint, "load_runtime_credentials", credentials)
     monkeypatch.setattr(entrypoint, "open_checkpoints", lambda: calls.append("pool"))
-    monkeypatch.setattr(
-        entrypoint, "stop_interrupted_work", lambda: calls.append("recover")
-    )
     entrypoint.INITIALIZATION.update(ready=False)
     client = TestClient(entrypoint.app)
 
     assert post(client, {"operation": "health"}, key=None).json() == {"healthy": True}
     assert post(client, {"operation": "health"}, key=None).json() == {"healthy": True}
-    assert calls == ["identity", "pool", "recover"]
+    assert calls == ["identity", "pool"]
 
 
 def test_failed_initialization_retries_on_the_next_request(monkeypatch):
@@ -108,7 +109,6 @@ def test_failed_initialization_retries_on_the_next_request(monkeypatch):
     monkeypatch.setattr(entrypoint, "is_runtime", lambda: True)
     monkeypatch.setattr(entrypoint, "load_runtime_credentials", credentials)
     monkeypatch.setattr(entrypoint, "open_checkpoints", lambda: attempts.append("pool"))
-    monkeypatch.setattr(entrypoint, "stop_interrupted_work", lambda: None)
     entrypoint.INITIALIZATION.update(ready=False)
     client = TestClient(entrypoint.app, raise_server_exceptions=False)
 
@@ -122,34 +122,26 @@ def test_local_calls_need_bearer_key_except_for_health(monkeypatch):
     client = TestClient(entrypoint.app)
     assert post(client, {"operation": "health"}, key=None).json() == {"healthy": True}
     assert (
-        post(
-            client,
-            {"operation": "start_dispatch", "agents": 2},
-            key=None,
-        ).status_code
+        post(client, {"operation": "work_run", "run_id": "r1"}, key=None).status_code
         == 401
     )
 
     called = []
     monkeypatch.setattr(
         entrypoint,
-        "start_dispatch",
-        lambda request: called.append(request.agents) or {"accepted": True},
+        "work_run",
+        lambda request: called.append(request.run_id) or {"accepted": True},
     )
     monkeypatch.setattr(entrypoint, "is_runtime", lambda: True)
-    response = post(
-        client,
-        {"operation": "start_dispatch", "agents": 2},
-        key=None,
-    )
+    response = post(client, {"operation": "work_run", "run_id": "r1"}, key=None)
     assert response.json() == {"accepted": True}
-    assert called == [2]
+    assert called == ["r1"]
 
 
 def test_unknown_and_malformed_operations_return_400():
     client = TestClient(entrypoint.app)
     unknown = post(client, {"operation": "run_the_world"})
-    malformed = post(client, {"operation": "start_dispatch", "agents": 0})
+    malformed = post(client, {"operation": "work_run"})
     extra = post(client, {"operation": "resume_claim", "claim_id": "C1", "extra": 1})
     assert unknown.status_code == 400
     assert "Unknown agent operation" in unknown.text
@@ -157,33 +149,188 @@ def test_unknown_and_malformed_operations_return_400():
     assert extra.status_code == 400
 
 
-def test_dispatch_acceptance_and_refusal_are_nonblocking(monkeypatch):
+def test_work_run_acceptance_and_status_refusal(monkeypatch):
     scheduled = []
-    monkeypatch.setattr(entrypoint.dispatcher, "new_run", lambda _agents: "run-1")
+    dispatches = []
+    run = {
+        "status": "in_progress",
+        "run_type": "dispatch",
+        "concurrency": 3,
+        "items": [],
+    }
+    monkeypatch.setattr(entrypoint, "_read_run", lambda _run_id: run)
     monkeypatch.setattr(
-        entrypoint.dispatcher, "dispatch", lambda *_args, **_kwargs: None
+        entrypoint.dispatcher,
+        "dispatch",
+        lambda *args, **kwargs: dispatches.append((args, kwargs)),
+    )
+    monkeypatch.setattr(entrypoint, "_with_heartbeat", lambda _kind, _id, work: work())
+    monkeypatch.setattr(
+        entrypoint,
+        "_start_task",
+        lambda name, work: scheduled.append((name, work)),
+    )
+
+    accepted = entrypoint.work_run(entrypoint.RunRequest(run_id="run-1"))
+    assert accepted == {"accepted": True, "run_id": "run-1"}
+    assert scheduled[0][0] == "run:run-1"
+    scheduled[0][1]()
+    assert dispatches == [(("run-1", 3, None), {"evaluation": False})]
+
+    run["status"] = "stopped"
+    assert entrypoint.work_run(entrypoint.RunRequest(run_id="run-1")) == {
+        "refused": "Run is not running"
+    }
+
+
+def test_work_run_evaluation_passes_only_created_claim_ids(monkeypatch):
+    scheduled = []
+    dispatches = []
+    monkeypatch.setattr(
+        entrypoint,
+        "_read_run",
+        lambda _run_id: {
+            "status": "in_progress",
+            "run_type": "evaluation",
+            "concurrency": 5,
+            "items": [{"claim_id": "copy-1"}],
+        },
+    )
+    monkeypatch.setattr(
+        entrypoint.dispatcher,
+        "dispatch",
+        lambda *args, **kwargs: dispatches.append((args, kwargs)),
+    )
+    monkeypatch.setattr(entrypoint, "_with_heartbeat", lambda _kind, _id, work: work())
+    monkeypatch.setattr(
+        entrypoint,
+        "_start_task",
+        lambda name, work: scheduled.append((name, work)),
+    )
+
+    assert entrypoint.work_run(entrypoint.RunRequest(run_id="eval-1")) == {
+        "accepted": True,
+        "run_id": "eval-1",
+    }
+    scheduled[0][1]()
+    assert dispatches == [(("eval-1", 5, ["copy-1"]), {"evaluation": True})]
+
+
+def test_round_work_reads_app_state_and_carries_reviewed_proposal(monkeypatch):
+    scheduled = []
+    actions = []
+    record = {"status": "starting", "stop_requested": False}
+
+    class Round:
+        def __init__(self, _round_id):
+            pass
+
+        def get_round_for_work(self):
+            return record
+
+    monkeypatch.setattr(entrypoint, "ImproverBackend", Round)
+    monkeypatch.setattr(entrypoint, "_with_heartbeat", lambda _kind, _id, work: work())
+    monkeypatch.setattr(
+        entrypoint.improver, "run_round", lambda rid: actions.append((rid, None))
+    )
+    monkeypatch.setattr(
+        entrypoint.improver,
+        "resume_round",
+        lambda rid, decision, reason: actions.append((rid, decision, reason)),
     )
     monkeypatch.setattr(
         entrypoint,
         "_start_task",
-        lambda name, work, kind="": scheduled.append((name, work, kind)),
+        lambda name, work: scheduled.append((name, work)),
     )
 
-    accepted = entrypoint.start_dispatch(entrypoint.StartDispatch(agents=3))
-    refused = entrypoint.start_dispatch(entrypoint.StartDispatch(agents=1))
-    assert accepted == {
+    assert entrypoint.work_round(entrypoint.RoundRequest(round_id="round-1")) == {
         "accepted": True,
-        "run_id": "run-1",
-        "status": "in_progress",
+        "round_id": "round-1",
     }
-    assert refused == {"refused": "A dispatch is already running"}
-    assert scheduled[0][0] == "dispatch"
-    assert scheduled[0][2] == "dispatch"
-    scheduled[0][1]()
-    entrypoint._release_run()
+    scheduled.pop()[1]()
+    assert actions == [("round-1", None)]
+
+    record.clear()
+    record.update(
+        status="working",
+        stop_requested=False,
+        proposal_review={
+            "proposal_id": "proposal-1",
+            "decision": "reject",
+            "reason": "Try a narrower rule.",
+        },
+    )
+    result = entrypoint.carry_round_on(
+        entrypoint.CarryRoundRequest(round_id="round-1", proposal_id="proposal-1")
+    )
+    assert result == {"accepted": True, "round_id": "round-1"}
+    scheduled.pop()[1]()
+    assert actions[-1] == ("round-1", "reject", "Try a narrower rule.")
+
+    record["status"] = "awaiting_approval"
+    assert entrypoint.carry_round_on(
+        entrypoint.CarryRoundRequest(round_id="round-1", proposal_id="proposal-1")
+    ) == {"refused": "The proposal review is no longer open"}
 
 
-def test_evaluation_claim_and_improvement_operations_accept_work(monkeypatch):
+@pytest.mark.parametrize(
+    ("kind", "work_id", "endpoint"),
+    [
+        ("run", "run-1", "/api/runs/run-1/heartbeat"),
+        ("round", "round-1", "/api/improvements/round-1/heartbeat"),
+        ("claim", "CLM-1001", "/api/claims/CLM-1001/heartbeat"),
+    ],
+)
+def test_each_background_work_type_refreshes_its_own_heartbeat(
+    monkeypatch, kind, work_id, endpoint
+):
+    requests = []
+
+    class Event:
+        def __init__(self):
+            self.waits = 0
+
+        def wait(self, _seconds):
+            self.waits += 1
+            return self.waits > 1
+
+        def set(self):
+            return None
+
+    class Thread:
+        def __init__(self, *, target, daemon):
+            self.target = target
+            assert daemon is True
+
+        def start(self):
+            self.target()
+
+        def join(self, timeout=None):
+            assert timeout == 1
+
+    class Backend:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+        def post(self, path):
+            requests.append(path)
+            return SimpleNamespace(raise_for_status=lambda: None)
+
+    monkeypatch.setattr(entrypoint.threading, "Event", Event)
+    monkeypatch.setattr(entrypoint.threading, "Thread", Thread)
+    monkeypatch.setattr(
+        entrypoint, "backend_client", lambda *_args, **_kwargs: Backend()
+    )
+    entrypoint._with_heartbeat(kind, work_id, lambda: None)
+    assert requests == [endpoint]
+
+
+def test_run_failure_stops_only_the_named_run(monkeypatch):
+    requests = []
     scheduled = []
 
     class Backend:
@@ -193,62 +340,53 @@ def test_evaluation_claim_and_improvement_operations_accept_work(monkeypatch):
         def __exit__(self, *_args):
             return None
 
-        def post(self, _path, json=None):
-            assert json == {
-                "dataset": "held_out",
-                "size": "tiny",
-                "concurrency": 4,
-            }
-            return SimpleNamespace(
-                raise_for_status=lambda: None,
-                json=lambda: {"run_id": "evaluation-1", "claim_ids": ["copy-1"]},
-            )
+        def post(self, path, json=None):
+            requests.append((path, json))
+            return SimpleNamespace(raise_for_status=lambda: None)
 
+    monkeypatch.setattr(
+        entrypoint,
+        "_read_run",
+        lambda _run_id: {
+            "status": "in_progress",
+            "run_type": "dispatch",
+            "concurrency": 1,
+            "items": [],
+        },
+    )
     monkeypatch.setattr(
         entrypoint, "backend_client", lambda *_args, **_kwargs: Backend()
     )
     monkeypatch.setattr(
-        entrypoint.dispatcher, "dispatch", lambda *_args, **_kwargs: None
+        entrypoint.dispatcher,
+        "dispatch",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            RuntimeError("dispatch failed")
+        ),
+    )
+    monkeypatch.setattr(
+        entrypoint,
+        "_with_heartbeat",
+        lambda _kind, _id, work: work(),
     )
     monkeypatch.setattr(
         entrypoint,
         "_start_task",
-        lambda name, work, kind="": scheduled.append((name, work, kind)),
+        lambda name, work: scheduled.append((name, work)),
     )
-    evaluation = entrypoint.start_evaluation(
-        entrypoint.StartEvaluation(dataset="held_out", size="tiny", concurrency=4)
-    )
-    assert evaluation == {
-        "accepted": True,
-        "run_id": "evaluation-1",
-        "status": "in_progress",
-    }
-    scheduled.pop()[1]()
-    entrypoint._release_run()
 
-    claim = entrypoint.run_claim_thread(entrypoint.ClaimRequest(claim_id="CLM-1001"))
-    assert claim == {"accepted": True}
-    assert entrypoint.run_claim_thread(
-        entrypoint.ClaimRequest(claim_id="CLM-1001")
-    ) == {"refused": "Claim is already being worked"}
-    entrypoint.claim_agent.ACTIVE_CLAIMS.clear()
-
-    start = entrypoint.start_improvement_round(
-        entrypoint.ImprovementStart(round_id="round-1")
-    )
-    assert start == {
-        "accepted": True,
-        "round_id": "round-1",
-        "status": "in_progress",
-    }
-    assert entrypoint.request_improvement_stop(
-        entrypoint.ImprovementStop(round_id="round-1")
-    ) == {"accepted": True, "round_id": "round-1", "status": "stopping"}
-    scheduled.clear()
-    entrypoint._release_run()
+    assert entrypoint.work_run(entrypoint.RunRequest(run_id="run-1"))["accepted"]
+    with pytest.raises(RuntimeError, match="dispatch failed"):
+        scheduled[0][1]()
+    assert requests == [
+        (
+            "/api/runs/run-1/stop",
+            {"reason": "The agent failed: RuntimeError"},
+        )
+    ]
 
 
-def test_resume_claim_reads_pause_and_rejects_a_claim_without_it(monkeypatch):
+def test_resume_claim_reserves_and_releases_backend_lease(monkeypatch):
     claim = {
         "thread_id": "thread-1",
         "configuration": {"version": 1},
@@ -256,55 +394,42 @@ def test_resume_claim_reads_pause_and_rejects_a_claim_without_it(monkeypatch):
         "paid_amount": 1200,
     }
     scheduled = []
+    requests = []
+
+    class Backend:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+        def post(self, path):
+            requests.append(path)
+            return SimpleNamespace(raise_for_status=lambda: None)
+
     monkeypatch.setattr(entrypoint, "_claim_details", lambda _claim_id: claim)
     monkeypatch.setattr(entrypoint.claim_agent, "claim_is_paused", lambda *_args: True)
     monkeypatch.setattr(
+        entrypoint, "backend_client", lambda *_args, **_kwargs: Backend()
+    )
+    monkeypatch.setattr(
         entrypoint,
         "_start_task",
-        lambda name, work, kind="": scheduled.append((name, work, kind)),
+        lambda name, work: scheduled.append((name, work)),
     )
 
     accepted = entrypoint.resume_claim(entrypoint.ClaimRequest(claim_id="CLM-1001"))
     assert accepted == {"accepted": True}
+    assert requests == ["/api/claims/CLM-1001/resume-start"]
     assert scheduled[0][0] == "resume:CLM-1001"
-    entrypoint.claim_agent.ACTIVE_CLAIMS.clear()
+    monkeypatch.setattr(entrypoint, "_with_heartbeat", lambda _kind, _id, work: work())
+    monkeypatch.setattr(entrypoint, "_work_claim", lambda *_args, **_kwargs: None)
+    scheduled[0][1]()
+    assert requests[-1] == "/api/claims/CLM-1001/resume-stop"
 
     monkeypatch.setattr(entrypoint.claim_agent, "claim_is_paused", lambda *_args: False)
     refused = entrypoint.resume_claim(entrypoint.ClaimRequest(claim_id="CLM-1001"))
     assert refused == {"refused": "Claim is not paused for a handler response"}
-
-
-def test_resume_improvement_records_review_before_background_work(monkeypatch):
-    states = []
-    scheduled = []
-
-    class Round:
-        def get_round(self):
-            return {"status": "awaiting_approval", "history": []}
-
-        def save_state(self, state):
-            states.append(state)
-
-    monkeypatch.setattr(entrypoint, "ImproverBackend", lambda _round_id: Round())
-    monkeypatch.setattr(
-        entrypoint,
-        "_start_task",
-        lambda name, work, kind="": scheduled.append((name, work, kind)),
-    )
-
-    result = entrypoint.resume_improvement_round(
-        entrypoint.ImprovementResume(
-            round_id="round-1",
-            decision="reject",
-            reason="Try a narrower rule.",
-            handler="Dana",
-        )
-    )
-    assert result == {"accepted": True, "round_id": "round-1", "status": "working"}
-    assert states[0]["history"][0]["handler"] == "Dana"
-    assert states[0]["history"][0]["reason"] == "Try a narrower rule."
-    scheduled.clear()
-    entrypoint._release_run()
 
 
 @pytest.mark.parametrize("fail", [False, True])
