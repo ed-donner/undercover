@@ -9,6 +9,10 @@ export default defineConfig({
     {
       command: "node scripts/agent_stub.mjs",
       url: "http://127.0.0.1:8003/health",
+      env: {
+        UNDERCOVER_API: "http://127.0.0.1:8000",
+        UNDERCOVER_API_KEY: "e2e-undercover-api-key-32-characters-long",
+      },
       reuseExistingServer: false,
     },
     {

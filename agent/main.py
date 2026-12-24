@@ -41,7 +41,9 @@ from agent.routes import GatewayRefused, Target
 from agent.tools import CLAIM_TOOLS, TARGETS, ClaimContext, search_memory
 from backend.prompts import CLAIM_PROMPT
 
-BACKEND_URL = os.getenv("UNDERCOVER_BACKEND", "http://localhost:8000")
+BACKEND_URL = os.getenv(
+    "UNDERCOVER_API", os.getenv("UNDERCOVER_BACKEND", "http://localhost:8000")
+)
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 DEFAULT_MODEL = "openai/gpt-6-luna"
 MAX_MODEL_CALLS = 30
@@ -113,6 +115,26 @@ class CheckpointerFactory:
         self.url = ""
         self.test_savers: dict[str, InMemorySaver] = {}
 
+    def open(self) -> None:
+        """Open and initialize the durable checkpoint pool when configured."""
+        database_url = os.getenv("DATABASE_URL", "")
+        if not database_url or (self.pool is not None and database_url == self.url):
+            return
+        self.pool = ConnectionPool(
+            database_url,
+            min_size=1,
+            max_size=4,
+            kwargs={
+                "autocommit": True,
+                "prepare_threshold": None,
+                "row_factory": cast(Any, dict_row),
+                "options": "-c search_path=undercover",
+            },
+            open=True,
+        )
+        PostgresSaver(self.pool).setup()
+        self.url = database_url
+
     def get(self, thread_id: str):
         """Return a durable saver for Supabase or an in-memory saver for tests."""
         database_url = os.getenv("DATABASE_URL", "")
@@ -120,21 +142,7 @@ class CheckpointerFactory:
             if thread_id not in self.test_savers:
                 self.test_savers[thread_id] = InMemorySaver()
             return self.test_savers[thread_id]
-        if self.pool is None or database_url != self.url:
-            self.pool = ConnectionPool(
-                database_url,
-                min_size=1,
-                max_size=4,
-                kwargs={
-                    "autocommit": True,
-                    "prepare_threshold": 0,
-                    "row_factory": cast(Any, dict_row),
-                    "options": "-c search_path=undercover",
-                },
-                open=True,
-            )
-            PostgresSaver(self.pool).setup()
-            self.url = database_url
+        self.open()
         if thread_id not in self.savers:
             self.savers[thread_id] = PostgresSaver(self.pool)
         return self.savers[thread_id]

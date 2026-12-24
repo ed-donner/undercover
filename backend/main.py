@@ -15,13 +15,20 @@ from http import HTTPStatus
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
-import httpx
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from mangum import Mangum
 from pydantic import BaseModel, Field, field_validator
 
 from backend import judge
+from backend.agent_client import (
+    AgentCallError,
+    AgentOutcomeUnknown,
+    AgentRefused,
+    AgentRejected,
+    AgentUnavailable,
+    invoke_agent,
+)
 from backend.auth import verify_supabase_token
 from backend.context_data import load_documents, load_plan_rules
 from backend.database import create_database
@@ -1213,21 +1220,28 @@ def start_improvement(handler: Annotated[dict, Depends(get_handler)]) -> dict:
         "history": [],
     }
     save_improvement_round(record)
-    agent_url = os.getenv("UNDERCOVER_AGENT", "http://127.0.0.1:8002")
     try:
-        response = httpx.post(
-            f"{agent_url.rstrip('/')}/improvements/start", json=record, timeout=30
+        invoke_agent(
+            {"operation": "start_improvement_round", "round_id": record["round_id"]}
         )
-    except httpx.HTTPError as error:
+    except AgentUnavailable as error:
         record.update(status="failed", error="The agent service is unavailable")
         save_improvement_round(record)
         raise HTTPException(503, record["error"]) from error
-    if response.status_code == HTTPStatus.CONFLICT:
+    except AgentRefused as error:
         record.update(status="failed", error="Another run is active")
         save_improvement_round(record)
-        raise HTTPException(409, response.json().get("detail", "Another run is active"))
-    if response.is_error:
-        raise HTTPException(502, "The agent service could not start the round")
+        raise HTTPException(409, str(error)) from error
+    except AgentOutcomeUnknown as error:
+        raise HTTPException(
+            504, "The agent may still be starting the round; reload to check its status"
+        ) from error
+    except (AgentRejected, AgentCallError) as error:
+        record.update(
+            status="failed", error="The agent service could not start the round"
+        )
+        save_improvement_round(record)
+        raise HTTPException(502, record["error"]) from error
     return record
 
 
@@ -1271,20 +1285,28 @@ def decide_improvement_proposal(
         raise HTTPException(404, "Improvement round not found")
     if record.get("status") not in ("awaiting_approval", "awaiting_recipe_approval"):
         raise HTTPException(409, "This round has no proposal waiting for review")
-    agent_url = os.getenv("UNDERCOVER_AGENT", "http://127.0.0.1:8002")
     try:
-        response = httpx.post(
-            f"{agent_url.rstrip('/')}/improvements/{round_id}/resume",
-            json={**decision.model_dump(), "handler": handler["name"]},
-            timeout=30,
+        response = invoke_agent(
+            {
+                "operation": "resume_improvement_round",
+                "round_id": round_id,
+                **decision.model_dump(),
+                "handler": handler["name"],
+            }
         )
-    except httpx.HTTPError as error:
+    except AgentUnavailable as error:
         raise HTTPException(503, "The agent service is unavailable") from error
-    if response.status_code == HTTPStatus.CONFLICT:
-        raise HTTPException(409, response.json().get("detail", "Another run is active"))
-    if response.is_error:
-        raise HTTPException(502, "The agent service could not resume the round")
-    return response.json()
+    except AgentRefused as error:
+        raise HTTPException(409, str(error)) from error
+    except AgentOutcomeUnknown as error:
+        raise HTTPException(
+            504, "The round may still be running; reload the page to check its status"
+        ) from error
+    except (AgentRejected, AgentCallError) as error:
+        raise HTTPException(
+            502, "The agent service could not resume the round"
+        ) from error
+    return response
 
 
 @app.post("/api/improvements/{round_id}/stop", operation_id="stop_improvement")
@@ -1308,9 +1330,8 @@ def stop_improvement(
         }
     )
     save_improvement_round(record)
-    agent_url = os.getenv("UNDERCOVER_AGENT", "http://127.0.0.1:8002")
-    with suppress(httpx.HTTPError):
-        httpx.post(f"{agent_url.rstrip('/')}/improvements/{round_id}/stop", timeout=10)
+    with suppress(AgentCallError):
+        invoke_agent({"operation": "request_improvement_stop", "round_id": round_id})
     return record
 
 
@@ -1732,14 +1753,13 @@ def run_agent(claim_id: str) -> None:
 
 
 def notify_agent_work(claim_id: str) -> None:
-    """Ask the separate agent service to start a claim thread."""
-    url = os.getenv("UNDERCOVER_AGENT", "http://127.0.0.1:8002")
+    """Ask the agent app to start a claim thread."""
     try:
-        httpx.post(
-            f"{url.rstrip('/')}/claims/{claim_id}/run", timeout=2
-        ).raise_for_status()
-    except httpx.HTTPError:
-        return
+        invoke_agent({"operation": "run_claim_thread", "claim_id": claim_id})
+    except AgentCallError:
+        logger.warning(
+            "Claim %s was queued but the agent did not accept its work", claim_id
+        )
 
 
 @app.post("/api/claims/{claim_id}/progress", operation_id="record_progress")
@@ -1892,14 +1912,12 @@ def sign_off(
 
 def notify_agent_resume(claim_id: str) -> None:
     """Ask the agent to finish a signed-off claim without risking its payment."""
-    url = os.getenv("UNDERCOVER_AGENT", "http://127.0.0.1:8002")
     try:
-        httpx.post(
-            f"{url.rstrip('/')}/claims/{claim_id}/resume", timeout=10
-        ).raise_for_status()
-    except httpx.HTTPError:
+        invoke_agent({"operation": "resume_claim", "claim_id": claim_id})
+    except AgentCallError:
         logger.warning(
-            "Claim %s was signed off and paid, but the agent could not be resumed",
+            "Claim %s was signed off and paid, but the agent did not confirm "
+            "its resume",
             claim_id,
             exc_info=True,
         )
@@ -2060,46 +2078,50 @@ def record_model_usage(usage: ModelUsage) -> dict[str, str]:
 def start_dispatch(
     request: DispatchStart, handler: Annotated[dict, Depends(get_handler)]
 ) -> dict:
-    """Ask the agent service to create and start a queue dispatch."""
-    url = os.getenv("UNDERCOVER_AGENT", "http://127.0.0.1:8002")
+    """Ask the agent app to create and start a queue dispatch."""
     try:
-        response = httpx.post(
-            f"{url.rstrip('/')}/dispatch", json=request.model_dump(), timeout=30
+        return invoke_agent(
+            {"operation": "start_dispatch", "agents": request.concurrency}
         )
-    except httpx.HTTPError as error:
+    except AgentUnavailable as error:
         raise HTTPException(
             HTTPStatus.SERVICE_UNAVAILABLE, "The agent service is unavailable"
         ) from error
-    if response.status_code == HTTPStatus.CONFLICT:
+    except AgentRefused as error:
+        raise HTTPException(HTTPStatus.CONFLICT, str(error)) from error
+    except AgentOutcomeUnknown as error:
         raise HTTPException(
-            HTTPStatus.CONFLICT, "A dispatch or evaluation is already running"
-        )
-    if response.is_error:
-        raise HTTPException(502, "The agent service could not start the dispatch")
-    return response.json()
+            HTTPStatus.GATEWAY_TIMEOUT,
+            "The dispatch may still be running; reload the page to check its status",
+        ) from error
+    except (AgentRejected, AgentCallError) as error:
+        raise HTTPException(
+            502, "The agent service could not start the dispatch"
+        ) from error
 
 
 @app.post("/api/evaluations/start", operation_id="start_evaluation")
 def start_evaluation(
     request: EvaluationStart, handler: Annotated[dict, Depends(get_handler)]
 ) -> dict:
-    """Ask the agent service to start an isolated evaluation."""
-    url = os.getenv("UNDERCOVER_AGENT", "http://127.0.0.1:8002")
+    """Ask the agent app to start an isolated evaluation."""
     try:
-        response = httpx.post(
-            f"{url.rstrip('/')}/evaluations", json=request.model_dump(), timeout=60
-        )
-    except httpx.HTTPError as error:
+        return invoke_agent({"operation": "start_evaluation", **request.model_dump()})
+    except AgentUnavailable as error:
         raise HTTPException(
             HTTPStatus.SERVICE_UNAVAILABLE, "The agent service is unavailable"
         ) from error
-    if response.status_code == HTTPStatus.CONFLICT:
+    except AgentRefused as error:
+        raise HTTPException(HTTPStatus.CONFLICT, str(error)) from error
+    except AgentOutcomeUnknown as error:
         raise HTTPException(
-            HTTPStatus.CONFLICT, "A dispatch or evaluation is already running"
-        )
-    if response.is_error:
-        raise HTTPException(HTTPStatus.BAD_GATEWAY, "The evaluation could not start")
-    return response.json()
+            HTTPStatus.GATEWAY_TIMEOUT,
+            "The evaluation may still be running; reload the page to check its status",
+        ) from error
+    except (AgentRejected, AgentCallError) as error:
+        raise HTTPException(
+            HTTPStatus.BAD_GATEWAY, "The evaluation could not start"
+        ) from error
 
 
 @app.post("/api/runs", operation_id="create_run")

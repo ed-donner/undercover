@@ -1,8 +1,8 @@
 import { createServer } from "node:http";
 import { generateKeyPairSync, sign } from "node:crypto";
 
-const backend = "http://127.0.0.1:8000";
-const apiKey = "e2e-undercover-api-key-32-characters-long";
+const backend = process.env.UNDERCOVER_API ?? "http://127.0.0.1:8000";
+const apiKey = process.env.UNDERCOVER_API_KEY;
 let lastCall = null;
 const { privateKey, publicKey } = generateKeyPairSync("ec", {
   namedCurve: "P-256",
@@ -55,6 +55,11 @@ const server = createServer(async (request, response) => {
     response.writeHead(200).end("ok");
     return;
   }
+  if (request.method === "GET" && request.url === "/ping") {
+    response.writeHead(200, { "Content-Type": "application/json" });
+    response.end(JSON.stringify({ status: "Healthy" }));
+    return;
+  }
   if (request.url === "/auth/v1/.well-known/jwks.json") {
     response.writeHead(200, { "Content-Type": "application/json" });
     response.end(JSON.stringify({ keys: [publicJwk] }));
@@ -85,38 +90,19 @@ const server = createServer(async (request, response) => {
     response.end(JSON.stringify(lastCall));
     return;
   }
-  if (
-    request.method === "POST" &&
-    (request.url === "/dispatch" || request.url === "/evaluations")
-  ) {
+  if (request.method === "POST" && request.url === "/invocations") {
+    if (request.headers.authorization !== `Bearer ${apiKey}`) {
+      response.writeHead(401, { "Content-Type": "application/json" });
+      response.end(JSON.stringify({ detail: "A valid bearer API key is required" }));
+      return;
+    }
     const chunks = [];
     for await (const chunk of request) chunks.push(chunk);
     lastCall = {
-      path: request.url,
       body: JSON.parse(Buffer.concat(chunks).toString("utf8")),
     };
     response.writeHead(200, { "Content-Type": "application/json" });
     response.end(JSON.stringify({ accepted: true }));
-    return;
-  }
-  if (request.method === "POST" && request.url?.endsWith("/resume")) {
-    const claimId = request.url.split("/")[2];
-    const claimResponse = await fetch(`${backend}/api/claims/${claimId}`, {
-      headers: { "X-API-Key": apiKey },
-    });
-    const claim = await claimResponse.json();
-    const payment = await fetch(`${backend}/api/claims/${claimId}/pay`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-API-Key": apiKey,
-      },
-      body: JSON.stringify({ amount: claim.decision.payout }),
-    });
-    response.writeHead(payment.ok ? 200 : 409, {
-      "Content-Type": "application/json",
-    });
-    response.end(JSON.stringify({ resumed: payment.ok }));
     return;
   }
   response.writeHead(200, { "Content-Type": "application/json" });

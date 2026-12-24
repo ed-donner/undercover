@@ -12,7 +12,7 @@ while (true) {
   await new Promise((resolve) => setTimeout(resolve, 1000));
 }
 
-const agent = spawn("uv", ["run", "-m", "agent.service"], {
+const agent = spawn("uv", ["run", "--env-file", ".env", "-m", "runtime.main"], {
   stdio: "inherit",
   shell: process.platform === "win32",
 });

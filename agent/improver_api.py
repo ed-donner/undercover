@@ -6,7 +6,9 @@ import httpx
 
 from agent.connection import backend_client
 
-BACKEND_URL = os.getenv("UNDERCOVER_BACKEND", "http://localhost:8000")
+BACKEND_URL = os.getenv(
+    "UNDERCOVER_API", os.getenv("UNDERCOVER_BACKEND", "http://localhost:8000")
+)
 
 
 class ImproverBackend:

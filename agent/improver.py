@@ -43,26 +43,32 @@ class ImproverCheckpointer:
         self.url = ""
         self.memory = InMemorySaver()
 
+    def open(self) -> None:
+        """Open and initialize the durable improvement checkpoint pool."""
+        database_url = os.getenv("DATABASE_URL", "")
+        if not database_url or (self.pool is not None and self.url == database_url):
+            return
+        self.pool = ConnectionPool(
+            database_url,
+            min_size=1,
+            max_size=4,
+            kwargs={
+                "autocommit": True,
+                "prepare_threshold": None,
+                "row_factory": dict_row,
+                "options": "-c search_path=undercover",
+            },
+            open=True,
+        )
+        PostgresSaver(self.pool).setup()
+        self.url = database_url
+
     def get(self):
         """Return this process's Postgres or test checkpointer."""
         database_url = os.getenv("DATABASE_URL", "")
         if not database_url:
             return self.memory
-        if self.pool is None or self.url != database_url:
-            self.pool = ConnectionPool(
-                database_url,
-                min_size=1,
-                max_size=4,
-                kwargs={
-                    "autocommit": True,
-                    "prepare_threshold": 0,
-                    "row_factory": dict_row,
-                    "options": "-c search_path=undercover",
-                },
-                open=True,
-            )
-            PostgresSaver(self.pool).setup()
-            self.url = database_url
+        self.open()
         return PostgresSaver(self.pool)
 
 

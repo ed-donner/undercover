@@ -244,7 +244,7 @@ test("dispatch and evaluation choices reach the agent service stand-in", async (
       } | null;
       return calls?.body ?? null;
     })
-    .toEqual({ concurrency: 2 });
+    .toEqual({ operation: "start_dispatch", agents: 2 });
 
   await page.getByRole("button", { name: "Scoreboard" }).click();
   await page.getByLabel("Set").selectOption("held_out");
@@ -259,7 +259,12 @@ test("dispatch and evaluation choices reach the agent service stand-in", async (
       };
       return calls.body;
     })
-    .toEqual({ dataset: "held_out", size: "tiny", concurrency: 5 });
+    .toEqual({
+      operation: "start_evaluation",
+      dataset: "held_out",
+      size: "tiny",
+      concurrency: 5,
+    });
 });
 
 test("Scoreboard shows an evaluation played out through the backend API", async ({

@@ -5,7 +5,6 @@ from concurrent.futures import ThreadPoolExecutor
 from importlib import import_module
 from typing import Literal
 
-import httpx
 import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -656,11 +655,11 @@ def test_signoff_pays_once_and_warns_when_the_agent_cannot_resume(monkeypatch, c
     decide("CLM-1001", "approve", 1200)
     calls = []
 
-    def unavailable(*args, **kwargs):
-        calls.append((args, kwargs))
-        raise httpx.ConnectError("service unavailable")
+    def unavailable(payload, **_kwargs):
+        calls.append(payload)
+        raise main.AgentUnavailable("service unavailable")
 
-    monkeypatch.setattr(main.httpx, "post", unavailable)
+    monkeypatch.setattr(main, "invoke_agent", unavailable)
     response = client.post("/api/claims/CLM-1001/signoff", json={"handler": "Dana"})
     assert response.status_code == 200
     assert response.json()["signed_off"] is True
@@ -682,8 +681,8 @@ def test_signoff_pays_once_and_warns_when_the_agent_cannot_resume(monkeypatch, c
         == 1
     )
     assert len(calls) == 1
-    assert calls[0][0][0].endswith("/claims/CLM-1001/resume")
-    assert "agent could not be resumed" in caplog.text
+    assert calls == [{"operation": "resume_claim", "claim_id": "CLM-1001"}]
+    assert "agent did not confirm its resume" in caplog.text
 
 
 def test_send_back_preserves_decision_and_requires_a_senior_note(monkeypatch):
@@ -813,23 +812,16 @@ def test_over_limit_payment_is_refused_before_claim_lookup():
 def test_dispatch_handoffs_allow_remote_database_startup_time(monkeypatch):
     calls = []
 
-    class Accepted:
-        status_code = 200
-        is_error = False
+    def accept(payload, **_kwargs):
+        calls.append(payload)
+        return {"accepted": True, "run_id": "run-live", "status": "in_progress"}
 
-        def json(self):
-            return {"run_id": "run-live", "status": "in_progress"}
-
-    def accept(url, **kwargs):
-        calls.append((url, kwargs))
-        return Accepted()
-
-    monkeypatch.setattr(main.httpx, "post", accept)
+    monkeypatch.setattr(main, "invoke_agent", accept)
     assert (
         main.start_dispatch(main.DispatchStart(concurrency=3), AUTH_HANDLER)["status"]
         == "in_progress"
     )
-    assert calls[-1][1]["timeout"] == 30
+    assert calls[-1] == {"operation": "start_dispatch", "agents": 3}
     assert (
         main.start_evaluation(
             main.EvaluationStart(dataset="held_out", size="tiny", concurrency=5),
@@ -837,7 +829,35 @@ def test_dispatch_handoffs_allow_remote_database_startup_time(monkeypatch):
         )["status"]
         == "in_progress"
     )
-    assert calls[-1][1]["timeout"] == 60
+    assert calls[-1] == {
+        "operation": "start_evaluation",
+        "dataset": "held_out",
+        "size": "tiny",
+        "concurrency": 5,
+    }
+
+
+@pytest.mark.parametrize(
+    ("error", "status", "message"),
+    [
+        (main.AgentRefused("A dispatch is already running"), 409, "already running"),
+        (
+            main.AgentOutcomeUnknown("still processing"),
+            504,
+            "reload the page to check its status",
+        ),
+    ],
+)
+def test_dispatch_refusal_and_unknown_outcome_keep_handler_responses(
+    monkeypatch, error, status, message
+):
+    def fail(_payload):
+        raise error
+
+    monkeypatch.setattr(main, "invoke_agent", fail)
+    response = client.post("/api/dispatch", json={"concurrency": 3})
+    assert response.status_code == status
+    assert message in response.json()["detail"]
 
 
 def test_payment_limit_and_approved_amount():
@@ -1411,14 +1431,9 @@ def test_improver_context_exposes_queue_labels_but_only_held_out_scores():
 def test_improvement_trial_freezes_settings_and_only_approved_versions_promote(
     monkeypatch,
 ):
-    class AgentResponse:
-        status_code = 202
-        is_error = False
-
-        def json(self):
-            return {"status": "in_progress"}
-
-    monkeypatch.setattr(main.httpx, "post", lambda *args, **kwargs: AgentResponse())
+    monkeypatch.setattr(
+        main, "invoke_agent", lambda *_args, **_kwargs: {"accepted": True}
+    )
     started = main.start_improvement(AUTH_HANDLER)
     round_id = started["round_id"]
     old_limit = started["settings"]["approval_limit"]
@@ -1464,11 +1479,9 @@ def test_improvement_trial_freezes_settings_and_only_approved_versions_promote(
 
 
 def test_approval_pause_survives_restart_and_reseed_uses_a_fresh_thread(monkeypatch):
-    class AgentResponse:
-        status_code = 202
-        is_error = False
-
-    monkeypatch.setattr(main.httpx, "post", lambda *args, **kwargs: AgentResponse())
+    monkeypatch.setattr(
+        main, "invoke_agent", lambda *_args, **_kwargs: {"accepted": True}
+    )
     first = main.start_improvement(AUTH_HANDLER)
     first.update(
         status="awaiting_approval",
@@ -1492,11 +1505,9 @@ def test_approval_pause_survives_restart_and_reseed_uses_a_fresh_thread(monkeypa
 def test_stopping_before_verdict_blocks_new_work_and_keeps_current_version(
     monkeypatch,
 ):
-    class AgentResponse:
-        status_code = 202
-        is_error = False
-
-    monkeypatch.setattr(main.httpx, "post", lambda *args, **kwargs: AgentResponse())
+    monkeypatch.setattr(
+        main, "invoke_agent", lambda *_args, **_kwargs: {"accepted": True}
+    )
     record = main.start_improvement(AUTH_HANDLER)
     round_id = record["round_id"]
     main.save_improvement_state(
@@ -1557,11 +1568,9 @@ def test_stopping_before_verdict_blocks_new_work_and_keeps_current_version(
 
 
 def test_stopping_after_verdict_keeps_promoted_version(monkeypatch):
-    class AgentResponse:
-        status_code = 202
-        is_error = False
-
-    monkeypatch.setattr(main.httpx, "post", lambda *args, **kwargs: AgentResponse())
+    monkeypatch.setattr(
+        main, "invoke_agent", lambda *_args, **_kwargs: {"accepted": True}
+    )
     record = main.start_improvement(AUTH_HANDLER)
     round_id = record["round_id"]
     main.save_improvement_state(
