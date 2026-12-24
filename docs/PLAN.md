@@ -8,7 +8,7 @@ The pilot uses the 25 claims in `data/claims.json`. Import only the explicitly n
 
 Keep the existing quality checks and 80% Python and TypeScript coverage thresholds. All automated tests use a stub model and isolated test databases; they require no OpenRouter key and make no model calls. No sign-in, real payments, customer messages, evaluations, cloud resources or later-day features are included.
 
-The explicit CLI retry extension at the end of this document is being implemented. Completed phases and their verification below describe the delivered baseline.
+The explicit CLI retry extension at the end of this document is implemented. Completed phases and their verification below describe the delivered baseline.
 
 ## Workflow and API approach
 
@@ -123,9 +123,9 @@ The original six-phase pilot is complete. `uv sync`, root `npm install` and `npm
 All six implementation phases are committed with hooks enabled. No changes were pushed. The dashboard-trigger addendum was not implemented. Tests make no live model calls and do not establish live model decision accuracy. See `docs/STATUS.md` for operation and limitations.
 
 
-## Planned extension — Explicit CLI retry of a failed claim
+## CLI retry extension — Explicit retry of a failed claim
 
-Status: implementation in progress; phases 7–9 are complete. The original phases 1–6 above remain delivered. The following phases extend that pilot only when implementation is requested. They replace the blanket exclusion of retries with an explicit, single-claim CLI retry. The dashboard-trigger addendum remains deferred; this extension adds no dashboard trigger or background dispatcher.
+Status: phases 7–10 are implemented and verified. The original phases 1–6 above remain delivered. This extension replaces the blanket exclusion of retries with an explicit, single-claim CLI retry. The dashboard-trigger addendum remains deferred; this extension adds no dashboard trigger or background dispatcher.
 
 ### User workflow and scope
 
@@ -221,11 +221,11 @@ Confirm the retry command works with the real local API and that the existing da
 
 Success criteria:
 
-- [ ] An isolated Playwright journey opens a claim whose stub run has failed, invokes the CLI retry from the test process and observes new activity and a persisted decision without refreshing the page. Both failed and successful thread IDs remain visible.
-- [ ] End-to-end tests cover a second failed attempt, a stale retry request, and rejection of processing retry after an approval, decline or referral. A larger approval still needs human sign-off, and payment retry never starts a fresh claim decision.
-- [ ] Use the Playwright MCP server to inspect failure history, the replacement thread, live activity and the final decision/payment state at desktop and mobile widths, with no unexpected console errors or horizontal overflow.
-- [ ] `docs/STATUS.md` documents the exact CLI retry command, eligibility, fresh-attempt behavior, retained history, model-call costs, unchanged queue mode and the difference between processing retry and payment-only retry. It explains the unresolved abrupt-crash/ambiguous-reservation cases without recommending a blind reset.
-- [ ] Final `npm run check` passes Python, TypeScript and Playwright checks using isolated databases and stubs, with all thresholds and rules intact. Review the diff for secrets, unrelated changes, evaluation access and accidental implementation of the deferred dashboard trigger.
-- [ ] Check off only verified extension criteria, update status, and commit each implemented phase with the pre-commit hook enabled as required by `docs/PROCESS.md`. Nothing is pushed.
+- [x] An isolated Playwright journey opens a claim whose stub run has failed, invokes the CLI retry from the test process and observes new activity and a persisted decision without refreshing the page. Both failed and successful thread IDs remain visible.
+- [x] End-to-end tests cover a second failed attempt, a stale retry request, and rejection of processing retry after an approval, decline or referral. A larger approval still needs human sign-off, and payment retry never starts a fresh claim decision.
+- [x] Use the Playwright MCP server to inspect failure history, the replacement thread, live activity and the final decision/payment state at desktop and mobile widths, with no unexpected console errors or horizontal overflow.
+- [x] `docs/STATUS.md` documents the exact CLI retry command, eligibility, fresh-attempt behavior, retained history, model-call costs, unchanged queue mode and the difference between processing retry and payment-only retry. It explains the unresolved abrupt-crash/ambiguous-reservation cases without recommending a blind reset.
+- [x] Final `npm run check` passes Python, TypeScript and Playwright checks using isolated databases and stubs, with all thresholds and rules intact. Review the diff for secrets, unrelated changes, evaluation access and accidental implementation of the deferred dashboard trigger.
+- [x] Check off only verified extension criteria, update status, and commit each implemented phase with the pre-commit hook enabled as required by `docs/PROCESS.md`. Nothing is pushed.
 
-Implementation was explicitly requested. Complete phases 7–10 in order with stub-driven verification; do not run real claims or models for verification.
+Implementation verification — December 24, 2026: phases 7–10 completed with hooks enabled. `npm run check` passes 76 Python tests (99.39% coverage), 11 component tests (98.98% statement coverage) and nine isolated Playwright journeys. Browser MCP inspection confirmed retained failure history, a fresh retry thread, polling updates, desktop/mobile layouts and sign-off/payment enforcement. Verification used only scripted models and temporary databases. No real claims or models were run, and the dashboard-trigger addendum remains deferred. No changes were pushed.

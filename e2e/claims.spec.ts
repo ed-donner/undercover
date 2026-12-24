@@ -9,7 +9,7 @@ function processClaim(
   id: string,
   payout: string,
   outcome = "approve",
-  slow = false,
+  options: { slow?: boolean; retry?: boolean; fail?: boolean } = {},
 ) {
   return execute(
     "uv",
@@ -20,7 +20,9 @@ function processClaim(
       id,
       payout,
       outcome,
-      ...(slow ? ["--slow"] : []),
+      ...(options.slow ? ["--slow"] : []),
+      ...(options.retry ? ["--retry"] : []),
+      ...(options.fail ? ["--fail"] : []),
     ],
     {
       env: {
@@ -46,7 +48,9 @@ test("queue, instructions and live stub-agent progress without refresh", async (
   await expect(
     page.getByRole("heading", { name: "Claim evidence" }),
   ).toBeVisible();
-  const processing = processClaim("CLM-1001", "1000.00", "approve", true);
+  const processing = processClaim("CLM-1001", "1000.00", "approve", {
+    slow: true,
+  });
   await expect(
     page.getByText("The agent is working on this claim."),
   ).toBeVisible();
@@ -140,6 +144,110 @@ test("failed sign-off and payment retry retain recorded sign-off", async ({
   expect(events.filter((event) => event.kind === "sign_off")).toHaveLength(1);
   expect(events.filter((event) => event.kind === "payment")).toHaveLength(1);
 });
+
+test("failed claim retries through CLI with visible history and human sign-off", async ({
+  page,
+  request,
+}) => {
+  await expect(
+    processClaim("CLM-1007", "0.00", "refer", { fail: true }),
+  ).rejects.toThrow("failed");
+  const initial = await request.get(`${backend}/api/claims/CLM-1007`);
+  const failed = (await initial.json()) as {
+    thread_id: string;
+    run_failed: boolean;
+  };
+  expect(failed.run_failed).toBe(true);
+  await page.goto("/");
+  await page.getByRole("button", { name: /CLM-1007/ }).click();
+  const activity = page.getByRole("list", { name: "Claim activity" });
+  await expect(activity).toContainText("run failure");
+  const processing = processClaim("CLM-1007", "1000.01", "approve", {
+    retry: true,
+    slow: true,
+  });
+  await expect(activity).toContainText("retry requested");
+  await expect(activity).toContainText(`Retry of thread ${failed.thread_id}`);
+  const completed = await processing;
+  expect(completed.stdout).toContain("approve");
+  await expect(
+    page.getByRole("heading", { name: "Handler sign-off required" }),
+  ).toBeVisible();
+  const currentResponse = await request.get(`${backend}/api/claims/CLM-1007`);
+  const current = (await currentResponse.json()) as { thread_id: string };
+  expect(current.thread_id).not.toBe(failed.thread_id);
+  await expect(activity).toContainText(current.thread_id);
+  await page.getByLabel("Eligible handler").selectOption("HND-01");
+  await page.getByRole("button", { name: "Sign off and pay" }).click();
+  await expect(page.getByText("Paid $1,000.01 (simulated)")).toBeVisible();
+  await expect(
+    processClaim("CLM-1007", "1000.01", "approve", { retry: true }),
+  ).rejects.toThrow("not eligible");
+  const eventsResponse = await request.get(
+    `${backend}/api/claims/CLM-1007/activity`,
+  );
+  const events = (await eventsResponse.json()) as {
+    kind: string;
+    thread_id: string;
+  }[];
+  expect(
+    events
+      .filter((event) => event.kind === "run_started")
+      .map((event) => event.thread_id),
+  ).toEqual([failed.thread_id, current.thread_id]);
+  expect(events.filter((event) => event.kind === "payment")).toHaveLength(1);
+});
+
+for (const [id, outcome] of [
+  ["CLM-1008", "decline"],
+  ["CLM-1009", "refer"],
+]) {
+  test(`another failed attempt needs explicit retry before ${outcome}`, async ({
+    page,
+    request,
+  }) => {
+    await expect(
+      processClaim(id, "0.00", outcome, { fail: true }),
+    ).rejects.toThrow("failed");
+    const firstResponse = await request.get(`${backend}/api/claims/${id}`);
+    const first = (await firstResponse.json()) as { thread_id: string };
+    await expect(
+      processClaim(id, "0.00", outcome, { retry: true, fail: true }),
+    ).rejects.toThrow("retry failed");
+    const secondResponse = await request.get(`${backend}/api/claims/${id}`);
+    const second = (await secondResponse.json()) as {
+      thread_id: string;
+      run_failed: boolean;
+    };
+    expect(second.thread_id).not.toBe(first.thread_id);
+    expect(second.run_failed).toBe(true);
+    const stale = await request.post(`${backend}/api/claims/${id}/retry`, {
+      data: { failed_thread_id: first.thread_id, thread_id: `stale-${id}` },
+    });
+    expect(stale.status()).toBe(409);
+    await processClaim(id, "0.00", outcome, { retry: true });
+    await page.goto("/");
+    await page.getByRole("button", { name: new RegExp(id) }).click();
+    await expect(page.getByText(outcome, { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("region", { name: "Payment controls" }),
+    ).toHaveCount(0);
+    await expect(
+      processClaim(id, "0.00", outcome, { retry: true }),
+    ).rejects.toThrow("not eligible");
+    const eventsResponse = await request.get(
+      `${backend}/api/claims/${id}/activity`,
+    );
+    const events = (await eventsResponse.json()) as { kind: string }[];
+    expect(events.filter((event) => event.kind === "run_failure")).toHaveLength(
+      2,
+    );
+    expect(
+      events.filter((event) => event.kind === "retry_requested"),
+    ).toHaveLength(2);
+    expect(events.filter((event) => event.kind === "decision")).toHaveLength(1);
+  });
+}
 
 test("queue-mode CLI persists its waiting claim and then reports an empty queue", async ({
   page,

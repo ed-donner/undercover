@@ -1,8 +1,6 @@
 # Pilot status
 
-The original claims pilot is implemented: a FastAPI/SQLite backend, the API-only LangChain UnderCover Agent, and a React handler dashboard. The dashboard-trigger addendum in `PLAN_DASHBOARD_TRIGGER.md` is deferred. Start agent runs from the command line.
-
-Retry extension in progress: phases 7–9 are complete. Use `uv run -m agent CLM-1001 --retry` for one failed in-progress claim with no decision. The command checks configuration, reserves a fresh thread through the API, preserves all activity and reruns the shared agent workflow. Queue mode stays waiting-only. Ambiguous reservation responses stop without model execution or a blind repeat request. Payment requests require `decision_thread_id` alongside `amount`; the agent and dashboard supply it. Python checks pass: 76 tests, 99.39% coverage. Final end-to-end/browser verification and updated operating guidance are next.
+The claims pilot and explicit CLI retry extension are implemented: a FastAPI/SQLite backend, the API-only LangChain UnderCover Agent, and a React handler dashboard. The dashboard-trigger addendum in `PLAN_DASHBOARD_TRIGGER.md` is deferred. Start agent runs from the command line.
 
 ## Install and configure
 
@@ -53,6 +51,24 @@ Each claim receives its own generated thread ID. Queue mode skips claims already
 
 Select a queue entry in the dashboard to inspect all claim evidence, policy/trip/add-ons, customer claim history, plans, decision calculation, explanation and relevant wording. Queue, detail and activity views poll every 1.5 seconds while mounted. Read-only agent instructions are available from the header. Tool activity records API actions and concise result summaries, not private model reasoning.
 
+## Retry failed processing
+
+Restart the backend after updating the code so its automatic SQLite migration adds the persisted `run_failed` flag and backfills failures for each claim's current thread. Existing evidence, decisions, payments and activity are preserved; no database reset is needed.
+
+When a claim remains **In progress**, inspect **Agent activity** and address the reported cause where possible. If the current attempt has a recorded `run_failure` and there is no decision, sign-off or payment, explicitly retry that one claim:
+
+```text
+uv run -m agent CLM-1001 --retry
+```
+
+The CLI checks eligibility, loads instructions and validates local model configuration before reserving another attempt. The backend atomically replaces the failed thread with a fresh thread and records `retry_requested` and `run_started` events. The agent then starts evidence collection again through the APIs. All earlier activity stays visible with its original thread ID; the existing dashboard polling shows the replacement attempt and outcome without a refresh. This is a new model run and may incur API charges.
+
+A second failed attempt requires another explicit retry. The claim remains `in_progress` during retries; it is never returned to the waiting queue. `uv run -m agent` still processes waiting claims only, and the ordinary single-claim command still requires a waiting claim. `--retry` without a claim ID is a usage error. There is no bulk retry, automatic retry, model-context resume or dashboard retry button.
+
+A live in-progress claim, a claim with only an older thread's failure, or a claim without recorded failure is ineligible. A recorded decision is also ineligible, even if a later tool call failed: use the existing sign-off or **Retry payment** flow instead. Processing retry never clears a decision, sign-off or payment. Late writes from a failed or retired attempt are rejected. Payment requests now require both `amount` and `decision_thread_id`; the built-in agent and dashboard supply the approved decision's thread, and the backend rejects mismatches.
+
+Concurrent retry requests observing the same failed thread have one winner. A stale request receives a conflict and starts no model. If the reservation response is lost, malformed or indicates a server error, the CLI reports uncertainty, starts no model and does not resubmit. Inspect the current thread and activity before taking further action. A crash after reservation can still leave an in-progress claim without a failure event; durable recovery is outside this pilot. Do not assume an old failure proves that the new attempt failed.
+
 ## Sign-off and simulated payments
 
 Decisions and payments are separate. Approvals up to and including $1,000 can be paid by the agent through the separate payment API. Approvals over $1,000 remain approved, unpaid and `waiting_for_sign_off`. The backend blocks payment even if a caller tries to bypass the dashboard.
@@ -83,9 +99,9 @@ npm run check
 
 Individual checks are `npm run check:python`, `npm run check:ts` and `npm run e2e`. Do not bypass the pre-commit hook. Python and TypeScript retain their original 80% coverage thresholds and lint/type rules.
 
-- Python: 39 tests; 99.24% coverage. Tests cover allowlisted seeding, reopening, exact money, API contracts, state transitions, payment boundaries, concurrent payment protection, API-only tools, CLI processing and failures.
+- Python: 76 tests; 99.39% coverage. Tests cover allowlisted seeding, reopening, exact money, API contracts, state transitions, payment boundaries, concurrent payment protection, API-only tools, CLI processing and failures, legacy migration, concurrent retry protection, stale writes and ambiguous reservation responses.
 - TypeScript: 11 component tests; 98.98% statement coverage. Tests cover queue states, evidence/history, decisions, instructions, polling cleanup, pending actions, sign-off errors and payment retry.
-- Playwright: six passing end-to-end tests, isolated servers on ports 8001 and 5174, a fresh temporary SQLite database, and scripted LangChain models. Tests cover live CLI activity, persisted decisions, sign-off enforcement, payment retry, declines/referrals and both CLI entry paths.
-- Playwright MCP browser inspection: desktop and 390px mobile layouts, keyboard focus, instructions/evidence/history, USD formatting, activity and queue polling, sign-off pending feedback, an injected payment failure and a successful payment-only retry. No horizontal overflow or unexpected console errors; the deliberate failed request produced its expected console entry.
+- Playwright: nine passing end-to-end tests, isolated servers on ports 8001 and 5174, a fresh temporary SQLite database, and scripted LangChain models. Tests cover live CLI activity, persisted decisions, sign-off enforcement, payment retry, declines/referrals, both original CLI entry paths, CLI processing retries, repeated failures and rejection of retries after a decision.
+- Playwright MCP browser inspection: desktop and 390px mobile layouts, keyboard focus, instructions/evidence/history, USD formatting, activity and queue polling, sign-off pending feedback, an injected payment failure, a successful payment-only retry, and a failed claim retried from the CLI with both thread histories retained. No horizontal overflow or unexpected console errors; the deliberate failed request produced its expected console entry.
 
 All automated tests use stubs and make no real model calls. Synthetic arithmetic fixtures check the transmission and storage of representative policy calculations, including caps, add-ons, reimbursements and a once-only deductible. These checks do not establish live model decision accuracy. No evaluation answer keys were read, and no cloud resources, real payments or customer messages were created.
