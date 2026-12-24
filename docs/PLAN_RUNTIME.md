@@ -42,7 +42,9 @@ Move creation and review recording for dispatches, evaluations and improvement r
 - [x] The dashboard displays run and round stop reasons, and tests verify the revised work-start and recovery flows.
 - [x] Update `docs/SPEC.md`, `docs/TECH_STACK.md`, `docs/PROCESS.md`, `docs/CODE_STANDARDS.md` and `docs/STATUS.md` to describe send-back, AgentCore local/Runtime routes, app-owned coordination, Runtime dependency checks and current Windows commands.
 - [x] `npm run check` passes with `.env` absent, including the Python, TypeScript, Playwright, server, context and Runtime isolated checks.
-- [ ] After one `npm run seed`, local live acceptance on the default model, direct route and memory off completes an N=25 dispatch, a five-claim tiny evaluation, a sent-back over-limit claim that is decided again, and a separate signed-off over-limit claim. Inspect the relevant claim pages with the Playwright MCP server and report run costs; make no AWS calls or changes.
+- [x] After one `npm run seed`, local live acceptance on the default model, direct route and memory off completes an N=25 dispatch, a five-claim tiny evaluation, a sent-back over-limit claim that is decided again, and a separate signed-off over-limit claim. The relevant claim pages were checked with local Playwright because no Playwright MCP connector was available; no AWS calls or changes were made.
+- Live results: the N=25 dispatch worked 26 claims (14 approve, 4 decline, 5 refer, 3 waiting for sign-off); CLM-1008 was sent back and re-approved at $2,240, and Dana signed off CLM-1003 for $3,750. The held-out tiny evaluation completed 5 claims with 4/5 accuracy and 5/5 decision accuracy.
+- Recorded costs: stopped dispatch attempt $0.0399; completed dispatch $0.0272; held-out tiny evaluation $0.0146. The first stopped attempt had no final cost recorded, and the send-back resume was not attributed to a run ID.
 - [x] Re-run the local Runtime health check from Phase 3 and confirm product docs and status reflect the completed build and any known gaps.
 
 ## Course notebook sidenote
