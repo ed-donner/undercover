@@ -6,13 +6,36 @@ from uuid import uuid4
 
 import httpx
 
-from agent.main import backend, run
+from agent.main import RetryError, backend, retry, run
+
+
+def retry_one(claim_id: str) -> int:
+    try:
+        print(retry(claim_id, str(uuid4())))
+    except RetryError as error:
+        print(f"{claim_id}: {error}", file=sys.stderr)
+        return 1
+    except Exception as error:
+        print(
+            f"{claim_id}: retry failed ({type(error).__name__}); "
+            "inspect claim activity.",
+            file=sys.stderr,
+        )
+        return 1
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Process UnderCover waiting claims")
     parser.add_argument("claim_id", nargs="?", help="A single waiting claim ID")
+    parser.add_argument(
+        "--retry", action="store_true", help="Retry one failed undecided claim"
+    )
     args = parser.parse_args(argv)
+    if args.retry:
+        if not args.claim_id:
+            parser.error("--retry requires a claim ID")
+        return retry_one(args.claim_id)
     try:
         with backend() as client:
             response = client.get("/api/claims")

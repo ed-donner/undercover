@@ -2,7 +2,7 @@
 
 The original claims pilot is implemented: a FastAPI/SQLite backend, the API-only LangChain UnderCover Agent, and a React handler dashboard. The dashboard-trigger addendum in `PLAN_DASHBOARD_TRIGGER.md` is deferred. Start agent runs from the command line.
 
-Retry extension in progress: phases 7–8 persist current-attempt failure state, migrate existing databases and add atomic retry reservation through `POST /api/claims/{claim_id}/retry`. The CLI retry flag is next; the endpoint reserves an attempt but does not execute a model. Payment requests now require `decision_thread_id` alongside `amount`; the agent and dashboard supply it. Python checks pass: 58 tests, over 99% coverage. TypeScript checks pass: 11 tests, 98.98% statement coverage.
+Retry extension in progress: phases 7–9 are complete. Use `uv run -m agent CLM-1001 --retry` for one failed in-progress claim with no decision. The command checks configuration, reserves a fresh thread through the API, preserves all activity and reruns the shared agent workflow. Queue mode stays waiting-only. Ambiguous reservation responses stop without model execution or a blind repeat request. Payment requests require `decision_thread_id` alongside `amount`; the agent and dashboard supply it. Python checks pass: 76 tests, 99.39% coverage. Final end-to-end/browser verification and updated operating guidance are next.
 
 ## Install and configure
 
@@ -63,7 +63,7 @@ Declines and referrals are decided without payment controls. The pilot displays 
 
 ## Failures and local reset
 
-A run that fails before its decision remains `in_progress` for investigation. Inspect **Agent activity**, the CLI error and the persisted state. Completed decisions and payments survive later errors. Failure activity is recorded when the backend is reachable; backend outages or abrupt process termination can prevent that final event. There is no automatic retry or resume for in-progress claims. Do not silently reset or pay a failed claim.
+A run that fails before its decision remains `in_progress` for investigation. Inspect **Agent activity**, the CLI error and the persisted state. Completed decisions and payments survive later errors. Failure activity is recorded when the backend is reachable; backend outages or abrupt process termination can prevent that final event. There is no automatic retry or resume for in-progress claims. The explicit `--retry` command is available only for a current recorded failure with no decision; it starts a fresh attempt. Do not silently reset or pay a failed claim.
 
 For a deliberate fresh local demonstration, stop the CLI and development server first. Back up or move the database using your file manager, then restart `npm run dev` to seed a fresh queue. Alternatively, the following command renames the default local database to a unique backup and prints its location; it works in macOS and Windows terminals:
 

@@ -125,7 +125,7 @@ All six implementation phases are committed with hooks enabled. No changes were 
 
 ## Planned extension — Explicit CLI retry of a failed claim
 
-Status: implementation in progress; phases 7–8 are complete. The original phases 1–6 above remain delivered. The following phases extend that pilot only when implementation is requested. They replace the blanket exclusion of retries with an explicit, single-claim CLI retry. The dashboard-trigger addendum remains deferred; this extension adds no dashboard trigger or background dispatcher.
+Status: implementation in progress; phases 7–9 are complete. The original phases 1–6 above remain delivered. The following phases extend that pilot only when implementation is requested. They replace the blanket exclusion of retries with an explicit, single-claim CLI retry. The dashboard-trigger addendum remains deferred; this extension adds no dashboard trigger or background dispatcher.
 
 ### User workflow and scope
 
@@ -207,13 +207,13 @@ Before reserving, validate the local model configuration and load the backend in
 
 Success criteria:
 
-- [ ] CLI parsing tests cover the existing single-claim and queue forms, `uv run -m agent CLM-1001 --retry`, and rejection of `--retry` without a claim ID.
-- [ ] A stub-driven integration test fails an initial run, invokes the explicit retry, then saves a valid decision through API-backed tools. It observes distinct threads, one new reservation/start and preserved failure history, without direct CLI database access.
-- [ ] A replacement attempt that fails records its own failure, exits nonzero and remains eligible only for another explicit retry using that newer failed thread.
-- [ ] Ineligible, stale and competing CLI requests report the conflict and invoke no model. Missing configuration leaves the existing failed attempt untouched.
-- [ ] A lost or ambiguous reservation response does not trigger a blind repeat request or model execution. The CLI reports uncertainty and directs the operator to inspect the persisted thread and activity. A crash after reservation can still leave an in-progress claim without a failure event; durable recovery is outside this extension.
-- [ ] Normal queue mode continues to process waiting claims in source order and skips failed or healthy in-progress claims. The existing CLI failure-continuation behavior and unique thread IDs remain covered.
-- [ ] `npm run check:python` passes with stub models only and all existing coverage thresholds intact.
+- [x] CLI parsing tests cover the existing single-claim and queue forms, `uv run -m agent CLM-1001 --retry`, and rejection of `--retry` without a claim ID.
+- [x] A stub-driven integration test fails an initial run, invokes the explicit retry, then saves a valid decision through API-backed tools. It observes distinct threads, one new reservation/start and preserved failure history, without direct CLI database access.
+- [x] A replacement attempt that fails records its own failure, exits nonzero and remains eligible only for another explicit retry using that newer failed thread.
+- [x] Ineligible, stale and competing CLI requests report the conflict and invoke no model. Missing configuration leaves the existing failed attempt untouched.
+- [x] A lost or ambiguous reservation response does not trigger a blind repeat request or model execution. The CLI reports uncertainty and directs the operator to inspect the persisted thread and activity. A crash after reservation can still leave an in-progress claim without a failure event; durable recovery is outside this extension.
+- [x] Normal queue mode continues to process waiting claims in source order and skips failed or healthy in-progress claims. The existing CLI failure-continuation behavior and unique thread IDs remain covered.
+- [x] `npm run check:python` passes with stub models only and all existing coverage thresholds intact.
 
 ### Phase 10 — Verify recovery and update the handover
 
