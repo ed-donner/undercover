@@ -4,7 +4,7 @@
 
 Extend [the pilot plan](PLAN.md) so a handler can start the UnderCover Agent from a **Process claim** button on each waiting claim in the dashboard. The backend accepts the request, starts the agent in the background, and persists the agent's activity and decision through its existing APIs. The handler follows progress without leaving the dashboard or running a terminal command.
 
-This document records the proposed workflow and implementation plan only. Do not execute this addendum or the original pilot plan until implementation is requested.
+Implementation was requested on December 25, 2026. Phase 1 is complete; the remaining phases are in progress. Existing CLI retry, reset and payment protections remain supported.
 
 ## Relationship to the pilot plan
 
@@ -17,7 +17,7 @@ Build the pilot's persistence, workflow APIs and agent before implementing the b
 1. A handler clicks **Process claim** beside a waiting claim.
 2. The dashboard calls `POST /api/claims/{claim_id}/process`, with the claim ID in the path and no request body.
 3. The backend atomically reserves the waiting claim, assigns a unique thread ID, changes its state to `in_progress`, and records the run-start activity. It schedules background execution and returns HTTP 202 without waiting for the model's decision.
-4. The background runner invokes the shared `run(claim_id, thread_id)` entry point. The agent fetches its instructions and reads the claim, policy, customer history and policy wording through backend GET endpoints.
+4. The background runner invokes `run_reserved(claim_id, thread_id)`, which shares the existing execution body with `run(claim_id, thread_id)` and CLI retries, without reserving twice. The agent fetches its instructions and reads the claim, policy, customer history and policy wording through backend GET endpoints.
 5. The agent records operational activity and submits its outcome, payout calculation, explanation and policy references through the existing POST endpoints. Agent tools continue to use HTTP; they do not read SQLite or local business files directly.
 6. For an approval up to $1,000, the agent can request the separate simulated payment operation. An approval over $1,000 stays unpaid and `waiting_for_sign_off` until a handler uses the existing sign-off flow. Declines and referrals become `decided` without payment.
 7. Dashboard polling refreshes the queue, claim details and activity, showing the persisted progress and decision without a manual page refresh.
@@ -39,11 +39,11 @@ Refactor the planned CLI workflow into a shared reservation service and agent ex
 
 Success criteria:
 
-- [ ] Tests show a waiting claim can be reserved once with a unique thread ID and exactly one run-start activity event.
-- [ ] Concurrent reservation tests, including a CLI/dashboard race, produce one owner; losing requests cannot replace the thread, decision or payment.
-- [ ] Agent execution accepts the reserved claim/thread pair without issuing a duplicate start. Writes with a different thread are rejected without changing stored results.
-- [ ] Stub-driven CLI tests retain single-claim execution and waiting-queue order, distinct thread IDs, failure reporting and continuation. Queue mode safely skips a claim reserved concurrently.
-- [ ] `npm run check:python` passes with the existing coverage threshold intact.
+- [x] Tests show a waiting claim can be reserved once with a unique thread ID and exactly one run-start activity event.
+- [x] Concurrent reservation tests, including a CLI/dashboard race, produce one owner; losing requests cannot replace the thread, decision or payment.
+- [x] Agent execution accepts the reserved claim/thread pair without issuing a duplicate start. Writes with a different thread are rejected without changing stored results.
+- [x] Stub-driven CLI tests retain single-claim execution and waiting-queue order, distinct thread IDs, failure reporting and continuation. Queue mode safely skips a claim reserved concurrently.
+- [x] `npm run check:python` passes with the existing coverage threshold intact.
 
 ## Phase 2 — Add the backend processing endpoint
 
@@ -96,4 +96,4 @@ Success criteria:
 
 ## Implementation gate
 
-Stop after writing and reviewing this addendum. Its existence does not authorize implementation of either plan. Begin product changes only when the student explicitly requests implementation.
+Implementation is authorized. Complete and verify each phase in order with stub models and isolated databases; do not run real claims during verification.

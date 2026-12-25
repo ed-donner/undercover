@@ -75,3 +75,34 @@ def test_http_failures_show_safe_endpoint_and_status(api, monkeypatch, capsys):
     monkeypatch.setattr(cli, "retry", failure)
     assert cli.main(["CLM-1001", "--retry"]) == 1
     assert "GET /api/policies/POL-2001 returned HTTP 404" in capsys.readouterr().err
+
+
+def test_queue_skips_concurrent_reservation_and_continues(api, monkeypatch, capsys):
+    for number in range(1003, 1026):
+        api.post(f"/api/claims/CLM-{number}/start", json={"thread_id": "active"})
+    original = main.run
+
+    def racing_run(claim_id, thread_id):
+        if claim_id == "CLM-1001":
+            api.post("/api/claims/CLM-1001/start", json={"thread_id": "dashboard"})
+        return original(claim_id, thread_id, scripted("0.00", "refer"))
+
+    monkeypatch.setattr(cli, "run", racing_run)
+    assert cli.main([]) == 0
+    output = capsys.readouterr().out
+    assert "CLM-1001: skipped (reserved by another caller)" in output
+    assert "CLM-1002: refer" in output
+    assert api.get("/api/claims/CLM-1001").json()["thread_id"] == "dashboard"
+    assert len(api.get("/api/claims/CLM-1001/activity").json()) == 1
+
+
+def test_single_claim_race_reports_not_waiting(api, monkeypatch, capsys):
+    original = main.run
+
+    def racing_run(claim_id, thread_id):
+        api.post("/api/claims/CLM-1001/start", json={"thread_id": "dashboard"})
+        return original(claim_id, thread_id, scripted())
+
+    monkeypatch.setattr(cli, "run", racing_run)
+    assert cli.main(["CLM-1001"]) == 1
+    assert "no longer waiting" in capsys.readouterr().err

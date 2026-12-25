@@ -208,3 +208,11 @@ def test_related_tools_use_assigned_links_even_before_claim_tool_returns(api, cl
 def test_original_incorrect_related_ids_return_not_found(api):
     assert api.get("/api/policies/CLM-1001").status_code == 404
     assert api.get("/api/customers/CLM-1001").status_code == 404
+
+
+def test_reserved_execution_does_not_start_the_claim_again(api):
+    api.post("/api/claims/CLM-1001/start", json={"thread_id": "reserved"})
+    assert "approve" in main.run_reserved("CLM-1001", "reserved", scripted())
+    events = api.get("/api/claims/CLM-1001/activity").json()
+    assert len([event for event in events if event["kind"] == "run_started"]) == 1
+    assert api.get("/api/claims/CLM-1001").json()["decision"]["thread_id"] == "reserved"

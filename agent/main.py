@@ -21,6 +21,10 @@ class RetryError(RuntimeError):
     """An actionable retry error that can be printed without model content."""
 
 
+class ClaimUnavailableError(RuntimeError):
+    """Another caller has already reserved the waiting claim."""
+
+
 def failure_description(error: BaseException) -> str:
     """Describe failures without response bodies, credentials or model content."""
     if isinstance(error, httpx.HTTPStatusError):
@@ -122,7 +126,17 @@ def run(claim_id: str, thread_id: str, llm: BaseChatModel | None = None) -> str:
         start = client.post(
             f"/api/claims/{claim_id}/start", json={"thread_id": thread_id}
         )
+        if start.status_code == httpx.codes.CONFLICT:
+            raise ClaimUnavailableError("Claim is no longer waiting")
         start.raise_for_status()
+        return execute(client, claim_id, thread_id, llm)
+
+
+def run_reserved(
+    claim_id: str, thread_id: str, llm: BaseChatModel | None = None
+) -> str:
+    """Execute a thread already reserved by a backend processing request."""
+    with backend() as client:
         return execute(client, claim_id, thread_id, llm)
 
 

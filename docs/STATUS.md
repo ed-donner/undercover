@@ -1,6 +1,6 @@
 # Pilot status
 
-The claims pilot and explicit CLI retry extension are implemented: a FastAPI/SQLite backend, the API-only LangChain UnderCover Agent, and a React handler dashboard. The dashboard-trigger addendum in `PLAN_DASHBOARD_TRIGGER.md` is deferred. Start agent runs from the command line.
+The claims pilot and explicit CLI retry extension are implemented: a FastAPI/SQLite backend, the API-only LangChain UnderCover Agent, and a React handler dashboard. The dashboard-trigger addendum in `PLAN_DASHBOARD_TRIGGER.md` is being implemented. Phase 1 is complete: normal starts and future dashboard dispatch share atomic reservation, while reserved execution skips a second start. Queue-mode CLI processing safely skips claims reserved by another caller. The dashboard button and process endpoint are not available yet. Python checks pass: 91 tests, 99.30% coverage.
 
 ## Install and configure
 
