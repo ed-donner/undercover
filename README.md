@@ -88,13 +88,13 @@ Commit your own changes before you switch branches. Your `.env` file isn't in gi
 - To start from my build: `git checkout week2day4-start`
 - Lab: [labs/week2day4.ipynb](labs/week2day4.ipynb), or [labs/week2day4free.ipynb](labs/week2day4free.ipynb) on free models
 - Product brief: [labs/week2day4_product_SWARM.md](labs/week2day4_product_SWARM.md), copied to `docs/SWARM.md`
-- My build: `git checkout week2day4-end`
+- My build: `git checkout week2day4-end`, then `npm run seed` before your first `npm run dev`
 
 **Day 5: Self-Improvement, RSI**
 - To start from my build: `git checkout week2day5-start`
 - Lab: [labs/week2day5.ipynb](labs/week2day5.ipynb), or [labs/week2day5free.ipynb](labs/week2day5free.ipynb) on free models
 - Product brief: [labs/week2day5_product_IMPROVE.md](labs/week2day5_product_IMPROVE.md), copied to `docs/IMPROVE.md`
-- My build: `git checkout week2day5-end`
+- My build: `git checkout week2day5-end`, then `npm run seed` before your first `npm run dev`
 
 ### Week 3: Become an AI FDE
 
@@ -113,20 +113,20 @@ This week UnderCover goes into production on AWS, and the free route uses Render
 **Day 3: Enterprise Context Layer & Integrations**
 - To start from my build: `git checkout week3day3-start`
 - Product brief: [labs/week3day3_product_CONTEXT.md](labs/week3day3_product_CONTEXT.md), copied to `docs/CONTEXT.md`
-- My build: `git checkout week3day3-end`
+- My build: `git checkout week3day3-end`, then `npm run seed` before your first `npm run dev`
 - Lab: [labs/week3day3.ipynb](labs/week3day3.ipynb) on AWS, or [labs/week3day3free.ipynb](labs/week3day3free.ipynb) on your own computer
 
 **Day 4: Production Deployment**
 - To start from my build: `git checkout week3day4-start`
 - Lab 1: [labs/week3day4_lab1.ipynb](labs/week3day4_lab1.ipynb), AgentCore Runtime
 - Product brief: [labs/week3day4_product_RUNTIME.md](labs/week3day4_product_RUNTIME.md), copied to `docs/RUNTIME.md`
-- My build: `git checkout week3day4-end`
+- My build: `git checkout week3day4-end`, then `npm run seed` before your first `npm run dev`
 - Lab 2: [labs/week3day4_lab2.ipynb](labs/week3day4_lab2.ipynb) on AWS, or [labs/week3day4_lab2free.ipynb](labs/week3day4_lab2free.ipynb) on Render
 
 **Day 5: Capstone**
 - To start from my build: `git checkout week3day5-start`
 - Product brief: [labs/week3day5_product_COPILOT.md](labs/week3day5_product_COPILOT.md), copied to `docs/COPILOT.md`
-- My build: `git checkout week3day5-end`
+- My build: `git checkout week3day5-end`, then `npm run seed` before your first `npm run dev`
 - Lab 1: [labs/week3day5_lab1.ipynb](labs/week3day5_lab1.ipynb) on AWS, or [labs/week3day5_lab1free.ipynb](labs/week3day5_lab1free.ipynb) on Render
 - Lab 2: [labs/week3day5_lab2.ipynb](labs/week3day5_lab2.ipynb), the final teardown
 
