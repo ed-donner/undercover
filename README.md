@@ -88,13 +88,13 @@ Commit your own changes before you switch branches. Your `.env` file isn't in gi
 - To start from my build: `git checkout week2day4-start`
 - Lab: [labs/week2day4.ipynb](labs/week2day4.ipynb), or [labs/week2day4free.ipynb](labs/week2day4free.ipynb) on free models
 - Product brief: [labs/week2day4_product_SWARM.md](labs/week2day4_product_SWARM.md), copied to `docs/SWARM.md`
-- My build: `git checkout week2day4-end`
+- My build: `git checkout week2day4-end`, then `npm run seed` before your first `npm run dev`
 
 **Day 5: Self-Improvement, RSI**
 - To start from my build: `git checkout week2day5-start`
 - Lab: [labs/week2day5.ipynb](labs/week2day5.ipynb), or [labs/week2day5free.ipynb](labs/week2day5free.ipynb) on free models
 - Product brief: [labs/week2day5_product_IMPROVE.md](labs/week2day5_product_IMPROVE.md), copied to `docs/IMPROVE.md`
-- My build: `git checkout week2day5-end`
+- My build: `git checkout week2day5-end`, then `npm run seed` before your first `npm run dev`
 
 ### Week 3: Become an AI FDE
 
