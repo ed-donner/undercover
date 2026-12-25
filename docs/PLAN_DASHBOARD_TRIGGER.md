@@ -4,7 +4,7 @@
 
 Extend [the pilot plan](PLAN.md) so a handler can start the UnderCover Agent from a **Process claim** button on each waiting claim in the dashboard. The backend accepts the request, starts the agent in the background, and persists the agent's activity and decision through its existing APIs. The handler follows progress without leaving the dashboard or running a terminal command.
 
-Implementation was requested on December 25, 2026. Phases 1–4 are complete; operational documentation is being finalized. Existing CLI retry, reset and payment protections remain supported.
+Implementation was requested and completed on December 25, 2026. All five phases are verified. Existing CLI retry, reset and payment protections remain supported. See [current status](STATUS.md) for configuration and operation.
 
 ## Relationship to the pilot plan
 
@@ -90,11 +90,13 @@ Update operational documentation after implementation to explain both supported 
 
 Success criteria:
 
-- [ ] `docs/STATUS.md` explains starting both services, required model configuration, the **Process claim** action, live progress, duplicate protection and sign-off/payment behavior.
-- [ ] Status retains `uv run -m agent` and `uv run -m agent CLM-1001` and explains that dashboard and CLI share reservation and execution behavior.
-- [ ] Status documents failure handling, interrupted tasks and the lack of durable recovery. It warns that backend restart or development reload can interrupt active processing and does not prescribe unsafe manual payment or blind reruns.
-- [ ] Final `npm run check` passes. Review the diff for secrets, unrelated changes, evaluation access and features outside the authorized scope.
-- [ ] Verified criteria are checked here, status reflects delivered behavior, and implementation phases are committed with the pre-commit hook enabled as required by `docs/PROCESS.md`. Nothing is pushed.
+- [x] `docs/STATUS.md` explains starting both services, required model configuration, the **Process claim** action, live progress, duplicate protection and sign-off/payment behavior.
+- [x] Status retains `uv run -m agent` and `uv run -m agent CLM-1001` and explains that dashboard and CLI share reservation and execution behavior.
+- [x] Status documents failure handling, interrupted tasks and the lack of durable recovery. It warns that backend restart or development reload can interrupt active processing and does not prescribe unsafe manual payment or blind reruns.
+- [x] Final `npm run check` passes. Review the diff for secrets, unrelated changes, evaluation access and features outside the authorized scope.
+- [x] Verified criteria are checked here, status reflects delivered behavior, and implementation phases are committed with the pre-commit hook enabled as required by `docs/PROCESS.md`. Nothing is pushed.
+
+Final review: the full passing check above covers the final product code; subsequent changes update documentation only. Existing 80% thresholds and all lint/type rules remain intact. No evaluation files or live models were used. The pre-existing `package-lock.json` working change is outside this implementation and was left untouched and uncommitted. Each phase was committed normally with hooks enabled; no push was performed.
 
 ## Implementation gate
 

@@ -1,6 +1,6 @@
 # Pilot status
 
-The claims pilot and explicit CLI retry extension are implemented: a FastAPI/SQLite backend, the API-only LangChain UnderCover Agent, and a React handler dashboard. The dashboard-trigger addendum in `PLAN_DASHBOARD_TRIGGER.md` has completed implementation and browser verification (Phases 1–4); operational documentation is being finalized. Each waiting queue row has a Process claim button backed by `POST /api/claims/{claim_id}/process`, returning HTTP 202 while the shared agent runs in the background. Duplicate starts, uncertain responses and payment controls are protected. The full isolated check passes: 104 Python tests (99.37% coverage), 21 component tests (98% statement coverage), and 17 end-to-end tests. Playwright MCP review confirmed desktop/mobile operation, keyboard processing, pending/error feedback, live outcomes and sign-off/payment behavior without unexpected console errors or overflow. All verification used scripted models and temporary databases. CLI execution and retry remain available.
+The claims pilot, explicit CLI retry, local reset command and [dashboard-trigger addendum](PLAN_DASHBOARD_TRIGGER.md) are implemented. The FastAPI/SQLite backend owns workflow records; the LangChain UnderCover Agent uses its APIs; the React dashboard shows live progress and decisions. A handler can now start a waiting claim with **Process claim**. CLI processing remains available. All verification uses scripted models and temporary databases.
 
 ## Install and configure
 
@@ -21,7 +21,9 @@ OPENROUTER_API_KEY=your-openrouter-key
 # BACKEND_URL=http://127.0.0.1:8000
 ```
 
-The backend and dashboard run without model credentials. Agent runs use the configured model and may incur API charges. The agent loads `.env` without replacing existing environment variables. The backend optionally reads `DATABASE_PATH` from its process environment; its default is `undercover.sqlite3` in the working directory. Vite optionally reads `BACKEND_PROXY` from its process environment; its default is `http://127.0.0.1:8000`.
+The backend and dashboard start without model credentials. Both backend-triggered processing and CLI runs use `OPENROUTER_API_KEY` and `MODEL_NAME` and may incur API charges. Both load the root `.env` without replacing existing environment variables. Missing or empty credentials cause the dashboard processing endpoint to return 503 before reserving a waiting claim. Invalid credentials or an unavailable model can fail later during execution; inspect activity.
+
+`BACKEND_URL` must address the running backend because background agents use HTTP even when hosted by that backend. Its default is `http://127.0.0.1:8000`; change it when using a different port. The backend also reads `DATABASE_PATH`, defaulting to `undercover.sqlite3` in the working directory. Vite optionally reads `BACKEND_PROXY` from its process environment, defaulting to `http://127.0.0.1:8000`.
 
 ## Run the pilot
 
@@ -35,7 +37,11 @@ npm run dev
 
 Startup creates the SQLite database and seeds 25 waiting claims in source order. Reopening or restarting preserves decisions, sign-offs, simulated payments and activity. The loader reads an explicit allowlist of business files. Evaluation records, held-out claims, the claims manual and security fixtures are not imported or served. Only the payout approval limit and currency are retained from company settings; manual-only rules are not agent instructions.
 
-Leave the backend running. In another terminal at the repository root, process one waiting claim:
+In the dashboard, choose **Process claim** beside a waiting claim. It sends a bodyless `POST /api/claims/{claim_id}/process`. The backend validates model configuration, atomically reserves the claim with a unique thread ID, records its start and returns HTTP 202 with `claim_id`, `thread_id` and `state: "in_progress"`. The existing agent then runs in a background worker thread; API requests and dashboard polling remain responsive. Selecting the queue entry opens its evidence, activity and eventual decision.
+
+The button disables while submitting and disappears once the claim is reserved. A failed request shows feedback against that claim and refreshes saved state before allowing another attempt. If that read also fails, **Check status** performs a read only; it does not submit another processing request. Reloading the dashboard shows persisted state. Unknown claims return 404 and non-waiting claims return 409.
+
+Alternatively, leave the backend running and use another terminal at the repository root to process one waiting claim:
 
 ```text
 uv run -m agent CLM-1001
@@ -47,7 +53,7 @@ Or process every waiting claim sequentially in queue order:
 uv run -m agent
 ```
 
-Each claim receives its own generated thread ID. Queue mode skips claims already started or completed. Concurrent starts cannot replace an existing run. The commands print persisted outcomes, and queue mode continues after individual failures and exits nonzero if any run fails. A single ID that is missing or not waiting exits nonzero without changing the claim. No dashboard action, scheduler or incoming claim automatically starts an agent.
+Dashboard and CLI processing share atomic reservation, execution and API tools. The background runner calls `agent.main.run_reserved` without reserving twice; both paths use `execute` to fetch instructions/evidence and post activity, decisions and payments. Each claim receives its own generated thread ID. Concurrent dashboard clicks, multiple handlers and CLI/dashboard races have one winner and cannot replace an existing run, decision or payment. Queue mode skips claims already started or reserved concurrently. The commands print persisted outcomes, continue after individual failures and exit nonzero if any run fails. A single ID that is missing or not waiting exits nonzero without changing the claim. There is no automatic processing on claim creation, scheduler or bulk dashboard action.
 
 Select a queue entry in the dashboard to inspect all claim evidence, policy/trip/add-ons, customer claim history, plans, decision calculation, explanation and relevant wording. Queue, detail and activity views poll every 1.5 seconds while mounted. Read-only agent instructions are available from the header. Tool activity records API actions and concise result summaries, not private model reasoning.
 
@@ -85,6 +91,8 @@ HTTP failures now include the method, endpoint path and status in the CLI and th
 
 A run that fails before its decision remains `in_progress` for investigation. Inspect **Agent activity**, the CLI error and the persisted state. Completed decisions and payments survive later errors. Failure activity is recorded when the backend is reachable; backend outages or abrupt process termination can prevent that final event. There is no automatic retry or resume for in-progress claims. The explicit `--retry` command is available only for a current recorded failure with no decision; it starts a fresh attempt. Do not silently reset or pay a failed claim.
 
+Dashboard background execution uses FastAPI's in-process tasks and is not durable. Stopping the backend or triggering a development reload can interrupt active processing, potentially without a final failure event. Reservation and prior writes remain stored; restart does not resume a task. Scheduling failures and caught execution failures record safe failure activity when persistence is available. The dashboard offers no processing button for an in-progress failure; investigate it and use the explicit CLI retry only when eligible. A claim interrupted without recorded failure requires investigation; do not infer failure from elapsed time or blindly rerun/reset it.
+
 For a deliberate local reset, stop all agent commands and `npm run dev` first. Preview what will be cleared:
 
 ```text
@@ -117,9 +125,11 @@ npm run check
 
 Individual checks are `npm run check:python`, `npm run check:ts` and `npm run e2e`. Do not bypass the pre-commit hook. Python and TypeScript retain their original 80% coverage thresholds and lint/type rules.
 
-- Python: 87 tests; 99.28% coverage. Tests cover allowlisted seeding, reopening, exact money, API contracts, state transitions, payment boundaries, concurrent payment protection, API-only tools, CLI processing and failures, legacy migration, concurrent retry protection, stale writes, ambiguous reservation responses, parallel reads of correctly linked policy/customer records and safe HTTP error reporting, backed-up claim resets, dry-run behavior and transactional reset rollback.
-- TypeScript: 11 component tests; 98.98% statement coverage. Tests cover queue states, evidence/history, decisions, instructions, polling cleanup, pending actions, sign-off errors and payment retry.
-- Playwright: nine passing end-to-end tests, isolated servers on ports 8001 and 5174, a fresh temporary SQLite database, and scripted LangChain models. Tests cover live CLI activity, persisted decisions, sign-off enforcement, payment retry, declines/referrals, both original CLI entry paths, CLI processing retries, repeated failures and rejection of retries after a decision.
-- Playwright MCP browser inspection: desktop and 390px mobile layouts, keyboard focus, instructions/evidence/history, USD formatting, activity and queue polling, sign-off pending feedback, an injected payment failure, a successful payment-only retry, and a failed claim retried from the CLI with both thread histories retained. No horizontal overflow or unexpected console errors; the deliberate failed request produced its expected console entry.
+- Python: 104 tests; 99.37% coverage. Coverage includes persistence, API contracts, exact money, payment/sign-off boundaries, API-only tools, CLI/retry races, stale writes, safe errors and backed-up resets. New processing tests prove 202 is sent before a slow model finishes, concurrent API reads remain responsive, configuration errors leave claims waiting, duplicate starts have one owner, and scheduling/execution failures preserve stored results.
+- TypeScript: 21 component tests; 98% statement coverage. Tests cover queue/details, instructions, polling cleanup, sign-off/payment retry, processing pending/accepted/conflict/service errors, uncertain-response reconciliation and protection against older poll responses overwriting an accepted state.
+- Playwright: 17 passing journeys in [e2e/claims.spec.ts](../e2e/claims.spec.ts), using isolated servers on ports 8001 and 5174, fresh temporary SQLite databases, and scripted LangChain models. Eight dashboard-processing journeys cover paid approval at $1,000, unpaid approval at $1,000.01 until sign-off, decline, referral, failure, missing configuration, concurrent starts, mobile keyboard operation and persisted state after reload. The nine existing CLI/retry/payment journeys remain green. [backend/tests/dashboard_app.py](../backend/tests/dashboard_app.py) injects browser-test models; production has no stub-mode switch.
+- Playwright MCP inspection on December 25, 2026: desktop at 1440px and mobile at 390px, keyboard processing, disabled pending feedback, live outcomes, sign-off/payment, failure activity and uncertain-request status checks. No horizontal overflow or unexpected console errors. Deliberately aborted requests and an injected 503 produced expected console errors; normal flows and fresh navigation had none. Earlier CLI-retry and payment-retry browser checks remain covered by automated journeys.
+
+The complete `npm run check` passed on December 25 in a separate workspace because the user's development server was running. No Vite lock was bypassed, thresholds changed or working claims processed. Implementation phases were committed with the hook enabled; nothing was pushed.
 
 All automated tests use stubs and make no real model calls. Synthetic arithmetic fixtures check the transmission and storage of representative policy calculations, including caps, add-ons, reimbursements and a once-only deductible. These checks do not establish live model decision accuracy. No evaluation answer keys were read, and no cloud resources, real payments or customer messages were created.

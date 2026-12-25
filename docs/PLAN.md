@@ -8,7 +8,7 @@ The pilot uses the 25 claims in `data/claims.json`. Import only the explicitly n
 
 Keep the existing quality checks and 80% Python and TypeScript coverage thresholds. All automated tests use a stub model and isolated test databases; they require no OpenRouter key and make no model calls. No sign-in, real payments, customer messages, evaluations, cloud resources or later-day features are included.
 
-The explicit CLI retry and local claim reset extensions at the end of this document are implemented. Completed phases and their verification below describe the delivered baseline and its extensions.
+The explicit CLI retry and local claim reset extensions at the end of this document are implemented. The [dashboard-trigger addendum](PLAN_DASHBOARD_TRIGGER.md) was also implemented and verified on December 25, 2026; it supersedes this baseline's CLI-only trigger restriction. Completed phases and dated verification below retain the history of the baseline and its extensions. See [current status](STATUS.md) for delivered operation.
 
 ## Workflow and API approach
 
@@ -19,7 +19,7 @@ These rules describe the delivered phases 1–6. The planned retry extension bel
 - An approved payout of $1,000 or less can be paid immediately. A larger approval must wait for an eligible handler's sign-off. Payment is a separate backend operation with a required amount, and succeeds only for the approved amount. Use integer cents internally and explicit USD amounts in API responses and the UI.
 - Sign-off records a handler and the specific approved decision and amount. The agent has no sign-off tool. With no sign-in in this pilot, selecting a handler is an operational record, not authenticated identity.
 - Store ordered, timestamped activity events with claim and thread IDs: run started, tool action, tool result summary, decision, payment, sign-off and run failure. Show concise operational activity without storing or displaying private model reasoning.
-- Use simple polling for queue, detail and activity updates. Run the agent from the command line; a dashboard dispatcher or run button is outside this pilot.
+- Use simple polling for queue, detail and activity updates. The baseline runs the agent from the command line; the delivered dashboard-trigger addendum adds a per-claim run button using the same execution workflow.
 - Give every API operation a stable `operation_id`, a one-line docstring, typed request/response models and no optional inputs. Operations without inputs remain input-free. Use explicit error responses for missing records, invalid input and workflow conflicts.
 
 The endpoint names below are the intended contract. Keep tests, agent tools and dashboard aligned with it during implementation.
@@ -120,12 +120,12 @@ This document is the planning deliverable only. Implementation begins when reque
 
 The original six-phase pilot is complete. `uv sync`, root `npm install` and `npm run dev` were verified. Final `npm run check` passed: 39 Python tests (99.24% coverage), 11 TypeScript component tests (98.98% statement coverage) and six Playwright journeys, including both CLI entry paths through isolated stub-driven runs. Playwright MCP inspection covered desktop/mobile evidence, instructions, activity, keyboard focus, sign-off pending/error feedback and payment-only retry. The working database remains at 25 waiting claims with no activity.
 
-All six implementation phases are committed with hooks enabled. No changes were pushed. The dashboard-trigger addendum was not implemented. Tests make no live model calls and do not establish live model decision accuracy. See `docs/STATUS.md` for operation and limitations.
+All six implementation phases were committed with hooks enabled. No changes were pushed. At this baseline handover, the dashboard-trigger addendum was not implemented; its subsequent delivery is recorded in its own plan. Tests make no live model calls and do not establish live model decision accuracy. See `docs/STATUS.md` for operation and limitations.
 
 
 ## CLI retry extension — Explicit retry of a failed claim
 
-Status: phases 7–10 are implemented and verified. The original phases 1–6 above remain delivered. This extension replaces the blanket exclusion of retries with an explicit, single-claim CLI retry. The dashboard-trigger addendum remains deferred; this extension adds no dashboard trigger or background dispatcher.
+Status: phases 7–10 are implemented and verified. The original phases 1–6 above remain delivered. This extension replaces the blanket exclusion of retries with an explicit, single-claim CLI retry. It added no dashboard trigger or background dispatcher; those were subsequently delivered under the separate addendum.
 
 ### User workflow and scope
 
