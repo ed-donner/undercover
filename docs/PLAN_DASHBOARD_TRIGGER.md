@@ -4,7 +4,7 @@
 
 Extend [the pilot plan](PLAN.md) so a handler can start the UnderCover Agent from a **Process claim** button on each waiting claim in the dashboard. The backend accepts the request, starts the agent in the background, and persists the agent's activity and decision through its existing APIs. The handler follows progress without leaving the dashboard or running a terminal command.
 
-Implementation was requested on December 25, 2026. Phases 1–3 are complete; the remaining phases are in progress. Existing CLI retry, reset and payment protections remain supported.
+Implementation was requested on December 25, 2026. Phases 1–4 are complete; operational documentation is being finalized. Existing CLI retry, reset and payment protections remain supported.
 
 ## Relationship to the pilot plan
 
@@ -76,11 +76,13 @@ Exercise the button through the real backend with a controllable stub agent, the
 
 Success criteria:
 
-- [ ] Playwright tests click **Process claim** on a waiting claim and observe in-progress activity followed by a persisted decision without refreshing or invoking the CLI.
-- [ ] End-to-end tests cover a paid approval of $1,000, a decline, and a referral. A $1,000.01 approval remains unpaid until eligible handler sign-off and the separate payment operation.
-- [ ] Duplicate requests from two clients start only one agent run. A failing stub shows failure activity and no fabricated result; the dashboard offers no automatic rerun of an in-progress claim.
-- [ ] With the Playwright MCP server, inspect desktop and mobile layouts, keyboard operation, pending/error feedback, live updates and final decision/payment states; confirm no horizontal overflow or browser console errors.
-- [ ] `npm run check` passes Python, TypeScript and Playwright checks without weakening rules or thresholds. End-to-end runs use isolated databases and spend no API credits.
+- [x] Playwright tests click **Process claim** on a waiting claim and observe in-progress activity followed by a persisted decision without refreshing or invoking the CLI.
+- [x] End-to-end tests cover a paid approval of $1,000, a decline, and a referral. A $1,000.01 approval remains unpaid until eligible handler sign-off and the separate payment operation.
+- [x] Duplicate requests from two clients start only one agent run. A failing stub shows failure activity and no fabricated result; the dashboard offers no automatic rerun of an in-progress claim.
+- [x] With the Playwright MCP server, inspect desktop and mobile layouts, keyboard operation, pending/error feedback, live updates and final decision/payment states; confirm no horizontal overflow or unexpected browser console errors.
+- [x] `npm run check` passes Python, TypeScript and Playwright checks without weakening rules or thresholds. End-to-end runs use isolated databases and spend no API credits.
+
+Verified December 25, 2026: 104 Python tests (99.37% coverage), 21 component tests (98% statement coverage), and 17 Playwright journeys pass. The full check ran in a separate workspace to respect the running development server's Vite lock. Playwright MCP inspection at 1440px and 390px confirmed pending feedback, keyboard processing, live decisions, sign-off/payment, failure activity and uncertain-request status checks. Deliberately aborted requests and the injected 503 produced expected console errors; normal journeys and a fresh navigation had none. Temporary services were stopped after review. No real model calls or working-database changes were made.
 
 ## Phase 5 — Document operation and finish verification
 

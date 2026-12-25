@@ -249,6 +249,154 @@ for (const [id, outcome] of [
   });
 }
 
+for (const [id, outcome, paymentText] of [
+  ["CLM-1010", "approve", "Paid $1,000.00 (simulated)"],
+  ["CLM-1012", "decline", "Unpaid"],
+  ["CLM-1013", "refer", "Unpaid"],
+]) {
+  test(`dashboard starts ${id} and displays its ${outcome} decision`, async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: new RegExp(`^${id}`) }).click();
+    const response = page.waitForResponse(
+      (result) =>
+        result.url().endsWith(`/api/claims/${id}/process`) &&
+        result.request().method() === "POST",
+    );
+    await page.getByRole("button", { name: `Process claim ${id}` }).click();
+    expect((await response).status()).toBe(202);
+    await expect(
+      page.getByRole("button", { name: `Process claim ${id}` }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByText("The agent is working on this claim."),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("list", { name: "Claim activity" }),
+    ).toContainText("GET /api/claims/");
+    await expect(page.getByText(outcome, { exact: true })).toBeVisible();
+    await expect(page.getByText(paymentText)).toBeVisible();
+    await expect(
+      page.getByRole("region", { name: "Payment controls" }),
+    ).toHaveCount(0);
+    await page.reload();
+    await expect(
+      page.getByRole("button", { name: `Process claim ${id}` }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: new RegExp(`^${id}`) }),
+    ).toContainText("Decided");
+  });
+}
+
+test("dashboard-started larger approval still requires handler sign-off", async ({
+  page,
+  request,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /^CLM-1011/ }).click();
+  await page.getByRole("button", { name: "Process claim CLM-1011" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Handler sign-off required" }),
+  ).toBeVisible();
+  const response = await request.get(`${backend}/api/claims/CLM-1011`);
+  const claim = (await response.json()) as { thread_id: string };
+  const blocked = await request.post(`${backend}/api/claims/CLM-1011/payment`, {
+    data: { amount: "1000.01", decision_thread_id: claim.thread_id },
+  });
+  expect(blocked.status()).toBe(409);
+  await page.getByLabel("Eligible handler").selectOption("HND-02");
+  await page.getByRole("button", { name: "Sign off and pay" }).click();
+  await expect(page.getByText("Paid $1,000.01 (simulated)")).toBeVisible();
+  await expect(page.getByText(/Signed off by HND-02/)).toBeVisible();
+});
+
+test("failed dashboard run remains visible without a processing rerun button", async ({
+  page,
+  request,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /^CLM-1014/ }).click();
+  await page.getByRole("button", { name: "Process claim CLM-1014" }).click();
+  await expect(
+    page.getByRole("list", { name: "Claim activity" }),
+  ).toContainText("Agent run failed");
+  const response = await request.get(`${backend}/api/claims/CLM-1014`);
+  const claim = (await response.json()) as {
+    run_failed: boolean;
+    decision: unknown;
+    payment: unknown;
+    state: string;
+  };
+  expect(claim.run_failed).toBe(true);
+  expect(claim.state).toBe("in_progress");
+  expect(claim.decision).toBeNull();
+  expect(claim.payment).toBeNull();
+  await expect(
+    page.getByRole("button", { name: "Process claim CLM-1014" }),
+  ).toHaveCount(0);
+});
+
+test("configuration error leaves the claim waiting and displays request feedback", async ({
+  page,
+  request,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Process claim CLM-1015" }).click();
+  const group = page.getByRole("group", { name: "Processing CLM-1015" });
+  await expect(group.getByRole("alert")).toContainText("HTTP 503");
+  await expect(group.getByRole("button")).toBeEnabled();
+  const response = await request.get(`${backend}/api/claims/CLM-1015`);
+  const claim = (await response.json()) as {
+    state: string;
+    thread_id: unknown;
+  };
+  expect(claim.state).toBe("waiting");
+  expect(claim.thread_id).toBeNull();
+});
+
+test("concurrent processing requests start one background attempt", async ({
+  page,
+  request,
+}) => {
+  const responses = await Promise.all([
+    request.post(`${backend}/api/claims/CLM-1016/process`),
+    request.post(`${backend}/api/claims/CLM-1016/process`),
+  ]);
+  expect(
+    responses.map((response) => response.status()).sort((a, b) => a - b),
+  ).toEqual([202, 409]);
+  await page.goto("/");
+  await page.getByRole("button", { name: /^CLM-1016/ }).click();
+  await expect(page.getByText("Paid $1,000.00 (simulated)")).toBeVisible();
+  const response = await request.get(`${backend}/api/claims/CLM-1016/activity`);
+  const events = (await response.json()) as { kind: string }[];
+  expect(events.filter((event) => event.kind === "run_started")).toHaveLength(
+    1,
+  );
+  expect(events.filter((event) => event.kind === "decision")).toHaveLength(1);
+  expect(events.filter((event) => event.kind === "payment")).toHaveLength(1);
+});
+
+test("keyboard processing works on a narrow screen without overflow", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const button = page.getByRole("button", { name: "Process claim CLM-1017" });
+  await button.focus();
+  await button.press("Enter");
+  await expect(button).toHaveCount(0);
+  await page.getByRole("button", { name: /^CLM-1017/ }).click();
+  await expect(page.getByText("refer", { exact: true })).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+});
+
 test("queue-mode CLI persists its waiting claim and then reports an empty queue", async ({
   page,
   request,
