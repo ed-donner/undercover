@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, FastAPI, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
 from pydantic import JsonValue
 
@@ -16,10 +16,17 @@ from backend.models import (
     Claim,
     Decision,
     Payment,
+    ProcessAccepted,
     Retry,
     SignOff,
     Start,
     Text,
+)
+from backend.processing import (
+    ClaimProcessor,
+    ModelFactory,
+    ProcessingUnavailableError,
+    configured_model,
 )
 from backend.store import Store
 from backend.workflow import ConflictError, Workflow
@@ -32,7 +39,11 @@ def storage(request: Request) -> Store:
 Database = Annotated[Store, Depends(storage)]
 
 
-def create_app(database: str | Path | None = None) -> FastAPI:
+def create_app(
+    database: str | Path | None = None,
+    *,
+    model_factory: ModelFactory = configured_model,
+) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         path = database or os.getenv("DATABASE_PATH", "undercover.sqlite3")
@@ -42,6 +53,7 @@ def create_app(database: str | Path | None = None) -> FastAPI:
 
     application = FastAPI(title="UnderCover", lifespan=lifespan)
     application.include_router(router)
+    application.state.processor = ClaimProcessor(model_factory)
 
     @application.exception_handler(LookupError)
     async def missing(_request: Request, error: LookupError) -> JSONResponse:
@@ -50,6 +62,12 @@ def create_app(database: str | Path | None = None) -> FastAPI:
     @application.exception_handler(ConflictError)
     async def conflict(_request: Request, error: ConflictError) -> JSONResponse:
         return JSONResponse(status_code=409, content={"detail": str(error)})
+
+    @application.exception_handler(ProcessingUnavailableError)
+    async def unavailable(
+        _request: Request, error: ProcessingUnavailableError
+    ) -> JSONResponse:
+        return JSONResponse(status_code=503, content={"detail": str(error)})
 
     return application
 
@@ -122,6 +140,16 @@ def start(claim_id: str, body: Start, store: Database) -> Claim:
     """Reserve a waiting claim for an agent thread."""
     Workflow(store).start(claim_id, body)
     return store.claim(claim_id)
+
+
+@router.post(
+    "/api/claims/{claim_id}/process", operation_id="process_claim", status_code=202
+)
+def process(
+    claim_id: str, background_tasks: BackgroundTasks, request: Request, store: Database
+) -> ProcessAccepted:
+    """Reserve a waiting claim and dispatch agent execution in the background."""
+    return request.app.state.processor.accept(claim_id, store, background_tasks)
 
 
 @router.post("/api/claims/{claim_id}/retry", operation_id="retry_claim")

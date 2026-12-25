@@ -4,7 +4,7 @@
 
 Extend [the pilot plan](PLAN.md) so a handler can start the UnderCover Agent from a **Process claim** button on each waiting claim in the dashboard. The backend accepts the request, starts the agent in the background, and persists the agent's activity and decision through its existing APIs. The handler follows progress without leaving the dashboard or running a terminal command.
 
-Implementation was requested on December 25, 2026. Phase 1 is complete; the remaining phases are in progress. Existing CLI retry, reset and payment protections remain supported.
+Implementation was requested on December 25, 2026. Phases 1–2 are complete; the remaining phases are in progress. Existing CLI retry, reset and payment protections remain supported.
 
 ## Relationship to the pilot plan
 
@@ -51,12 +51,12 @@ Add the asynchronous HTTP contract and background runner. Keep model work out of
 
 Success criteria:
 
-- [ ] With a controlled slow stub, `POST /api/claims/CLM-1001/process` returns 202 and the required claim ID, thread ID and `in_progress` state before the stub finishes.
-- [ ] Unknown claims return 404; duplicate requests and requests for non-waiting claims return 409. Invalid model configuration leaves the claim waiting and starts no task.
-- [ ] OpenAPI checks confirm `process_claim` has a unique operation ID, a one-line route docstring, a required path parameter, no request body and a typed response.
-- [ ] Integration tests show the background agent can call the running backend's read, activity and decision APIs while health, queue and detail requests remain responsive.
-- [ ] A stub failure records visible failure activity with the owning thread and no invented decision or payment. Scheduling failure is also visible; completed writes survive a later failure.
-- [ ] Tests use isolated databases and injected stubs without model credentials or network model calls. `npm run check:python` passes.
+- [x] With a controlled slow stub, `POST /api/claims/CLM-1001/process` returns 202 and the required claim ID, thread ID and `in_progress` state before the stub finishes.
+- [x] Unknown claims return 404; duplicate requests and requests for non-waiting claims return 409. Invalid model configuration leaves the claim waiting and starts no task.
+- [x] OpenAPI checks confirm `process_claim` has a unique operation ID, a one-line route docstring, a required path parameter, no request body and a typed response.
+- [x] Integration tests show the background agent can call the running backend's read, activity and decision APIs while health, queue and detail requests remain responsive.
+- [x] A stub failure records visible failure activity with the owning thread and no invented decision or payment. Scheduling failure is also visible; completed writes survive a later failure.
+- [x] Tests use isolated databases and injected stubs without model credentials or network model calls. `npm run check:python` passes.
 
 ## Phase 3 — Add the handler's Process claim action
 

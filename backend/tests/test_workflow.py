@@ -81,7 +81,9 @@ def test_openapi_contract(client):
         doc = inspect.getdoc(route.endpoint)
         assert doc is not None
         assert len(doc.splitlines()) == 1
-    assert "/process" not in str(schema)
+    assert (
+        "requestBody" not in schema["paths"]["/api/claims/{claim_id}/process"]["post"]
+    )
 
 
 @pytest.mark.parametrize("amount", ["999.99", "1000.00", "1000.01"])

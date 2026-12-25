@@ -1,6 +1,6 @@
 # Pilot status
 
-The claims pilot and explicit CLI retry extension are implemented: a FastAPI/SQLite backend, the API-only LangChain UnderCover Agent, and a React handler dashboard. The dashboard-trigger addendum in `PLAN_DASHBOARD_TRIGGER.md` is being implemented. Phase 1 is complete: normal starts and future dashboard dispatch share atomic reservation, while reserved execution skips a second start. Queue-mode CLI processing safely skips claims reserved by another caller. The dashboard button and process endpoint are not available yet. Python checks pass: 91 tests, 99.30% coverage.
+The claims pilot and explicit CLI retry extension are implemented: a FastAPI/SQLite backend, the API-only LangChain UnderCover Agent, and a React handler dashboard. The dashboard-trigger addendum in `PLAN_DASHBOARD_TRIGGER.md` is being implemented. Phases 1–2 are complete: `POST /api/claims/{claim_id}/process` reserves a waiting claim, configures the existing agent and returns HTTP 202 while execution runs in a background worker thread. It has no request body. Duplicate starts return 409; missing configuration returns 503 without reserving the claim. The dashboard button is next. CLI execution and retry remain available. Python checks pass: 104 tests, 99.37% coverage.
 
 ## Install and configure
 

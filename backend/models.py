@@ -79,5 +79,11 @@ class Claim(BaseModel):
     payment: PaymentRecord | None
 
 
+class ProcessAccepted(BaseModel):
+    claim_id: str
+    thread_id: str
+    state: Literal["in_progress"]
+
+
 class Text(BaseModel):
     text: str
