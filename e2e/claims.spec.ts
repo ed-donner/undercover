@@ -38,13 +38,13 @@ test("queue, instructions and live stub-agent progress without refresh", async (
   page,
 }) => {
   await page.goto("/");
-  await expect(page.getByRole("button", { name: /CLM-1001/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^CLM-1001/ })).toBeVisible();
   await page.getByRole("button", { name: "Agent instructions" }).click();
   await expect(
     page.getByRole("region", { name: "Agent instructions" }),
   ).toContainText("policy wording alone");
   await page.getByRole("button", { name: "Agent instructions" }).click();
-  await page.getByRole("button", { name: /CLM-1001/ }).click();
+  await page.getByRole("button", { name: /^CLM-1001/ }).click();
   await expect(
     page.getByRole("heading", { name: "Claim evidence" }),
   ).toBeVisible();
@@ -60,7 +60,7 @@ test("queue, instructions and live stub-agent progress without refresh", async (
   const result = await processing;
   expect(result.stdout).toContain("CLM-1001: approve");
   await expect(page.getByText("Paid $1,000.00 (simulated)")).toBeVisible();
-  await expect(page.getByRole("button", { name: /CLM-1001/ })).toContainText(
+  await expect(page.getByRole("button", { name: /^CLM-1001/ })).toContainText(
     "Decided",
   );
   await expect(
@@ -80,7 +80,7 @@ test("larger approval blocks payment until handler sign-off", async ({
   });
   expect(blocked.status()).toBe(409);
   await page.goto("/");
-  await page.getByRole("button", { name: /CLM-1002/ }).click();
+  await page.getByRole("button", { name: /^CLM-1002/ }).click();
   const controls = page.getByRole("region", { name: "Payment controls" });
   await expect(controls).toContainText("Handler sign-off required");
   await expect(page.getByText("Unpaid")).toBeVisible();
@@ -103,7 +103,7 @@ for (const [id, outcome] of [
   test(`${outcome} has no payment controls`, async ({ page }) => {
     await processClaim(id, "0.00", outcome);
     await page.goto("/");
-    await page.getByRole("button", { name: new RegExp(id) }).click();
+    await page.getByRole("button", { name: new RegExp(`^${id}`) }).click();
     await expect(page.getByText(outcome, { exact: true })).toBeVisible();
     await expect(page.getByText("Unpaid")).toBeVisible();
     await expect(
@@ -118,7 +118,7 @@ test("failed sign-off and payment retry retain recorded sign-off", async ({
 }) => {
   await processClaim("CLM-1005", "1100.00");
   await page.goto("/");
-  await page.getByRole("button", { name: /CLM-1005/ }).click();
+  await page.getByRole("button", { name: /^CLM-1005/ }).click();
   await page.getByLabel("Eligible handler").selectOption("HND-02");
   await page.route(
     "**/api/claims/CLM-1005/sign-off",
@@ -159,7 +159,7 @@ test("failed claim retries through CLI with visible history and human sign-off",
   };
   expect(failed.run_failed).toBe(true);
   await page.goto("/");
-  await page.getByRole("button", { name: /CLM-1007/ }).click();
+  await page.getByRole("button", { name: /^CLM-1007/ }).click();
   const activity = page.getByRole("list", { name: "Claim activity" });
   await expect(activity).toContainText("run failure");
   const processing = processClaim("CLM-1007", "1000.01", "approve", {
@@ -227,7 +227,7 @@ for (const [id, outcome] of [
     expect(stale.status()).toBe(409);
     await processClaim(id, "0.00", outcome, { retry: true });
     await page.goto("/");
-    await page.getByRole("button", { name: new RegExp(id) }).click();
+    await page.getByRole("button", { name: new RegExp(`^${id}`) }).click();
     await expect(page.getByText(outcome, { exact: true })).toBeVisible();
     await expect(
       page.getByRole("region", { name: "Payment controls" }),
@@ -280,7 +280,7 @@ test("queue-mode CLI persists its waiting claim and then reports an empty queue"
   );
   expect(result.stdout.trim()).toMatch(/^CLM-1006: refer;/);
   await page.goto("/");
-  await page.getByRole("button", { name: /CLM-1006/ }).click();
+  await page.getByRole("button", { name: /^CLM-1006/ }).click();
   await expect(page.getByText("refer", { exact: true })).toBeVisible();
   await expect(
     page.getByRole("list", { name: "Claim activity" }),

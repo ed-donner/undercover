@@ -4,7 +4,7 @@
 
 Extend [the pilot plan](PLAN.md) so a handler can start the UnderCover Agent from a **Process claim** button on each waiting claim in the dashboard. The backend accepts the request, starts the agent in the background, and persists the agent's activity and decision through its existing APIs. The handler follows progress without leaving the dashboard or running a terminal command.
 
-Implementation was requested on December 25, 2026. Phases 1–2 are complete; the remaining phases are in progress. Existing CLI retry, reset and payment protections remain supported.
+Implementation was requested on December 25, 2026. Phases 1–3 are complete; the remaining phases are in progress. Existing CLI retry, reset and payment protections remain supported.
 
 ## Relationship to the pilot plan
 
@@ -64,11 +64,11 @@ Add an accessible button to each waiting queue row using the existing brand and 
 
 Success criteria:
 
-- [ ] Component tests show **Process claim** is available only for waiting claims. Its accessible name identifies the claim, and the control works with a keyboard without accidentally opening or changing another claim.
-- [ ] Submitting disables that claim's button immediately and sends one POST request. Acceptance updates the row to `in_progress`; polling shows subsequent activity and decision changes.
-- [ ] Request failures display a clear message associated with the claim. On a conflict or uncertain network result, refresh persisted state before allowing another attempt; never assume a failed response means processing did not start.
-- [ ] A page reload or a second browser view shows the persisted run state. The processing action is unavailable for claims already in progress, waiting for sign-off or decided.
-- [ ] Component tests cover pending, accepted, conflict and service-error states, and polling cleanup. `npm run check:ts` passes with existing thresholds intact.
+- [x] Component tests show **Process claim** is available only for waiting claims. Its accessible name identifies the claim, and the control works with a keyboard without accidentally opening or changing another claim.
+- [x] Submitting disables that claim's button immediately and sends one POST request. Acceptance updates the row to `in_progress`; polling shows subsequent activity and decision changes.
+- [x] Request failures display a clear message associated with the claim. On a conflict or uncertain network result, refresh persisted state before allowing another attempt; never assume a failed response means processing did not start.
+- [x] A page reload or a second browser view shows the persisted run state. The processing action is unavailable for claims already in progress, waiting for sign-off or decided.
+- [x] Component tests cover pending, accepted, conflict and service-error states, and polling cleanup. `npm run check:ts` passes with existing thresholds intact.
 
 ## Phase 4 — Verify the complete dashboard journey
 

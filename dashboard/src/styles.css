@@ -457,3 +457,18 @@ footer {
 .payment-controls .muted {
   margin: 0.8rem 0 0;
 }
+
+.claim-item {
+  background: #f4f7f8;
+  border-radius: 0.75rem;
+}
+.process-action {
+  padding: 0 1rem 1rem;
+}
+.process-action .primary {
+  font-size: 0.8rem;
+}
+.process-action [role="alert"] {
+  font-size: 0.85rem;
+  margin-top: 0.5rem;
+}

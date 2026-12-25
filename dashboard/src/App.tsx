@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useResource } from "./api";
 import { ClaimDetail } from "./ClaimDetail";
+import { ProcessClaim } from "./ProcessClaim";
 import type { Claim, State } from "./types";
 import { money, stateLabels } from "./types";
 import "./styles.css";
@@ -18,7 +19,7 @@ function Instructions() {
 }
 
 export function App() {
-  const { value: claims, error } = useResource<Claim[]>("/claims");
+  const { value: claims, error, update } = useResource<Claim[]>("/claims");
   const [selected, setSelected] = useState<string>();
   const [instructions, setInstructions] = useState(false);
   const states: State[] = [
@@ -27,6 +28,13 @@ export function App() {
     "waiting_for_sign_off",
     "decided",
   ];
+  function updateClaim(updated: Claim) {
+    update((previous) =>
+      previous.map((item) =>
+        item.claim_id === updated.claim_id ? updated : item,
+      ),
+    );
+  }
   return (
     <>
       <header className="topbar">
@@ -78,7 +86,7 @@ export function App() {
             {claims?.length === 0 && <p>No claims in the queue.</p>}
             <ul className="claim-list">
               {claims?.map((claim) => (
-                <li key={claim.claim_id}>
+                <li className="claim-item" key={claim.claim_id}>
                   <button
                     className="claim-row"
                     aria-pressed={selected === claim.claim_id}
@@ -108,6 +116,7 @@ export function App() {
                       </span>
                     )}
                   </button>
+                  <ProcessClaim claim={claim} onUpdate={updateClaim} />
                 </li>
               ))}
             </ul>

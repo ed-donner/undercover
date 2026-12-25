@@ -1,37 +1,47 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-export async function request<T>(path: string, body?: object): Promise<T> {
-  const response = await fetch(
-    `/api${path}`,
-    body
-      ? {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-        }
-      : undefined,
-  );
-  if (!response.ok)
-    throw new Error(
-      `Request failed (${String(response.status)}). Please try again.`,
-    );
+type ResourceUpdate<T> = T | ((previous: T) => T);
+
+export class ApiError extends Error {
+  constructor(readonly status: number) {
+    super(`Request failed (${String(status)}).`);
+  }
+}
+
+export async function request<T>(
+  path: string,
+  body?: object,
+  method?: "POST",
+): Promise<T> {
+  let options: RequestInit | undefined = method ? { method } : undefined;
+  if (body) {
+    options = {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    };
+  }
+  const response = await fetch(`/api${path}`, options);
+  if (!response.ok) throw new ApiError(response.status);
   return response.json() as Promise<T>;
 }
 
 export function useResource<T>(path: string): {
   value: T | undefined;
   error: string;
-  update: (value: T) => void;
+  update: (value: ResourceUpdate<T>) => void;
 } {
   const [result, setResult] = useState<{ path: string; value: T }>();
   const [error, setError] = useState("");
+  const revision = useRef(0);
   useEffect(() => {
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
     async function refresh() {
+      const startedAtRevision = revision.current;
       try {
         const value = await request<T>(path);
-        if (active) {
+        if (active && revision.current === startedAtRevision) {
           setResult({ path, value });
           setError("");
         }
@@ -54,8 +64,13 @@ export function useResource<T>(path: string): {
   return {
     value: result?.path === path ? result.value : undefined,
     error,
-    update: (value: T) => {
-      setResult({ path, value });
+    update: (value: ResourceUpdate<T>) => {
+      revision.current += 1;
+      setResult((previous) => {
+        if (typeof value !== "function") return { path, value };
+        if (previous?.path !== path) return previous;
+        return { path, value: (value as (previous: T) => T)(previous.value) };
+      });
     },
   };
 }

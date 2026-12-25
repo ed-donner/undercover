@@ -66,7 +66,7 @@ function setup(claims = [claim()]) {
 }
 
 async function selectClaim() {
-  fireEvent.click(await screen.findByRole("button", { name: /CLM-1001/ }));
+  fireEvent.click(await screen.findByRole("button", { name: /^CLM-1001/ }));
   return screen.findByRole("article", { name: "Claim detail" });
 }
 
@@ -195,7 +195,7 @@ it("polls activity and decisions and stops polling after unmount", async () => {
   await act(async () => {
     await Promise.resolve();
   });
-  fireEvent.click(screen.getByRole("button", { name: /CLM-1001/ }));
+  fireEvent.click(screen.getByRole("button", { name: /^CLM-1001/ }));
   await act(async () => {
     await Promise.resolve();
   });
@@ -226,6 +226,92 @@ it("polls activity and decisions and stops polling after unmount", async () => {
   ).toBeDefined();
   expect(screen.getByText("Read policy evidence")).toBeDefined();
   expect(screen.getByText("Unpaid")).toBeDefined();
+  view.unmount();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it("starts the selected row's processing without opening claim detail", async () => {
+  setup();
+  const original = globalThis.fetch;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((path: string, options?: RequestInit) => {
+      if (options?.method === "POST")
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              claim_id: "CLM-1001",
+              thread_id: "new",
+              state: "in_progress",
+            }),
+            { status: 202 },
+          ),
+        );
+      return original(path);
+    }),
+  );
+  render(<App />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Process claim CLM-1001" }),
+  );
+  expect(
+    await screen.findByRole("button", { name: /^CLM-1001.*In progress/ }),
+  ).toBeDefined();
+  expect(screen.queryByRole("article", { name: "Claim detail" })).toBeNull();
+  expect(
+    screen.queryByRole("button", { name: "Process claim CLM-1001" }),
+  ).toBeNull();
+});
+
+it("does not let a stale poll restore the Process claim button after acceptance", async () => {
+  vi.useFakeTimers();
+  setup();
+  const view = render(<App />);
+  await act(async () => {
+    await Promise.resolve();
+  });
+  const pending: { resolve?: (response: Response) => void } = {};
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((path: string, options?: RequestInit) => {
+      if (options?.method === "POST")
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              claim_id: "CLM-1001",
+              thread_id: "new",
+              state: "in_progress",
+            }),
+            { status: 202 },
+          ),
+        );
+      return new Promise<Response>((resolve) => {
+        pending.resolve = resolve;
+      });
+    }),
+  );
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1500);
+  });
+  fireEvent.click(
+    screen.getByRole("button", { name: "Process claim CLM-1001" }),
+  );
+  await act(async () => {
+    await Promise.resolve();
+  });
+  expect(
+    screen.getByRole("button", { name: /^CLM-1001.*In progress/ }),
+  ).toBeDefined();
+  await act(async () => {
+    pending.resolve?.(new Response(JSON.stringify([claim()])));
+    await Promise.resolve();
+  });
+  expect(
+    screen.getByRole("button", { name: /^CLM-1001.*In progress/ }),
+  ).toBeDefined();
+  expect(
+    screen.queryByRole("button", { name: "Process claim CLM-1001" }),
+  ).toBeNull();
   view.unmount();
   expect(vi.getTimerCount()).toBe(0);
 });

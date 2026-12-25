@@ -55,3 +55,9 @@ export const money = (value: string | number) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(
     Number(value),
   );
+
+export interface ProcessAccepted {
+  claim_id: string;
+  thread_id: string;
+  state: "in_progress";
+}
