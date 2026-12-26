@@ -127,7 +127,7 @@ This week UnderCover goes into production on AWS, and the free route uses Render
 **Day 5: Capstone**
 - To start from my build: `git checkout week3day5-start`
 - Product brief: [labs/week3day5_product_COPILOT.md](labs/week3day5_product_COPILOT.md), copied to `docs/COPILOT.md`
-- My build: `git checkout week3day5-end`, then `npm run seed` before your first `npm run dev`
+- My build: `git checkout week3day5-end`, then `npm install` and `npm run seed` before your first `npm run dev`
 - Lab 1: [labs/week3day5_lab1.ipynb](labs/week3day5_lab1.ipynb) on AWS, or [labs/week3day5_lab1free.ipynb](labs/week3day5_lab1free.ipynb) on Render
 - Lab 2: [labs/week3day5_lab2.ipynb](labs/week3day5_lab2.ipynb), the final teardown
 
