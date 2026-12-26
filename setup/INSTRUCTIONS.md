@@ -12,13 +12,14 @@ The setup steps from the course, day by day. On a PC, the terminal in VS Code is
    - PC: `winget install --id Git.Git -e --source winget`
    - Mac: `git --version` offers to install the Command Line Tools, which include Git. Click **Install**.
 
-3. **Node**: check with `node --version`. You need v24 or later. If not:
+3. **Node**: check with `node --version`. You need v26 or later, or v24.15 or later on v24. If not:
    - PC: `winget install OpenJS.NodeJS.LTS`
    - Mac: download the LTS installer from https://nodejs.org and run it
 
 4. **uv**:
    - PC: `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`
    - Mac: `curl -LsSf https://astral.sh/uv/install.sh | sh`
+   - If you already have uv, run `uv self update`
 
 Quit VS Code and open it again so the terminal finds the new tools. Then check each one:
 
