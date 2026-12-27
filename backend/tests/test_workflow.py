@@ -204,3 +204,56 @@ def test_instructions(client):
     text = client.get("/api/instructions").json()["text"]
     assert text == INSTRUCTIONS.read_text(encoding="utf-8")
     assert text.startswith("# Working a claim")
+
+
+def release(client, reason="APITimeoutError: Request timed out.", claim_id="CLM-1001"):
+    return client.post(f"/api/claims/{claim_id}/release", json={"reason": reason})
+
+
+def test_release_puts_a_failed_claim_back_in_the_queue(client):
+    start(client)
+    claim = release(client).json()
+    assert (claim["status"], claim["failures"]) == ("waiting", 1)
+    steps = client.get("/api/claims/CLM-1001/steps").json()
+    assert [(step["kind"], step["text"]) for step in steps] == [
+        (
+            "error",
+            "Attempt 1 failed: APITimeoutError: Request timed out. Back in the queue.",
+        )
+    ]
+    queued = client.get("/api/claims").json()[0]
+    assert (queued["status"], queued["failures"]) == ("waiting", 1)
+    assert queued["submitted_on"] == "2026-06-24"
+
+
+def test_a_second_failure_leaves_the_claim_for_a_handler(client):
+    start(client)
+    release(client)
+    start(client)
+    claim = release(client, "The agent finished without recording a decision.").json()
+    assert (claim["status"], claim["failures"]) == ("left_for_handler", 2)
+    steps = client.get("/api/claims/CLM-1001/steps").json()
+    assert steps[-1]["text"] == (
+        "Attempt 2 failed: The agent finished without recording a decision."
+        " Left for a handler."
+    )
+    response = start(client)
+    assert response.status_code == 409
+    assert response.json()["detail"] == ("CLM-1001 is left for handler, not waiting")
+
+
+@pytest.mark.parametrize("decision", ["approve", "decline"])
+def test_a_decided_claim_is_never_released(client, decision):
+    start(client)
+    decide(client, decision, 1150.0 if decision == "approve" else 0)
+    response = release(client)
+    assert response.status_code == 409
+    claim = client.get("/api/claims/CLM-1001").json()
+    assert claim["failures"] == 0
+    assert claim["decision"]["decision"] == decision
+
+
+def test_release_needs_a_known_claim_in_progress(client):
+    assert release(client).status_code == 409
+    assert release(client, claim_id="CLM-9999").status_code == 404
+    assert client.get("/api/claims/CLM-1001/steps").json() == []

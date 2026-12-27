@@ -43,5 +43,6 @@ function StepBody({ step }: Readonly<{ step: Step }>) {
       </details>
     );
   }
+  if (step.kind === "error") return <p className="alert">{step.text}</p>;
   return <p className="message">{step.text}</p>;
 }

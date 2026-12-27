@@ -111,11 +111,42 @@ it("says when the agent has read nothing yet", async () => {
 });
 
 it.each([
-  ["waiting", "The agent has not started this claim yet."],
-  ["in_progress", "The agent is working on this claim."],
-] as const)("explains a claim %s without a decision", async (status, text) => {
-  await open({ ...CLAIM, status, decision: null, payment: null });
-  expect(section("Decision").getByText(text)).toBeDefined();
+  ["waiting", 0, "The agent has not started this claim yet."],
+  ["in_progress", 0, "The agent is working on this claim."],
+  [
+    "waiting",
+    1,
+    "The agent's last attempt failed, so the claim is back in the queue.",
+  ],
+  [
+    "left_for_handler",
+    2,
+    "The agent could not decide this claim, so it is left for a handler.",
+  ],
+] as const)(
+  "explains a claim %s after %i failures without a decision",
+  async (status, failures, text) => {
+    await open({ ...CLAIM, status, failures, decision: null, payment: null });
+    expect(section("Decision").getByText(text)).toBeDefined();
+  },
+);
+
+it("shows a failed attempt among the steps", async () => {
+  stubApi({
+    ...claimRoutes(CLAIM),
+    "GET /api/claims/CLM-1001/steps": [
+      {
+        step_id: 9,
+        kind: "error",
+        text: "Attempt 1 failed: APITimeoutError: Request timed out. Back in the queue.",
+        created_at: "2026-12-20T10:01:00+00:00",
+      },
+    ],
+  });
+  render(<ClaimPage claimId="CLM-1001" />);
+  const error = await screen.findByText(/^Attempt 1 failed/);
+  expect(error.className).toBe("alert");
+  expect(error.closest("ol")?.className).toBe("steps");
 });
 
 it.each([

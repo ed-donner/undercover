@@ -20,6 +20,7 @@ it("lists the claims in queue order with their status and decision", async () =>
     "CLM-1002",
     "CLM-1003",
     "CLM-1004",
+    "CLM-1005",
   ]);
   const signOff = within(rows[1]);
   expect(signOff.getByText("Tom Okafor")).toBeDefined();
@@ -29,6 +30,7 @@ it("lists the claims in queue order with their status and decision", async () =>
   expect(signOff.getAllByText("$1,150.00")).toHaveLength(2);
   expect(within(rows[2]).getByText("Declined")).toBeDefined();
   expect(within(rows[2]).getByText("$0.00")).toBeDefined();
+  expect(within(rows[4]).getByText("Left for a handler")).toBeDefined();
   expect(
     screen.getByRole("link", { name: "CLM-1001" }).getAttribute("href"),
   ).toBe("#/claims/CLM-1001");
@@ -42,7 +44,13 @@ it("counts the claims in each status", async () => {
     within(counts)
       .getAllByRole("listitem")
       .map((item) => item.textContent),
-  ).toEqual(["Waiting2", "In progress1", "Waiting for sign-off1", "Decided1"]);
+  ).toEqual([
+    "Waiting2",
+    "In progress1",
+    "Waiting for sign-off1",
+    "Decided1",
+    "Left for a handler1",
+  ]);
 });
 
 it("refreshes every two seconds", async () => {

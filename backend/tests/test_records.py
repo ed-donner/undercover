@@ -33,8 +33,10 @@ def test_queue_is_in_order_and_waiting(client):
         "customer_name": "Maya Patel",
         "claim_type": "trip_delay",
         "summary": "Flight home canceled by the airline, rebooked the next morning",
+        "submitted_on": "2026-06-24",
         "amount_claimed": 420.0,
         "status": "waiting",
+        "failures": 0,
         "decision": None,
         "payout": None,
     }
@@ -52,6 +54,7 @@ def test_get_claim(client):
     assert claim["sign_off"] is None
     assert claim["payment"] is None
     assert claim["reads"] == []
+    assert claim["failures"] == 0
 
 
 def test_get_policy(client):

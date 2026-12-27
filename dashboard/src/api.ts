@@ -1,7 +1,11 @@
 export type Status =
-  "waiting" | "in_progress" | "waiting_for_sign_off" | "decided";
+  | "waiting"
+  | "in_progress"
+  | "waiting_for_sign_off"
+  | "decided"
+  | "left_for_handler";
 export type DecisionKind = "approve" | "decline" | "refer";
-export type StepKind = "message" | "tool_call" | "tool_result";
+export type StepKind = "message" | "tool_call" | "tool_result" | "error";
 export type DocumentName = "policy_wording" | "claims_manual";
 
 export interface ClaimSummary {
@@ -10,8 +14,10 @@ export interface ClaimSummary {
   customer_name: string;
   claim_type: string;
   summary: string;
+  submitted_on: string;
   amount_claimed: number;
   status: Status;
+  failures: number;
   decision: DecisionKind | null;
   payout: number | null;
 }
@@ -69,6 +75,7 @@ export interface Claim {
   amount_claimed: number;
   documents: ClaimDocument[];
   status: Status;
+  failures: number;
   decision: Decision | null;
   sign_off: SignOff | null;
   payment: Payment | null;

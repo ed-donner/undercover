@@ -4,9 +4,11 @@ from typing import Literal, Self
 
 from pydantic import BaseModel, model_validator
 
-Status = Literal["waiting", "in_progress", "waiting_for_sign_off", "decided"]
+Status = Literal[
+    "waiting", "in_progress", "waiting_for_sign_off", "decided", "left_for_handler"
+]
 DecisionKind = Literal["approve", "decline", "refer"]
-StepKind = Literal["message", "tool_call", "tool_result"]
+StepKind = Literal["message", "tool_call", "tool_result", "error"]
 DocumentName = Literal["policy_wording", "claims_manual"]
 
 
@@ -32,6 +34,10 @@ class NewPayment(BaseModel):
 
 class NewSignOff(BaseModel):
     handler_id: str
+
+
+class NewRelease(BaseModel):
+    reason: str
 
 
 class NewStep(BaseModel):
@@ -112,8 +118,10 @@ class ClaimSummary(BaseModel):
     customer_name: str
     claim_type: str
     summary: str
+    submitted_on: str
     amount_claimed: float
     status: Status
+    failures: int
     decision: DecisionKind | None
     payout: float | None
 
@@ -132,6 +140,7 @@ class Claim(BaseModel):
     amount_claimed: float
     documents: list[Document]
     status: Status
+    failures: int
     decision: Decision | None
     sign_off: SignOff | None
     payment: Payment | None

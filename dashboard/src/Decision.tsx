@@ -4,6 +4,17 @@ import { DecisionChip } from "./Chips";
 import { errorMessage, money, when } from "./format";
 import { usePolling } from "./usePolling";
 
+function waitingNote(claim: Claim): string {
+  if (claim.status === "left_for_handler") {
+    return "The agent could not decide this claim, so it is left for a handler.";
+  }
+  if (claim.status === "in_progress")
+    return "The agent is working on this claim.";
+  return claim.failures > 0
+    ? "The agent's last attempt failed, so the claim is back in the queue."
+    : "The agent has not started this claim yet.";
+}
+
 function paymentNote(claim: Claim): string | null {
   if (claim.payment) {
     return `Paid ${money(claim.payment.amount)} on ${when(claim.payment.paid_at)}`;
@@ -19,15 +30,7 @@ export function DecisionPanel({
   onChange,
 }: Readonly<{ claim: Claim; onChange: () => void }>) {
   const { decision, sign_off: signOff } = claim;
-  if (!decision) {
-    return (
-      <p className="muted">
-        {claim.status === "waiting"
-          ? "The agent has not started this claim yet."
-          : "The agent is working on this claim."}
-      </p>
-    );
-  }
+  if (!decision) return <p className="muted">{waitingNote(claim)}</p>;
   const payment = paymentNote(claim);
   return (
     <>

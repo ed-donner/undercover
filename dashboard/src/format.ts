@@ -12,6 +12,7 @@ export const STATUSES: Record<Status, string> = {
   in_progress: "In progress",
   waiting_for_sign_off: "Waiting for sign-off",
   decided: "Decided",
+  left_for_handler: "Left for a handler",
 };
 
 export const DECISIONS: Record<DecisionKind, string> = {

@@ -2,19 +2,18 @@ import pytest
 from fastapi.testclient import TestClient
 
 from agent import __main__ as cli
-from agent import tools
+from agent import main, tools
 from backend.main import app
 
 
 @pytest.fixture
 def worked(client, monkeypatch):
-    """Stand in for the agent: each run approves the claim for $1,150.00."""
+    """Stand in for the claim agent: each run approves the claim for $1,150.00."""
     monkeypatch.setattr(tools, "backend", lambda: TestClient(app))
     runs = []
 
-    def run(claim_id, thread_id):
+    def run(claim_id, thread_id, llm=None):
         runs.append((claim_id, thread_id))
-        client.post(f"/api/claims/{claim_id}/start")
         client.post(
             f"/api/claims/{claim_id}/decision",
             json={
@@ -25,7 +24,7 @@ def worked(client, monkeypatch):
             },
         )
 
-    monkeypatch.setattr(cli, "run", run)
+    monkeypatch.setattr(main, "run", run)
     return runs
 
 
@@ -51,6 +50,8 @@ def test_works_one_claim(worked, capsys):
 
 def test_says_when_a_claim_has_no_decision(client, monkeypatch, capsys):
     monkeypatch.setattr(tools, "backend", lambda: TestClient(app))
-    monkeypatch.setattr(cli, "run", lambda claim_id, thread_id: None)
+    monkeypatch.setattr(main, "run", lambda claim_id, thread_id, llm=None: None)
     cli.main(["CLM-1003"])
-    assert capsys.readouterr().out == "CLM-1003  no decision  waiting\n"
+    assert capsys.readouterr().out == (
+        "CLM-1003  failed: The agent finished without recording a decision.  waiting\n"
+    )

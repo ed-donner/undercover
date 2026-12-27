@@ -140,20 +140,20 @@ Each claim prints its line as it finishes, and a run prints its summary at the e
 
 **Success criteria**
 
-- [ ] Backend tests pass: a release moves the claim back to `waiting` with `failures` 1 and an error step; a second release leaves it for a handler; a waiting, decided or sign-off claim can't be released (409); an unknown claim returns 404; a claim left for a handler can't be started.
-- [ ] Agent tests pass on stub models:
-  - [ ] A model that raises puts the claim back in the queue, records the error step and returns `CLM-1003  failed: ...  waiting`.
-  - [ ] Failing a second time leaves it for a handler.
-  - [ ] A model that stops without deciding counts as a failure.
-  - [ ] A model that raises once and then answers ends with the claim decided, because the retry rides it out. The retry's wait is set to zero in tests.
-  - [ ] A tool whose backend call fails to connect once is retried and the claim is decided.
-  - [ ] A model that never stops calling tools is stopped at the step limit and the claim is released.
-  - [ ] A run that fails after recording its decision keeps the decision and is not released.
-- [ ] A walkthrough with curl: start CLM-1003 and release it, and `jq '.status, .failures'` prints `"waiting"` and `1`. Start and release it again, and it prints `"left_for_handler"` and `2`. Its steps show both errors. Releasing a decided claim returns 409. `uv run -m backend.seed` resets it.
-- [ ] A live check that costs nothing: `MODEL_NAME=no-such/model uv run -m agent CLM-1001` prints a `failed` line ending `waiting`, with no traceback. Running it again prints one ending `left_for_handler`.
-- [ ] Vitest and end-to-end: a claim released twice through the API shows "Left for a handler" in the queue and on its page, with both errors in its steps, without a reload.
-- [ ] In the browser with the Playwright MCP server: the new chip and the error steps look right in light and dark mode.
-- [ ] `npm run check` passes.
+- [x] Backend tests pass: a release moves the claim back to `waiting` with `failures` 1 and an error step; a second release leaves it for a handler; a waiting, decided or sign-off claim can't be released (409); an unknown claim returns 404; a claim left for a handler can't be started.
+- [x] Agent tests pass on stub models:
+  - [x] A model that raises puts the claim back in the queue, records the error step and returns `CLM-1003  failed: ...  waiting`.
+  - [x] Failing a second time leaves it for a handler.
+  - [x] A model that stops without deciding counts as a failure.
+  - [x] A model that raises once and then answers ends with the claim decided, because the retry rides it out. The retry's wait is set to zero in tests.
+  - [x] A tool whose backend call fails to connect once is retried and the claim is decided.
+  - [x] A model that never stops calling tools is stopped at the step limit and the claim is released.
+  - [x] A run that fails after recording its decision keeps the decision and is not released.
+- [x] A walkthrough with curl: start CLM-1003 and release it, and `jq '.status, .failures'` prints `"waiting"` and `1`. Start and release it again, and it prints `"left_for_handler"` and `2`. Its steps show both errors. Releasing a decided claim returns 409. `uv run -m backend.seed` resets it.
+- [x] A live check that costs nothing: `MODEL_NAME=no-such/model uv run -m agent CLM-1001` prints a `failed` line ending `waiting`, with no traceback. Running it again prints one ending `left_for_handler`.
+- [x] Vitest and end-to-end: a claim released twice through the API shows "Left for a handler" in the queue and on its page, with both errors in its steps, without a reload.
+- [x] In the browser with the Playwright MCP server: the new chip and the error steps look right in light and dark mode.
+- [x] `npm run check` passes.
 
 ## Phase 3: The run and its to-do list
 
@@ -241,3 +241,5 @@ Each claim prints its line as it finishes, and a run prints its summary at the e
 
 - **Phase 1, the live run on CLM-1020:** on `deepseek/deepseek-v4.1-flash` the agent found the wild animals note in manual section 7, approved $240.00 (First plan, $500 per-item limit, no deductible, the guide's letter accepted as evidence) and paid it, in about 16 seconds. It read 13 sections, more than it needed; the instructions get tightened on the Phase 5 run.
 - **The decision panel's "Policy wording" label is now "Rests on"**, because a decision can rest on sections of the manual as well as the wording.
+- **A flaky test from Phase 1, fixed in Phase 2.** The scripted run reads two sections in parallel, so the reads are recorded in the order they finish. The test now compares them as a set.
+- **Phase 2, the live check on an unknown model:** both runs printed a `failed` line with no traceback, first ending `waiting` and then `left_for_handler`. OpenRouter's error text includes the account's user id, so it appears in the error step on the claim. A reseed clears it.

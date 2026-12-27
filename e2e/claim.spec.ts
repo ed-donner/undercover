@@ -63,6 +63,36 @@ test("the claim page shows what the agent read", async ({ page, request }) => {
   ]);
 });
 
+test("a claim that fails twice is left for a handler", async ({
+  page,
+  request,
+}) => {
+  await page.goto("/#/claims/CLM-1008");
+  for (const reason of [
+    "APITimeoutError: Request timed out.",
+    "Provider error",
+  ]) {
+    await post(request, "CLM-1008/start");
+    await post(request, "CLM-1008/release", { reason });
+  }
+  await expect(page.locator(".title .chip")).toHaveText("Left for a handler");
+  const steps = page.getByRole("region", { name: "The agent's steps" });
+  await expect(steps.getByRole("listitem")).toHaveText([
+    "Attempt 1 failed: APITimeoutError: Request timed out. Back in the queue.",
+    "Attempt 2 failed: Provider error. Left for a handler.",
+  ]);
+  await expect(
+    page.getByText(
+      "The agent could not decide this claim, so it is left for a handler.",
+    ),
+  ).toBeVisible();
+
+  await page.getByRole("link", { name: "Queue" }).click();
+  await expect(
+    page.getByRole("row").filter({ hasText: "CLM-1008" }),
+  ).toContainText("Left for a handler");
+});
+
 test("a handler signs off a payout over the limit", async ({
   page,
   request,

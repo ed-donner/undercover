@@ -19,6 +19,7 @@ from backend.models import (
     NewDecision,
     NewPayment,
     NewRead,
+    NewRelease,
     NewSignOff,
     NewStep,
     Payment,
@@ -32,13 +33,15 @@ from backend.seed import read, seed
 
 COMPANY = read("company.json")
 LIMIT: float = COMPANY["payout_approval_limit"]
+MAX_FAILURES = 2
 INSTRUCTIONS = Path(__file__).parent / "instructions.md"
 
 QUEUE = """
-SELECT claim_id, customer_id, status, decision, payout,
+SELECT claim_id, customer_id, status, failures, decision, payout,
     json_extract(customers.record, '$.name') AS customer_name,
     json_extract(claims.record, '$.claim_type') AS claim_type,
     json_extract(claims.record, '$.summary') AS summary,
+    json_extract(claims.record, '$.submitted_on') AS submitted_on,
     json_extract(claims.record, '$.amount_claimed') AS amount_claimed
 FROM claims JOIN customers USING (customer_id)
 ORDER BY position
@@ -97,6 +100,7 @@ def to_claim(connection: sqlite3.Connection, row: sqlite3.Row) -> Claim:
         json.loads(row["record"])
         | {
             "status": row["status"],
+            "failures": row["failures"],
             "decision": decision,
             "sign_off": sign_off,
             "payment": payment,
@@ -118,6 +122,17 @@ def require(row: sqlite3.Row, status: str) -> None:
             f"{row['claim_id']} is {row['status'].replace('_', ' ')}, "
             f"not {status.replace('_', ' ')}",
         )
+
+
+def insert_step(
+    connection: sqlite3.Connection, claim_id: str, kind: str, text: str
+) -> sqlite3.Row:
+    """Record one step on a claim and return it."""
+    return connection.execute(
+        "INSERT INTO steps (claim_id, kind, text, created_at) VALUES (?, ?, ?, ?)"
+        " RETURNING step_id, kind, text, created_at",
+        (claim_id, kind, text, db.now()),
+    ).fetchone()
 
 
 def pay(connection: sqlite3.Connection, row: sqlite3.Row, amount: float) -> None:
@@ -219,11 +234,7 @@ def add_step(claim_id: str, step: NewStep) -> Step:
     """Record one step of the agent's work on a claim."""
     with db.connect() as connection:
         one(connection, CLAIM, claim_id)
-        row = connection.execute(
-            "INSERT INTO steps (claim_id, kind, text, created_at) VALUES (?, ?, ?, ?)"
-            " RETURNING step_id, kind, text, created_at",
-            (claim_id, step.kind, step.text, db.now()),
-        ).fetchone()
+        row = insert_step(connection, claim_id, step.kind, step.text)
     return Step.model_validate(dict(row))
 
 
@@ -239,6 +250,28 @@ def read_section(claim_id: str, wanted: NewRead) -> Section:
             (claim_id, section.document, section.section, section.title, db.now()),
         )
     return section
+
+
+@app.post("/api/claims/{claim_id}/release", operation_id="release_claim")
+def release_claim(claim_id: str, release: NewRelease) -> Claim:
+    """Send a failed claim back to the queue, or to a handler after two failures."""
+    with db.connect() as connection:
+        row = one(connection, CLAIM, claim_id)
+        require(row, "in_progress")
+        failures = row["failures"] + 1
+        left = failures >= MAX_FAILURES
+        connection.execute(
+            "UPDATE claims SET status = ?, failures = ? WHERE claim_id = ?",
+            ("left_for_handler" if left else "waiting", failures, claim_id),
+        )
+        outcome = "Left for a handler." if left else "Back in the queue."
+        insert_step(
+            connection,
+            claim_id,
+            "error",
+            f"Attempt {failures} failed: {release.reason.rstrip('.')}. {outcome}",
+        )
+    return get_claim(claim_id)
 
 
 @app.post("/api/claims/{claim_id}/decision", operation_id="decide_claim")

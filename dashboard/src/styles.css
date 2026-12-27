@@ -163,6 +163,11 @@ main {
   color: #ffffff;
 }
 
+.status-left_for_handler {
+  background: var(--rust-crimson);
+  color: #ffffff;
+}
+
 .counts {
   display: flex;
   flex-wrap: wrap;
@@ -363,6 +368,12 @@ button:disabled {
 .steps .message {
   margin: 0;
   white-space: pre-wrap;
+}
+
+.steps .alert {
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: 10px;
 }
 
 .instructions {
