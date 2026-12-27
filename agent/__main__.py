@@ -1,9 +1,11 @@
 """Work the claims queue from the command line: uv run -m agent [--max N | CLAIM_ID]."""
 
 import argparse
+import sys
 
-from agent.main import work
-from agent.queue import run_queue, waiting
+from dotenv import load_dotenv
+
+from agent import api, claims
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -22,14 +24,18 @@ def main(argv: list[str] | None = None) -> None:
     if args.max is not None and args.max < 1:
         parser.error("--max must be at least 1")
     if args.claim_id:
-        print(work(args.claim_id), flush=True)
+        try:
+            print(claims.work(args.claim_id), flush=True)
+        except api.ApiError as refusal:
+            sys.exit(str(refusal))
         return
-    count = len(waiting())
+    count = len(api.waiting_claims())
     if count == 0:
         print("No claims are waiting.")
         return
-    print(f"\n{run_queue(args.max or count)}")
+    print(f"\n{claims.run_queue(args.max or count)}")
 
 
 if __name__ == "__main__":
+    load_dotenv(override=True)
     main()

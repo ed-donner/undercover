@@ -1,15 +1,7 @@
 import pytest
-from fastapi.testclient import TestClient
 
 from agent import __main__ as cli
-from agent import main, tools
-from backend.main import app
-
-
-@pytest.fixture
-def backend(client, monkeypatch):
-    monkeypatch.setattr(tools, "backend", lambda: TestClient(app))
-    return client
+from agent import api, claims
 
 
 @pytest.fixture
@@ -21,7 +13,7 @@ def runs(backend, monkeypatch):
         caps.append(max_claims)
         return "Worked the claims."
 
-    monkeypatch.setattr(cli, "run_queue", run_queue)
+    monkeypatch.setattr(claims, "run_queue", run_queue)
     return caps
 
 
@@ -30,7 +22,7 @@ def worked(backend, monkeypatch):
     """Stand in for the claim agent: each run approves the claim for $1,150.00."""
     claim_ids = []
 
-    def run(claim_id, thread_id, llm=None):
+    def run_claim_agent(claim_id, thread_id, llm=None):
         claim_ids.append(claim_id)
         backend.post(
             f"/api/claims/{claim_id}/decision",
@@ -42,7 +34,7 @@ def worked(backend, monkeypatch):
             },
         )
 
-    monkeypatch.setattr(main, "run", run)
+    monkeypatch.setattr(claims, "run_claim_agent", run_claim_agent)
     return claim_ids
 
 
@@ -69,15 +61,23 @@ def test_works_one_claim_with_no_run(backend, runs, worked, capsys):
 
 
 def test_says_when_one_claim_has_no_decision(backend, monkeypatch, capsys):
-    monkeypatch.setattr(main, "run", lambda claim_id, thread_id, llm=None: None)
+    monkeypatch.setattr(claims, "run_claim_agent", lambda *args: None)
     cli.main(["CLM-1003"])
     assert capsys.readouterr().out == (
         "CLM-1003  failed: The agent finished without recording a decision.  waiting\n"
     )
 
 
-def test_starts_no_run_when_nothing_is_waiting(backend, runs, monkeypatch, capsys):
-    monkeypatch.setattr(cli, "waiting", list)
+def test_says_why_one_claim_cannot_be_started(backend, worked):
+    backend.post("/api/claims/CLM-1001/start")
+    with pytest.raises(SystemExit) as stopped:
+        cli.main(["CLM-1001"])
+    assert stopped.value.code == "CLM-1001 is in progress, not waiting"
+    assert worked == []
+
+
+def test_starts_no_run_when_nothing_is_waiting(runs, monkeypatch, capsys):
+    monkeypatch.setattr(api, "waiting_claims", list)
     cli.main(["--max", "5"])
     assert runs == []
     assert capsys.readouterr().out == "No claims are waiting.\n"
