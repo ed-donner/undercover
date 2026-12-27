@@ -255,3 +255,15 @@ Each claim prints its line as it finishes, and a run prints its summary at the e
   - CLM-1011, lost bag: approved, $1,150.00, waiting for sign-off. Pairs and sets applied: the suit and the camera with its lens count as one item each, capped at $300, and the four shirts count separately, for $1,550. Then the carrier's $350 and the $50 deductible come off.
   - CLM-1018, bag snatched: referred with a document request for proof of value for the $420 jacket, bought for cash with no receipt (manual section 5). A snatch is never unattended, and the police report was made within the hour.
   - CLM-1010, dental treatment: declined under the general exclusion for losses while impaired by alcohol (wording section 9), which the clinical notes support.
+
+## After the build
+
+A code review after Phase 5 found the agent's code badly organized: backend URLs written out in three modules, two ways to call the backend, the queue agent reaching into the claim agent's module for the model and the retries, its tools built as closures, and both sets of instructions written as step-by-step scripts. The notes above describe the code as it was built. `docs/STATUS.md` describes it as it is now:
+
+- The agent is four modules: `api.py`, `harness.py`, `tools.py` with `context_schema` and `ToolRuntime`, and `claims.py`.
+- The backend has a router for each part of its API.
+- The instructions give a goal and rules.
+
+`docs/CODE_STANDARDS.md` and `docs/PROCESS.md` gained the rules and the review step that would have caught it.
+
+After the restructure, a live run capped at five claims, on a reseeded database, worked CLM-1001 to CLM-1005 in about 80 seconds. All five were approved: CLM-1001 for $420.00, CLM-1002 for $580.00, CLM-1004 for $186.00 and CLM-1005 for $243.00 (a passport eaten by a giraffe, under the manual's note on wild animals) were paid, and CLM-1003 for $3,750.00 (a fractured wrist, $3,800 less the $50 deductible) waits for sign-off. A spot check against the wording and the manual found all five right. Without the script, the claim agent read 8 to 15 sections a claim, about 12 on average, against 6 to 9 with it.
