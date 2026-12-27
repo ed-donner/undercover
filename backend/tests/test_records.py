@@ -2,8 +2,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend import db
+from backend.data import read
 from backend.main import app
-from backend.seed import read, seed
+from backend.seed import seed
 
 
 def test_seed_says_what_it_loaded(client):

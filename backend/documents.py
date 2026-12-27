@@ -4,10 +4,9 @@ import re
 
 from fastapi import APIRouter, HTTPException
 
+from backend.data import COMPANY, DATA
 from backend.models import Contents, DocumentName, Section, SectionSummary
-from backend.seed import DATA, read
 
-COMPANY = read("company.json")
 NAMES: dict[DocumentName, str] = {
     "policy_wording": "Policy wording",
     "claims_manual": "Claims manual",
@@ -19,7 +18,7 @@ VERSIONS: dict[DocumentName, str] = {
 HEADING = re.compile(r"^## (\d+)\. (.+)$", re.MULTILINE)
 TOPIC = re.compile(r"^\*\*([^*]+?)\.?\*\*", re.MULTILINE)
 
-router = APIRouter()
+router = APIRouter(prefix="/documents")
 
 
 def split(text: str) -> dict[int, tuple[str, str]]:
@@ -56,7 +55,7 @@ def section(document: DocumentName, number: int) -> Section:
     )
 
 
-@router.get("/api/documents/{document}", operation_id="get_contents")
+@router.get("/{document}", operation_id="get_contents")
 def get_contents(document: DocumentName) -> Contents:
     """List the sections of the policy wording or the claims manual and their topics."""
     return Contents(

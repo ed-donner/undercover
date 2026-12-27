@@ -1,17 +1,9 @@
 """Rebuild the database from UnderCover's records in data/."""
 
 import json
-from pathlib import Path
-from typing import Any
 
 from backend import db
-
-DATA = Path(__file__).parent.parent / "data"
-
-
-def read(name: str) -> Any:
-    """Return the parsed JSON file of that name in data/."""
-    return json.loads((DATA / name).read_text(encoding="utf-8"))
+from backend.data import read
 
 
 def seed() -> str:

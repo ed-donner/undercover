@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException
 from backend import db
 from backend.models import NewRun, NewSummary, NewTodos, Run
 
-router = APIRouter()
+router = APIRouter(prefix="/runs")
 
 
 def to_run(row: sqlite3.Row) -> Run:
@@ -27,7 +27,7 @@ def require_open(connection: sqlite3.Connection, run_id: int) -> None:
         raise HTTPException(409, f"Run {run_id} is finished")
 
 
-@router.post("/api/runs", operation_id="start_run")
+@router.post("", operation_id="start_run")
 def start_run(run: NewRun) -> Run:
     """Start a run of the agent over the queue, capped at a number of claims."""
     with db.connect() as connection:
@@ -39,7 +39,7 @@ def start_run(run: NewRun) -> Run:
     return to_run(row)
 
 
-@router.get("/api/runs/current", operation_id="get_current_run")
+@router.get("/current", operation_id="get_current_run")
 def get_current_run() -> Run | None:
     """Get the latest run with its to-do list and summary, or null before the first."""
     with db.connect() as connection:
@@ -49,7 +49,7 @@ def get_current_run() -> Run | None:
     return to_run(row) if row else None
 
 
-@router.put("/api/runs/{run_id}/todos", operation_id="update_todos")
+@router.put("/{run_id}/todos", operation_id="update_todos")
 def update_todos(run_id: int, todos: NewTodos) -> Run:
     """Replace the to-do list of a run that has not finished."""
     with db.connect() as connection:
@@ -61,7 +61,7 @@ def update_todos(run_id: int, todos: NewTodos) -> Run:
     return to_run(row)
 
 
-@router.post("/api/runs/{run_id}/finish", operation_id="finish_run")
+@router.post("/{run_id}/finish", operation_id="finish_run")
 def finish_run(run_id: int, finish: NewSummary) -> Run:
     """Finish a run with its summary for the handlers."""
     with db.connect() as connection:

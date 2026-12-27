@@ -1,11 +1,14 @@
 """The UnderCover database, in SQLite."""
 
+import json
 import os
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
+
+from fastapi import HTTPException
 
 SCHEMA = """
 DROP TABLE IF EXISTS runs;
@@ -82,3 +85,16 @@ def connect() -> Iterator[sqlite3.Connection]:
 def now() -> str:
     """Return the current UTC time as an ISO 8601 string."""
     return datetime.now(UTC).isoformat(timespec="seconds")
+
+
+def one(connection: sqlite3.Connection, query: str, key: str) -> sqlite3.Row:
+    """Return the row the query finds for the key, or answer 404."""
+    row = connection.execute(query, (key,)).fetchone()
+    if row is None:
+        raise HTTPException(404, f"{key} not found")
+    return row
+
+
+def record(connection: sqlite3.Connection, query: str, key: str) -> dict[str, object]:
+    """Return the JSON record the query finds for the key, or answer 404."""
+    return json.loads(one(connection, query, key)["record"])
