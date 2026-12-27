@@ -2,6 +2,7 @@ import { type ClaimSummary, listClaims, type Status } from "./api";
 import { DecisionChip, StatusChip } from "./Chips";
 import { label, money, STATUSES } from "./format";
 import { Loaded } from "./Loaded";
+import { RunPanel } from "./RunPanel";
 import { usePolling } from "./usePolling";
 
 const statuses = Object.keys(STATUSES) as Status[];
@@ -9,16 +10,19 @@ const statuses = Object.keys(STATUSES) as Status[];
 export function QueuePage() {
   const queue = usePolling(listClaims);
   return (
-    <Loaded state={queue} what="the queue">
-      {(claims) => <Queue claims={claims} />}
-    </Loaded>
+    <>
+      <h1>Claims queue</h1>
+      <RunPanel />
+      <Loaded state={queue} what="the queue">
+        {(claims) => <Queue claims={claims} />}
+      </Loaded>
+    </>
   );
 }
 
 function Queue({ claims }: Readonly<{ claims: ClaimSummary[] }>) {
   return (
     <>
-      <h1>Claims queue</h1>
       <ul className="counts" aria-label="Claims by status">
         {statuses.map((status) => (
           <li key={status} className="panel">

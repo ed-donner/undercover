@@ -9,8 +9,10 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+const NO_RUN = { "GET /api/runs/current": null };
+
 it("lists the claims in queue order with their status and decision", async () => {
-  stubApi({ "GET /api/claims": QUEUE });
+  stubApi({ "GET /api/claims": QUEUE, ...NO_RUN });
   render(<QueuePage />);
   await screen.findByRole("heading", { name: "Claims queue" });
 
@@ -37,7 +39,7 @@ it("lists the claims in queue order with their status and decision", async () =>
 });
 
 it("counts the claims in each status", async () => {
-  stubApi({ "GET /api/claims": [...QUEUE, QUEUE[0]] });
+  stubApi({ "GET /api/claims": [...QUEUE, QUEUE[0]], ...NO_RUN });
   render(<QueuePage />);
   const counts = await screen.findByRole("list", { name: "Claims by status" });
   expect(
@@ -55,12 +57,14 @@ it("counts the claims in each status", async () => {
 
 it("refreshes every two seconds", async () => {
   vi.useFakeTimers();
-  const fetchMock = stubApi({ "GET /api/claims": QUEUE });
+  const fetchMock = stubApi({ "GET /api/claims": QUEUE, ...NO_RUN });
+  const queueCalls = () =>
+    fetchMock.mock.calls.filter(([path]) => path === "/api/claims").length;
   render(<QueuePage />);
   await act(() => vi.advanceTimersByTimeAsync(0));
-  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(queueCalls()).toBe(1);
   await act(() => vi.advanceTimersByTimeAsync(2000));
-  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(queueCalls()).toBe(2);
 });
 
 it("says when the queue cannot be loaded", async () => {
@@ -69,6 +73,7 @@ it("says when the queue cannot be loaded", async () => {
       { detail: "Server error" },
       { status: 500 },
     ),
+    ...NO_RUN,
   });
   render(<QueuePage />);
   expect((await screen.findByRole("alert")).textContent).toBe(
@@ -76,8 +81,17 @@ it("says when the queue cannot be loaded", async () => {
   );
 });
 
+it("shows the agent's run above the queue", async () => {
+  stubApi({ "GET /api/claims": QUEUE, ...NO_RUN });
+  render(<QueuePage />);
+  const run = await screen.findByRole("region", { name: "The agent's run" });
+  expect(
+    await within(run).findByText("The agent has not run yet."),
+  ).toBeDefined();
+});
+
 it("shows that it is loading", () => {
-  stubApi({ "GET /api/claims": QUEUE });
+  stubApi({ "GET /api/claims": QUEUE, ...NO_RUN });
   render(<QueuePage />);
   expect(screen.getByText("Loading the queue…")).toBeDefined();
 });

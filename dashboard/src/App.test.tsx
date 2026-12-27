@@ -10,7 +10,7 @@ afterEach(() => {
 });
 
 it("opens on the queue", async () => {
-  stubApi({ "GET /api/claims": QUEUE });
+  stubApi({ "GET /api/claims": QUEUE, "GET /api/runs/current": null });
   render(<App />);
   expect(
     await screen.findByRole("heading", { name: "Claims queue" }),
@@ -23,6 +23,7 @@ it("opens on the queue", async () => {
 it("follows the address to a claim and back to the queue", async () => {
   stubApi({
     "GET /api/claims": QUEUE,
+    "GET /api/runs/current": null,
     ...claimRoutes({ ...CLAIM, claim_id: "CLM-1002" }),
   });
   window.location.hash = "#/claims/CLM-1002";

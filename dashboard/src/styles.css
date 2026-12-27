@@ -141,19 +141,22 @@ main {
 }
 
 .status-decided,
-.decision-approve {
+.decision-approve,
+.todo-done {
   background: var(--pine-green);
   color: #ffffff;
 }
 
 .status-waiting,
-.decision-refer {
+.decision-refer,
+.todo-to_do {
   background: var(--sand-tan);
   color: var(--navy-ink);
 }
 
 .status-in_progress,
-.decision-decline {
+.decision-decline,
+.todo-in_progress {
   background: var(--steel-navy);
   color: #ffffff;
 }
@@ -163,7 +166,8 @@ main {
   color: #ffffff;
 }
 
-.status-left_for_handler {
+.status-left_for_handler,
+.todo-left_for_handler {
   background: var(--rust-crimson);
   color: #ffffff;
 }
@@ -386,4 +390,41 @@ button:disabled {
   gap: 6px;
   margin: 0;
   padding-left: 28px;
+}
+
+.run {
+  margin-bottom: 20px;
+}
+
+.todos {
+  columns: 3 300px;
+  column-gap: 32px;
+  margin: 16px 0 0;
+  padding-left: 28px;
+}
+
+.todos li {
+  break-inside: avoid;
+  padding: 3px 0;
+}
+
+.todos .chip {
+  margin-right: 8px;
+}
+
+.run-summary {
+  margin-top: 20px;
+  padding: 16px 20px;
+  border-radius: 12px;
+  background: var(--stripe);
+}
+
+.run-summary h3 {
+  font-size: 1rem;
+  margin: 0 0 8px;
+}
+
+.run-summary p {
+  margin: 0;
+  white-space: pre-wrap;
 }

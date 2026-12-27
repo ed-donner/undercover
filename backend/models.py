@@ -1,8 +1,8 @@
 """The shapes of the backend API's inputs and outputs."""
 
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, model_validator
+from pydantic import BaseModel, Field, model_validator
 
 Status = Literal[
     "waiting", "in_progress", "waiting_for_sign_off", "decided", "left_for_handler"
@@ -10,6 +10,7 @@ Status = Literal[
 DecisionKind = Literal["approve", "decline", "refer"]
 StepKind = Literal["message", "tool_call", "tool_result", "error"]
 DocumentName = Literal["policy_wording", "claims_manual"]
+TodoStatus = Literal["to_do", "in_progress", "done", "left_for_handler"]
 
 
 class NewDecision(BaseModel):
@@ -79,6 +80,31 @@ class SignOff(BaseModel):
 class Payment(BaseModel):
     amount: float
     paid_at: str
+
+
+class Todo(BaseModel):
+    content: str
+    status: TodoStatus
+
+
+class NewRun(BaseModel):
+    max_claims: Annotated[int, Field(ge=1)]
+
+
+class NewTodos(BaseModel):
+    todos: list[Todo]
+
+
+class NewSummary(BaseModel):
+    summary: str
+
+
+class Run(NewRun):
+    run_id: int
+    todos: list[Todo]
+    summary: str | None
+    started_at: str
+    finished_at: str | None
 
 
 class NewRead(BaseModel):

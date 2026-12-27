@@ -7,6 +7,7 @@ export type Status =
 export type DecisionKind = "approve" | "decline" | "refer";
 export type StepKind = "message" | "tool_call" | "tool_result" | "error";
 export type DocumentName = "policy_wording" | "claims_manual";
+export type TodoStatus = "to_do" | "in_progress" | "done" | "left_for_handler";
 
 export interface ClaimSummary {
   claim_id: string;
@@ -123,6 +124,20 @@ export interface Handler {
   can_approve_over_limit: boolean;
 }
 
+export interface Todo {
+  content: string;
+  status: TodoStatus;
+}
+
+export interface Run {
+  run_id: number;
+  max_claims: number;
+  todos: Todo[];
+  summary: string | null;
+  started_at: string;
+  finished_at: string | null;
+}
+
 export interface Step {
   step_id: number;
   kind: StepKind;
@@ -151,6 +166,7 @@ export const getPolicy = (id: string) => request<Policy>(`/api/policies/${id}`);
 export const getClaimHistory = (id: string) =>
   request<ClaimHistory>(`/api/customers/${id}/history`);
 export const listHandlers = () => request<Handler[]>("/api/handlers");
+export const getCurrentRun = () => request<Run | null>("/api/runs/current");
 export const getInstructions = () =>
   request<{ text: string }>("/api/instructions");
 export const signOffClaim = (id: string, handlerId: string) =>

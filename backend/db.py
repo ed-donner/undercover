@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 SCHEMA = """
+DROP TABLE IF EXISTS runs;
 DROP TABLE IF EXISTS reads;
 DROP TABLE IF EXISTS steps;
 DROP TABLE IF EXISTS claims;
@@ -49,6 +50,14 @@ CREATE TABLE reads (
     section INTEGER NOT NULL,
     title TEXT NOT NULL,
     read_at TEXT NOT NULL
+);
+CREATE TABLE runs (
+    run_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    max_claims INTEGER NOT NULL,
+    todos TEXT NOT NULL,
+    summary TEXT,
+    started_at TEXT NOT NULL,
+    finished_at TEXT
 );
 """
 

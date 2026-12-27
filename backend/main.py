@@ -8,7 +8,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 
-from backend import db, documents
+from backend import db, documents, runs
 from backend.models import (
     Claim,
     ClaimHistory,
@@ -62,6 +62,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="UnderCover", lifespan=lifespan)
 app.include_router(documents.router)
+app.include_router(runs.router)
 
 
 def one(connection: sqlite3.Connection, query: str, key: str) -> sqlite3.Row:

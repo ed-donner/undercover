@@ -166,12 +166,12 @@ Each claim prints its line as it finishes, and a run prints its summary at the e
 
 **Success criteria**
 
-- [ ] Backend tests pass for each operation and each rule above, and for `get_current_run` returning the latest run, or null before the first.
-- [ ] A walkthrough with curl: `POST /api/runs` with `{"max_claims": 5}` returns a run with no to-do items. A `PUT` of two items comes back from `/api/runs/current`. Finishing with a summary sets `finished_at`. A second finish returns 409.
-- [ ] Vitest: the panel renders the to-do items with their status labels, the progress count, the summary once finished and the empty state, and it updates on its interval.
-- [ ] End to end: a run started through the API appears on the queue page. Its to-do items move from To do to In progress to Done without a reload, and the summary appears when it finishes.
-- [ ] In the browser with the Playwright MCP server: the panel looks right in light and dark mode, and the console shows no errors.
-- [ ] `npm run check` passes.
+- [x] Backend tests pass for each operation and each rule above, and for `get_current_run` returning the latest run, or null before the first.
+- [x] A walkthrough with curl: `POST /api/runs` with `{"max_claims": 5}` returns a run with no to-do items. A `PUT` of two items comes back from `/api/runs/current`. Finishing with a summary sets `finished_at`. A second finish returns 409.
+- [x] Vitest: the panel renders the to-do items with their status labels, the progress count, the summary once finished and the empty state, and it updates on its interval.
+- [x] End to end: a run started through the API appears on the queue page. Its to-do items move from To do to In progress to Done without a reload, and the summary appears when it finishes.
+- [x] In the browser with the Playwright MCP server: the panel looks right in light and dark mode, and the console shows no errors.
+- [x] `npm run check` passes.
 
 ## Phase 4: The queue agent and a fresh subagent for each claim
 
@@ -243,3 +243,4 @@ Each claim prints its line as it finishes, and a run prints its summary at the e
 - **The decision panel's "Policy wording" label is now "Rests on"**, because a decision can rest on sections of the manual as well as the wording.
 - **A flaky test from Phase 1, fixed in Phase 2.** The scripted run reads two sections in parallel, so the reads are recorded in the order they finish. The test now compares them as a set.
 - **Phase 2, the live check on an unknown model:** both runs printed a `failed` line with no traceback, first ending `waiting` and then `left_for_handler`. OpenRouter's error text includes the account's user id, so it appears in the error step on the claim. A reseed clears it.
+- **Phase 3, the to-do list wraps into columns** on a wide screen, so a run of 25 claims doesn't push the queue far down the page.
