@@ -107,6 +107,22 @@ export const CLAIM: Claim = {
   },
   sign_off: null,
   payment: { amount: 340, paid_at: "2026-12-20T10:00:05+00:00" },
+  reads: [
+    {
+      read_id: 1,
+      document: "policy_wording",
+      section: 3,
+      title: "Trip Delay",
+      read_at: "2026-12-20T10:00:02+00:00",
+    },
+    {
+      read_id: 2,
+      document: "claims_manual",
+      section: 10,
+      title: "Meals without receipts",
+      read_at: "2026-12-20T10:00:03+00:00",
+    },
+  ],
 };
 
 export const POLICY: Policy = {

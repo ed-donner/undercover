@@ -92,6 +92,24 @@ it("shows the agent's steps with results folded away", async () => {
   expect(items[1]?.querySelector("details")?.open).toBe(false);
 });
 
+it("lists the sections the agent read, in order", async () => {
+  await open(CLAIM);
+  const reads = section("What the agent read");
+  expect(
+    reads.getAllByRole("listitem").map((item) => item.textContent),
+  ).toEqual([
+    "Policy wording, section 3: Trip Delay",
+    "Claims manual, section 10: Meals without receipts",
+  ]);
+});
+
+it("says when the agent has read nothing yet", async () => {
+  await open({ ...CLAIM, reads: [] });
+  expect(
+    section("What the agent read").getByText("Nothing read yet."),
+  ).toBeDefined();
+});
+
 it.each([
   ["waiting", "The agent has not started this claim yet."],
   ["in_progress", "The agent is working on this claim."],

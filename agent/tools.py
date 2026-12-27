@@ -40,10 +40,23 @@ def get_claim_history(customer_id: str) -> str:
     return api("GET", f"/api/customers/{customer_id}/history").text
 
 
+Document = Literal["policy_wording", "claims_manual"]
+
+
 @tool
-def get_policy_wording() -> str:
-    """Get the policy wording, the contract that every decision rests on."""
-    return api("GET", "/api/policy-wording").text
+def get_contents(document: Document) -> str:
+    """List the sections of the wording or the manual, with the topics in each."""
+    return api("GET", f"/api/documents/{document}").text
+
+
+@tool
+def read_section(claim_id: str, document: Document, section: int) -> str:
+    """Read one section of the policy wording or the claims manual for a claim."""
+    return api(
+        "POST",
+        f"/api/claims/{claim_id}/reads",
+        {"document": document, "section": section},
+    ).text
 
 
 @tool
@@ -77,7 +90,8 @@ TOOLS = [
     get_claim,
     get_policy,
     get_claim_history,
-    get_policy_wording,
+    get_contents,
+    read_section,
     decide_claim,
     pay_claim,
 ]

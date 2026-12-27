@@ -8,7 +8,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 
-from backend import db
+from backend import db, documents
 from backend.models import (
     Claim,
     ClaimHistory,
@@ -18,15 +18,17 @@ from backend.models import (
     Instructions,
     NewDecision,
     NewPayment,
+    NewRead,
     NewSignOff,
     NewStep,
     Payment,
     Policy,
-    PolicyWording,
+    Read,
+    Section,
     SignOff,
     Step,
 )
-from backend.seed import DATA, read, seed
+from backend.seed import read, seed
 
 COMPANY = read("company.json")
 LIMIT: float = COMPANY["payout_approval_limit"]
@@ -56,6 +58,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title="UnderCover", lifespan=lifespan)
+app.include_router(documents.router)
 
 
 def one(connection: sqlite3.Connection, query: str, key: str) -> sqlite3.Row:
@@ -85,6 +88,11 @@ def to_claim(connection: sqlite3.Connection, row: sqlite3.Row) -> Claim:
         )
     if row["paid_at"]:
         payment = Payment(amount=row["paid_amount"], paid_at=row["paid_at"])
+    reads = connection.execute(
+        "SELECT read_id, document, section, title, read_at FROM reads"
+        " WHERE claim_id = ? ORDER BY read_id",
+        (row["claim_id"],),
+    ).fetchall()
     return Claim.model_validate(
         json.loads(row["record"])
         | {
@@ -92,6 +100,7 @@ def to_claim(connection: sqlite3.Connection, row: sqlite3.Row) -> Claim:
             "decision": decision,
             "sign_off": sign_off,
             "payment": payment,
+            "reads": [Read.model_validate(dict(read)) for read in reads],
         }
     )
 
@@ -167,15 +176,6 @@ def get_claim_history(customer_id: str) -> ClaimHistory:
         return ClaimHistory.model_validate(record(connection, CUSTOMER, customer_id))
 
 
-@app.get("/api/policy-wording", operation_id="get_policy_wording")
-def get_policy_wording() -> PolicyWording:
-    """Get the policy wording that decisions follow, with its version."""
-    return PolicyWording(
-        version=COMPANY["policy_wording_version"],
-        text=(DATA / "policy_wording.md").read_text(encoding="utf-8"),
-    )
-
-
 @app.get("/api/handlers", operation_id="list_handlers")
 def list_handlers() -> list[Handler]:
     """List the claims handlers."""
@@ -225,6 +225,20 @@ def add_step(claim_id: str, step: NewStep) -> Step:
             (claim_id, step.kind, step.text, db.now()),
         ).fetchone()
     return Step.model_validate(dict(row))
+
+
+@app.post("/api/claims/{claim_id}/reads", operation_id="read_section")
+def read_section(claim_id: str, wanted: NewRead) -> Section:
+    """Read a section of the wording or the manual for a claim, and record the read."""
+    with db.connect() as connection:
+        one(connection, CLAIM, claim_id)
+        section = documents.section(wanted.document, wanted.section)
+        connection.execute(
+            "INSERT INTO reads (claim_id, document, section, title, read_at)"
+            " VALUES (?, ?, ?, ?, ?)",
+            (claim_id, section.document, section.section, section.title, db.now()),
+        )
+    return section
 
 
 @app.post("/api/claims/{claim_id}/decision", operation_id="decide_claim")

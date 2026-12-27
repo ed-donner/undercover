@@ -37,7 +37,7 @@ export function DecisionPanel({
       </div>
       <p>{decision.reason}</p>
       <dl className="facts">
-        <dt>Policy wording</dt>
+        <dt>Rests on</dt>
         <dd>{decision.policy_section}</dd>
         <dt>Decided</dt>
         <dd>{when(decision.decided_at)}</dd>

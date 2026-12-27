@@ -1,4 +1,4 @@
-import type { DecisionKind, Status } from "./api";
+import type { DecisionKind, DocumentName, Status } from "./api";
 
 const dollars = new Intl.NumberFormat("en-US", {
   style: "currency",
@@ -18,6 +18,11 @@ export const DECISIONS: Record<DecisionKind, string> = {
   approve: "Approved",
   decline: "Declined",
   refer: "Referred",
+};
+
+export const DOCUMENTS: Record<DocumentName, string> = {
+  policy_wording: "Policy wording",
+  claims_manual: "Claims manual",
 };
 
 export function label(code: string): string {

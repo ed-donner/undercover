@@ -12,6 +12,7 @@ import { DecisionPanel } from "./Decision";
 import { day, label, money } from "./format";
 import { Loaded } from "./Loaded";
 import { Panel } from "./Panel";
+import { Reads } from "./Reads";
 import { Steps } from "./Steps";
 import { usePolling } from "./usePolling";
 
@@ -81,6 +82,9 @@ function ClaimView({
         <div className="column">
           <Panel title="Decision">
             <DecisionPanel claim={claim} onChange={onChange} />
+          </Panel>
+          <Panel title="What the agent read">
+            <Reads reads={claim.reads} />
           </Panel>
           <Panel title="The agent's steps">
             <Steps claimId={claim.claim_id} />

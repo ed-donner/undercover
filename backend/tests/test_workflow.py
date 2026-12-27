@@ -203,4 +203,4 @@ def test_sign_off_needs_a_handler_who_may_give_it(client):
 def test_instructions(client):
     text = client.get("/api/instructions").json()["text"]
     assert text == INSTRUCTIONS.read_text(encoding="utf-8")
-    assert text.startswith("# The UnderCover Agent")
+    assert text.startswith("# Working a claim")

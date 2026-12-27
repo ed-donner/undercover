@@ -369,3 +369,10 @@ button:disabled {
   max-width: 80ch;
   white-space: pre-wrap;
 }
+
+.reads {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-left: 28px;
+}

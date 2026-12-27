@@ -111,20 +111,20 @@ Each claim prints its line as it finishes, and a run prints its summary at the e
 
 **Success criteria**
 
-- [ ] `curl -s localhost:8000/api/documents/claims_manual | jq '.version, (.sections | length), (.sections[] | select(.section == 7) | .topics | index("Wild animals") != null)'` prints `"2026.2"`, `14` and `true`.
-- [ ] `curl -s localhost:8000/api/documents/policy_wording | jq '.version, (.sections | length), .sections[0].title'` prints `"2026.1"`, `12` and `"Your plan"`.
-- [ ] Posting `{"document": "claims_manual", "section": 10}` to `/api/claims/CLM-1022/reads` returns the title `"Meals without receipts"` and text that contains `$35 per traveler`. Afterwards `curl -s localhost:8000/api/claims/CLM-1022 | jq '.reads[0] | .document, .section, .title'` prints `"claims_manual"`, `10` and `"Meals without receipts"`.
-- [ ] Section 99 returns 404, the document `faq` returns 422, CLM-9999 returns 404 and `/api/policy-wording` returns 404.
-- [ ] Tests pass: splitting both documents, the topics of manual sections 2 and 7, reads recorded in order on the right claim, and the contract test for every new operation.
-- [ ] Agent tests pass on a stub model:
-  - [ ] A scripted run that calls `get_contents` and reads wording section 3 and manual section 10 has both reads on the claim, and both calls and results in its steps.
-  - [ ] The claim agent's tools are exactly `get_claim`, `get_policy`, `get_claim_history`, `get_contents`, `read_section`, `decide_claim` and `pay_claim`.
-  - [ ] `model()` uses `deepseek/deepseek-v4.1-flash` at low effort with a 120-second timeout by default, and `MODEL_NAME` when set.
-- [ ] `grep -rn "evals" backend agent` prints nothing.
-- [ ] Vitest: the "What the agent read" panel lists the reads, and shows "Nothing read yet." when there are none. End to end: reads posted through the API appear on the claim page without a reload.
-- [ ] Live, on a freshly seeded backend: `uv run -m agent CLM-1020` (a monkey takes the bag) prints one line. CLM-1020's `reads` include sections of both the wording and the manual, and I report whether the agent found the wild animals note in manual section 7. If the agent misses what the manual says, I fix the instructions from the manual, never from the answer key.
-- [ ] In the browser with the Playwright MCP server: the new panel looks right in light and dark mode, and the console shows no errors.
-- [ ] `npm run check` passes.
+- [x] `curl -s localhost:8000/api/documents/claims_manual | jq '.version, (.sections | length), (.sections[] | select(.section == 7) | .topics | index("Wild animals") != null)'` prints `"2026.2"`, `14` and `true`.
+- [x] `curl -s localhost:8000/api/documents/policy_wording | jq '.version, (.sections | length), .sections[0].title'` prints `"2026.1"`, `12` and `"Your plan"`.
+- [x] Posting `{"document": "claims_manual", "section": 10}` to `/api/claims/CLM-1022/reads` returns the title `"Meals without receipts"` and text that contains `$35 per traveler`. Afterwards `curl -s localhost:8000/api/claims/CLM-1022 | jq '.reads[0] | .document, .section, .title'` prints `"claims_manual"`, `10` and `"Meals without receipts"`.
+- [x] Section 99 returns 404, the document `faq` returns 422, CLM-9999 returns 404 and `/api/policy-wording` returns 404.
+- [x] Tests pass: splitting both documents, the topics of manual sections 2 and 7, reads recorded in order on the right claim, and the contract test for every new operation.
+- [x] Agent tests pass on a stub model:
+  - [x] A scripted run that calls `get_contents` and reads wording section 3 and manual section 10 has both reads on the claim, and both calls and results in its steps.
+  - [x] The claim agent's tools are exactly `get_claim`, `get_policy`, `get_claim_history`, `get_contents`, `read_section`, `decide_claim` and `pay_claim`.
+  - [x] `model()` uses `deepseek/deepseek-v4.1-flash` at low effort with a 120-second timeout by default, and `MODEL_NAME` when set.
+- [x] `grep -rn "evals" backend agent` prints nothing.
+- [x] Vitest: the "What the agent read" panel lists the reads, and shows "Nothing read yet." when there are none. End to end: reads posted through the API appear on the claim page without a reload.
+- [x] Live, on a freshly seeded backend: `uv run -m agent CLM-1020` (a monkey takes the bag) prints one line. CLM-1020's `reads` include sections of both the wording and the manual, and I report whether the agent found the wild animals note in manual section 7. If the agent misses what the manual says, I fix the instructions from the manual, never from the answer key.
+- [x] In the browser with the Playwright MCP server: the new panel looks right in light and dark mode, and the console shows no errors.
+- [x] `npm run check` passes.
 
 ## Phase 2: Failures put right
 
@@ -236,3 +236,8 @@ Each claim prints its line as it finishes, and a run prints its summary at the e
 - Earlier runs. The queue page shows the current run only.
 - The manual's rules on records and letters (sections 12 to 14): the manual's version and the calculation on each decision record, and writing to customers. The spec still rules out messages to customers.
 - Scoring the agent against `data/evals/`. Nothing opens that folder until you ask.
+
+## Notes from the build
+
+- **Phase 1, the live run on CLM-1020:** on `deepseek/deepseek-v4.1-flash` the agent found the wild animals note in manual section 7, approved $240.00 (First plan, $500 per-item limit, no deductible, the guide's letter accepted as evidence) and paid it, in about 16 seconds. It read 13 sections, more than it needed; the instructions get tightened on the Phase 5 run.
+- **The decision panel's "Policy wording" label is now "Rests on"**, because a decision can rest on sections of the manual as well as the wording.

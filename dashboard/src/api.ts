@@ -2,6 +2,7 @@ export type Status =
   "waiting" | "in_progress" | "waiting_for_sign_off" | "decided";
 export type DecisionKind = "approve" | "decline" | "refer";
 export type StepKind = "message" | "tool_call" | "tool_result";
+export type DocumentName = "policy_wording" | "claims_manual";
 
 export interface ClaimSummary {
   claim_id: string;
@@ -46,6 +47,14 @@ export interface Payment {
   paid_at: string;
 }
 
+export interface Read {
+  read_id: number;
+  document: DocumentName;
+  section: number;
+  title: string;
+  read_at: string;
+}
+
 export interface Claim {
   claim_id: string;
   policy_id: string;
@@ -63,6 +72,7 @@ export interface Claim {
   decision: Decision | null;
   sign_off: SignOff | null;
   payment: Payment | null;
+  reads: Read[];
 }
 
 export interface Policy {

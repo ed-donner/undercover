@@ -51,6 +51,7 @@ def test_get_claim(client):
     assert claim["decision"] is None
     assert claim["sign_off"] is None
     assert claim["payment"] is None
+    assert claim["reads"] == []
 
 
 def test_get_policy(client):
@@ -65,12 +66,6 @@ def test_claim_history_leaves_out_contact_details(client):
     assert set(history) == {"customer_id", "name", "previous_claims"}
     assert history["name"] == "Maya Patel"
     assert [claim["claim_id"] for claim in history["previous_claims"]] == ["CLM-0412"]
-
-
-def test_policy_wording(client):
-    wording = client.get("/api/policy-wording").json()
-    assert wording["version"] == "2026.1"
-    assert wording["text"].startswith("# UnderCover Travel Insurance: Policy Wording")
 
 
 def test_list_handlers(client):

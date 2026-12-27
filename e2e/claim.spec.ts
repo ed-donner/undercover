@@ -44,6 +44,25 @@ test("the claim page follows the agent at work", async ({ page, request }) => {
   await expect(panel.getByText("Section 4, Baggage Delay")).toBeVisible();
 });
 
+test("the claim page shows what the agent read", async ({ page, request }) => {
+  await page.goto("/#/claims/CLM-1006");
+  const reads = page.getByRole("region", { name: "What the agent read" });
+  await expect(reads.getByText("Nothing read yet.")).toBeVisible();
+
+  await post(request, "CLM-1006/reads", {
+    document: "policy_wording",
+    section: 7,
+  });
+  await post(request, "CLM-1006/reads", {
+    document: "claims_manual",
+    section: 7,
+  });
+  await expect(reads.getByRole("listitem")).toHaveText([
+    "Policy wording, section 7: Emergency Medical",
+    "Claims manual, section 7: Interpretation notes",
+  ]);
+});
+
 test("a handler signs off a payout over the limit", async ({
   page,
   request,
