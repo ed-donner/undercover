@@ -23,6 +23,7 @@ load_dotenv(override=True)
 
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 DEFAULT_MODEL = "deepseek/deepseek-v4.1-flash"
+NOT_STARTED = "not started"
 RETRY_DELAY = 1.0
 CLAIM_STEP_LIMIT = 50
 
@@ -77,7 +78,7 @@ def steps(message: BaseMessage) -> list[tuple[str, str]]:
 
 def run(claim_id: str, thread_id: str, llm: BaseChatModel | None = None) -> str:
     """Work one claim in progress to a decision, recording each step as it goes."""
-    instructions = api("GET", "/api/instructions").raise_for_status().json()["text"]
+    instructions = api("GET", "/api/instructions").raise_for_status().json()["claim"]
     agent = create_agent(
         llm or model(),
         tools=TOOLS,
@@ -109,14 +110,15 @@ def report(claim: dict) -> str:
         if decision
         else "no decision"
     )
-    return f"{claim['claim_id']}  {outcome}  {claim['status']}"
+    paid = "  paid" if claim["payment"] else ""
+    return f"{claim['claim_id']}  {outcome}  {claim['status']}{paid}"
 
 
 def work(claim_id: str, llm: BaseChatModel | None = None) -> str:
     """Work one waiting claim, put it back if it fails, and say how it ended."""
     started = api("POST", f"/api/claims/{claim_id}/start")
     if started.is_error:
-        return f"{claim_id}  not started: {started.json()['detail']}"
+        return f"{claim_id}  {NOT_STARTED}: {started.json()['detail']}"
     try:
         run(claim_id, f"{claim_id}-{uuid.uuid4().hex[:8]}", llm)
         problem = "The agent finished without recording a decision."

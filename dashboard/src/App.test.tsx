@@ -39,7 +39,12 @@ it("follows the address to a claim and back to the queue", async () => {
 });
 
 it("opens the instructions", async () => {
-  stubApi({ "GET /api/instructions": { text: "You decide claims." } });
+  stubApi({
+    "GET /api/instructions": {
+      queue: "You organize.",
+      claim: "You decide claims.",
+    },
+  });
   window.location.hash = "#/instructions";
   render(<App />);
   expect(await screen.findByText("You decide claims.")).toBeDefined();

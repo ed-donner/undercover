@@ -52,7 +52,8 @@ class Step(NewStep):
 
 
 class Instructions(BaseModel):
-    text: str
+    queue: str
+    claim: str
 
 
 class Item(BaseModel):

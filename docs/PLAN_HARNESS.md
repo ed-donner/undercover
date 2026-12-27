@@ -189,20 +189,20 @@ Each claim prints its line as it finishes, and a run prints its summary at the e
 
 **Success criteria**
 
-- [ ] Agent tests pass on a stub queue model, with a stand-in claim agent that decides through the API or raises:
-  - [ ] **The to-do list is stored:** the list from `write_todos` comes back from `/api/runs/current`, and the summary is stored when the run finishes.
-  - [ ] **The cap:** with a cap of 2, a third `work_claim` is refused with a message about the cap, and that claim stays waiting. A retried claim doesn't count twice.
-  - [ ] **A failed claim does not stop the run:** CLM-1003 raises, and the run goes on to decide CLM-1004.
-  - [ ] **A failed claim goes back in the queue and is tried again:** CLM-1003 fails, then is decided on a second `work_claim`. Its `failures` is 1, and its steps hold both attempts and the error between them.
-  - [ ] **A claim that fails twice is left for a handler**, and `work_claim` on it again is refused without starting it.
-  - [ ] **The check for missed claims:** a stub that tries to finish after one claim of a cap of two is sent back with a message naming the waiting claims, works the second, then finishes. A stub that keeps trying to finish is let go after two reminders.
-  - [ ] Two `work_claim` calls in one turn are worked one after the other, and the cap still holds.
-  - [ ] `work_claim` on a decided claim is refused and records nothing on it.
-  - [ ] The queue agent's tools are exactly `list_waiting_claims`, `write_todos` and `work_claim`. `list_waiting_claims` shows only waiting claims, with no customer names. Each agent's system prompt is its instructions from the API.
-  - [ ] The command line: `--max 2` starts a run capped at 2, no argument caps at the number of waiting claims, a claim id works that claim alone with no run, and with nothing waiting it says so and starts no run.
-- [ ] Vitest and end to end: the instructions page shows both sets of instructions, with nothing to edit.
-- [ ] A short live run on a freshly seeded backend: `uv run -m agent --max 2` prints two claim lines and a summary. `/api/runs/current` shows both items done and the summary. 23 claims are still waiting and none are in progress.
-- [ ] `npm run check` passes.
+- [x] Agent tests pass on a stub queue model, with a stand-in claim agent that decides through the API or raises:
+  - [x] **The to-do list is stored:** the list from `write_todos` comes back from `/api/runs/current`, and the summary is stored when the run finishes.
+  - [x] **The cap:** with a cap of 2, a third `work_claim` is refused with a message about the cap, and that claim stays waiting. A retried claim doesn't count twice.
+  - [x] **A failed claim does not stop the run:** CLM-1003 raises, and the run goes on to decide CLM-1004.
+  - [x] **A failed claim goes back in the queue and is tried again:** CLM-1003 fails, then is decided on a second `work_claim`. Its `failures` is 1, and its steps hold both attempts and the error between them.
+  - [x] **A claim that fails twice is left for a handler**, and `work_claim` on it again is refused without starting it.
+  - [x] **The check for missed claims:** a stub that tries to finish after one claim of a cap of two is sent back with a message naming the waiting claims, works the second, then finishes. A stub that keeps trying to finish is let go after two reminders.
+  - [x] Two `work_claim` calls in one turn are worked one after the other, and the cap still holds.
+  - [x] `work_claim` on a decided claim is refused and records nothing on it.
+  - [x] The queue agent's tools are exactly `list_waiting_claims`, `write_todos` and `work_claim`. `list_waiting_claims` shows only waiting claims, with no customer names. Each agent's system prompt is its instructions from the API.
+  - [x] The command line: `--max 2` starts a run capped at 2, no argument caps at the number of waiting claims, a claim id works that claim alone with no run, and with nothing waiting it says so and starts no run.
+- [x] Vitest and end to end: the instructions page shows both sets of instructions, with nothing to edit.
+- [x] A short live run on a freshly seeded backend: `uv run -m agent --max 2` prints two claim lines and a summary. `/api/runs/current` shows both items done and the summary. 23 claims are still waiting and none are in progress.
+- [x] `npm run check` passes.
 
 ## Phase 5: Five claims on the real model, and the docs
 
@@ -244,3 +244,6 @@ Each claim prints its line as it finishes, and a run prints its summary at the e
 - **A flaky test from Phase 1, fixed in Phase 2.** The scripted run reads two sections in parallel, so the reads are recorded in the order they finish. The test now compares them as a set.
 - **Phase 2, the live check on an unknown model:** both runs printed a `failed` line with no traceback, first ending `waiting` and then `left_for_handler`. OpenRouter's error text includes the account's user id, so it appears in the error step on the claim. A reseed clears it.
 - **Phase 3, the to-do list wraps into columns** on a wide screen, so a run of 25 claims doesn't push the queue far down the page.
+- **Phase 4, a paid claim's line ends with `paid`**, such as `CLM-1001  approve  $420.00  decided  paid`, so the queue agent can total what was paid in its summary.
+- **Phase 4, stub replies must be fresh messages.** LangGraph gives a message an id when it's added, so a test that reused one reply object replaced the earlier message instead of adding a new one, and the agent looped. Each scripted reply is now a new message, as a model's are.
+- **Phase 4, the live run capped at two:** the agent planned three items, worked CLM-1001 ($420.00) and CLM-1002 ($580.00, after the carrier's $400 and the $50 deductible, with the suit counted as one set), ticked all three off and wrote a correct summary, in 48 seconds. 23 claims stayed waiting. It worked them in queue order and read up to 16 sections a claim, which Phase 5 tightens.

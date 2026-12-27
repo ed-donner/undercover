@@ -168,7 +168,7 @@ export const getClaimHistory = (id: string) =>
 export const listHandlers = () => request<Handler[]>("/api/handlers");
 export const getCurrentRun = () => request<Run | null>("/api/runs/current");
 export const getInstructions = () =>
-  request<{ text: string }>("/api/instructions");
+  request<{ queue: string; claim: string }>("/api/instructions");
 export const signOffClaim = (id: string, handlerId: string) =>
   request<Claim>(`/api/claims/${id}/sign-off`, {
     method: "POST",

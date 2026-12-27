@@ -34,7 +34,7 @@ from backend.seed import read, seed
 COMPANY = read("company.json")
 LIMIT: float = COMPANY["payout_approval_limit"]
 MAX_FAILURES = 2
-INSTRUCTIONS = Path(__file__).parent / "instructions.md"
+INSTRUCTIONS = Path(__file__).parent / "instructions"
 
 QUEUE = """
 SELECT claim_id, customer_id, status, failures, decision, payout,
@@ -202,8 +202,11 @@ def list_handlers() -> list[Handler]:
 
 @app.get("/api/instructions", operation_id="get_instructions")
 def get_instructions() -> Instructions:
-    """Get the UnderCover Agent's instructions."""
-    return Instructions(text=INSTRUCTIONS.read_text(encoding="utf-8"))
+    """Get the agent's instructions for running the queue and for working a claim."""
+    return Instructions(
+        queue=(INSTRUCTIONS / "queue.md").read_text(encoding="utf-8"),
+        claim=(INSTRUCTIONS / "claim.md").read_text(encoding="utf-8"),
+    )
 
 
 @app.post("/api/claims/{claim_id}/start", operation_id="start_claim")

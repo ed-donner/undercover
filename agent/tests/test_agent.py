@@ -1,43 +1,11 @@
-from typing import Any
-
 import httpx
 import pytest
 from fastapi.testclient import TestClient
-from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import AIMessage, BaseMessage
-from langchain_core.outputs import ChatGeneration, ChatResult
+from langchain_core.messages import AIMessage
 
 from agent import main, tools
+from agent.tests.stub import call, script
 from backend.main import app
-
-
-class StubModel(BaseChatModel):
-    """A chat model that gives scripted replies, or raises scripted errors."""
-
-    replies: list[Any]
-    prompts: list[list[BaseMessage]] = []
-
-    @property
-    def _llm_type(self) -> str:
-        return "stub"
-
-    def bind_tools(self, tools, **kwargs):
-        return self
-
-    def _generate(self, messages, stop=None, run_manager=None, **kwargs):
-        self.prompts.append(messages)
-        reply = self.replies.pop(0)
-        if isinstance(reply, Exception):
-            raise reply
-        return ChatResult(generations=[ChatGeneration(message=reply)])
-
-
-def call(name, call_id, **args):
-    return {"name": name, "args": args, "id": call_id}
-
-
-def script(*replies):
-    return StubModel(replies=list(replies))
 
 
 @pytest.fixture(autouse=True)
@@ -113,10 +81,9 @@ def test_work_reads_decides_pays_and_records_each_step(backend):
         pay("CLM-1001", 420.0),
         AIMessage(content="Approved, $420.00 paid."),
     )
-    assert main.work("CLM-1001", stub) == "CLM-1001  approve  $420.00  decided"
+    assert main.work("CLM-1001", stub) == "CLM-1001  approve  $420.00  decided  paid"
 
     claim = backend.get("/api/claims/CLM-1001").json()
-    assert claim["status"] == "decided"
     assert claim["payment"]["amount"] == 420.0
     # Both sections are read in parallel, so they're recorded in either order.
     assert {(r["document"], r["section"]) for r in claim["reads"]} == {
@@ -179,7 +146,7 @@ def test_the_agent_follows_the_instructions_from_the_api(backend):
     main.work("CLM-1001", stub)
     system = stub.prompts[0][0]
     assert system.type == "system"
-    assert system.text == backend.get("/api/instructions").json()["text"]
+    assert system.text == backend.get("/api/instructions").json()["claim"]
 
 
 def test_work_needs_a_waiting_claim(backend):
