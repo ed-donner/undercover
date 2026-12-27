@@ -1,0 +1,10 @@
+step,model,effort,claims,right,wrong,cost_usd,seconds,cache_write_tokens,cache_read_tokens,output_tokens,guardrail_interventions
+baseline: Ed's version on Sonnet 5.5,claude-sonnet-5-5,medium,5,5,none,0.3826,37,92727,488122,10179,
+0: Haiku 5.5 on Ed's harness,claude-haiku-5-5,medium,5,4,CLM-1021,0.0364,90,127245,552998,29744,
+smoke test: local model on one claim,"qwen3.5:4b on Ollama, 64k context",none,1,0,CLM-1007,0.0,153,0,95074,3230,
+smoke test: local model on one claim with guardrail hooks,"qwen3.5:4b on Ollama, 64k context",none,1,0,CLM-1007,0.0,146,0,147515,3140,1
+smoke test: local model on one claim with guardrail hooks,"qwen3.5:4b on Ollama, 64k context",none,1,0,CLM-1007,0.0,51,0,48936,4458,1
+smoke test: local model on one claim with guardrail hooks,"qwen3.5:4b on Ollama, 64k context",none,1,0,CLM-1007,0.0,150,0,128781,3619,1
+smoke test: local model on one claim with guardrail hooks,"qwen3.5:4b on Ollama, 64k context",none,1,0,CLM-1007,0.0,128,0,164663,2922,1
+smoke test: local model on one claim with guardrail hooks,"qwen3.5:4b on Ollama, 64k context",none,1,0,CLM-1007,0.0,128,0,178845,3060,2
+1: Haiku 5.5 with guardrail hooks,claude-haiku-5-5,medium,5,5,none,0.0389,67,129981,631577,32349,2
