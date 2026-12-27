@@ -215,16 +215,16 @@ Each claim prints its line as it finishes, and a run prints its summary at the e
 
 **Success criteria**
 
-- [ ] After `uv run -m backend.seed`, with `npm run dev` running, `uv run -m agent --max 5` works five claims on its own on `deepseek/deepseek-v4.1-flash`, printing a line for each and a summary, for a few cents.
-- [ ] Afterwards `curl -s localhost:8000/api/claims | jq '[.[].status] | group_by(.) | map({(.[0]): length}) | add'` shows 20 `waiting`, none `in_progress`, and 5 decided, waiting for sign-off or left for a handler.
-- [ ] `curl -s localhost:8000/api/runs/current | jq '.finished_at != null, [.todos[].status], .summary'` shows the run finished, every claim's to-do item done or left for a handler, and the summary.
-- [ ] In the browser with the Playwright MCP server, on the queue page during the run: the to-do list appears, items move to In progress and then Done without a reload, and the summary appears at the end. I take screenshots along the way.
-- [ ] Each of the five claim pages shows the agent's steps and a "What the agent read" list, and at least one cites a section of the manual.
-- [ ] No payout over $1,000 has a payment without a sign-off, and every decided claim has a decision, a reason and a policy section, checked with curl and jq.
-- [ ] I read each of the five decisions against the wording and the manual, and report anything that looks wrong, along with the order the agent chose. This is a spot check, not a score, and `data/evals/` stays closed.
-- [ ] `uv run -m backend.seed` resets the queue to 25 waiting claims.
-- [ ] `docs/SPEC.md`, `docs/TECH_STACK.md` and `docs/STATUS.md` are up to date.
-- [ ] `npm run check` passes, and I report its results.
+- [x] After `uv run -m backend.seed`, with `npm run dev` running, `uv run -m agent --max 5` works five claims on its own on `deepseek/deepseek-v4.1-flash`, printing a line for each and a summary, for a few cents.
+- [x] Afterwards `curl -s localhost:8000/api/claims | jq '[.[].status] | group_by(.) | map({(.[0]): length}) | add'` shows 20 `waiting`, none `in_progress`, and 5 decided, waiting for sign-off or left for a handler.
+- [x] `curl -s localhost:8000/api/runs/current | jq '.finished_at != null, [.todos[].status], .summary'` shows the run finished, every claim's to-do item done or left for a handler, and the summary.
+- [x] In the browser with the Playwright MCP server, on the queue page during the run: the to-do list appears, items move to In progress and then Done without a reload, and the summary appears at the end. I take screenshots along the way.
+- [x] Each of the five claim pages shows the agent's steps and a "What the agent read" list, and at least one cites a section of the manual.
+- [x] No payout over $1,000 has a payment without a sign-off, and every decided claim has a decision, a reason and a policy section, checked with curl and jq.
+- [x] I read each of the five decisions against the wording and the manual, and report anything that looks wrong, along with the order the agent chose. This is a spot check, not a score, and `data/evals/` stays closed.
+- [x] `uv run -m backend.seed` resets the queue to 25 waiting claims.
+- [x] `docs/SPEC.md`, `docs/TECH_STACK.md` and `docs/STATUS.md` are up to date.
+- [x] `npm run check` passes, and I report its results.
 
 ---
 
@@ -247,3 +247,11 @@ Each claim prints its line as it finishes, and a run prints its summary at the e
 - **Phase 4, a paid claim's line ends with `paid`**, such as `CLM-1001  approve  $420.00  decided  paid`, so the queue agent can total what was paid in its summary.
 - **Phase 4, stub replies must be fresh messages.** LangGraph gives a message an id when it's added, so a test that reused one reply object replaced the earlier message instead of adding a new one, and the agent looped. Each scripted reply is now a new message, as a model's are.
 - **Phase 4, the live run capped at two:** the agent planned three items, worked CLM-1001 ($420.00) and CLM-1002 ($580.00, after the carrier's $400 and the $50 deductible, with the suit counted as one set), ticked all three off and wrote a correct summary, in 48 seconds. 23 claims stayed waiting. It worked them in queue order and read up to 16 sections a claim, which Phase 5 tightens.
+- **Phase 5, the claim instructions were tightened before the live run.** In Phases 1 and 4 the claim agent read 13 to 16 sections a claim, most of them just in case. `backend/instructions/claim.md` now names the sections almost every claim needs (wording 1, the benefit and 9; manual 5 and 6) and says when to read each of the others, and it summarizes manual sections 2 and 4 so the agent needn't read them. In the run it read 6 to 9 sections a claim, and every decision still cited the sections it rested on.
+- **Phase 5, the live run capped at five** took about 80 seconds, and the day's whole OpenRouter spend, the two-claim run in Phase 4 included, was $0.057. The agent chose the five claims submitted earliest, oldest first: CLM-1001, CLM-1008, CLM-1011, CLM-1018, CLM-1010. Nothing failed, so the check for missed claims had nothing to name.
+- **Phase 5, the spot check against the wording and the manual** found nothing wrong:
+  - CLM-1001, trip delay: approved, $420.00, paid. Delayed about 19 hours on the way home, past the 6-hour wait on Premium, with the hotel under the $350 a night cap and no deductible.
+  - CLM-1008, trip cancellation: approved, $2,240.00, waiting for sign-off. A tornado made the home uninhabitable (wording section 2, reason 3). $2,440 prepaid, less the $200 airline credit, under the $2,800 trip cost, with no deductible.
+  - CLM-1011, lost bag: approved, $1,150.00, waiting for sign-off. Pairs and sets applied: the suit and the camera with its lens count as one item each, capped at $300, and the four shirts count separately, for $1,550. Then the carrier's $350 and the $50 deductible come off.
+  - CLM-1018, bag snatched: referred with a document request for proof of value for the $420 jacket, bought for cash with no receipt (manual section 5). A snatch is never unattended, and the police report was made within the hour.
+  - CLM-1010, dental treatment: declined under the general exclusion for losses while impaired by alcohol (wording section 9), which the clinical notes support.

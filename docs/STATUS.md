@@ -1,6 +1,6 @@
 # Status
 
-The pilot from `docs/SPEC.md` is built, to `docs/PLAN.md`, with all six phases done. The harness from `docs/HARNESS.md` is being built to `docs/PLAN_HARNESS.md`: Phases 1 to 4 of 5 are done.
+The pilot from `docs/SPEC.md` is built, to `docs/PLAN.md`, with all six phases done. The harness from `docs/HARNESS.md` is built, to `docs/PLAN_HARNESS.md`, with all five phases done.
 
 The database's tables changed with the harness, so run `uv run -m backend.seed` once after pulling.
 
@@ -18,14 +18,14 @@ The database's tables changed with the harness, so run `uv run -m backend.seed` 
   - `#/`: the queue, with the agent's current run (its cap, its to-do list with each item's status, progress, and the summary once it finishes), the counts per status (including left for a handler) and every claim in queue order.
   - `#/claims/<id>`: the claim in full (story, items, documents, policy, earlier claims), the decision with its reasons, payment and sign-off, the sections the agent read, and the agent's steps. A claim waiting for sign-off has a form for a handler to sign off and pay.
   - `#/instructions`: the agent's instructions for running the queue and for working a claim, read only.
-- `e2e/`: Playwright tests of the queue, the claim page following the agent, the sign-off and the instructions. They run their own backend on port 8001, with a freshly seeded database in the system temp folder, and their own dashboard on port 5174, so they never touch the dev servers or their data.
+- `e2e/`: Playwright tests of the queue, the queue page following the agent's run, the claim page following the agent, what the agent read, a claim left for a handler, the sign-off and the instructions. They run their own backend on port 8001, with a freshly seeded database in the system temp folder, and their own dashboard on port 5174, so they never touch the dev servers or their data.
 
 ## Commands
 
 - `npm run dev`: the backend on port 8000 and the dashboard on http://localhost:5173
 - `uv run -m agent`: one run over every waiting claim, in the order the agent chooses, ending with a summary (the backend must be running). A claim takes about 15 to 25 seconds on the default model.
-- `uv run -m agent --max 5`: a run capped at five claims, with the rest left waiting
-- `uv run -m agent CLM-1001`: work one claim. It prints a line such as `CLM-1001  approve  $420.00  decided`, or `CLM-1001  failed: <reason>  waiting` when it fails.
+- `uv run -m agent --max 5`: a run capped at five claims, with the rest left waiting. It takes about 80 seconds and a few cents on the default model.
+- `uv run -m agent CLM-1001`: work one claim. It prints a line such as `CLM-1001  approve  $420.00  decided  paid`, or `CLM-1001  failed: <reason>  waiting` when it fails.
 - `uv run -m backend.seed`: reset the database to the 25 waiting claims in `data/claims.json`
 - `npm run check`: every check
 
