@@ -138,6 +138,11 @@ export interface Run {
   finished_at: string | null;
 }
 
+export interface Instructions {
+  queue: string;
+  claim: string;
+}
+
 export interface Step {
   step_id: number;
   kind: StepKind;
@@ -145,8 +150,10 @@ export interface Step {
   created_at: string;
 }
 
+const BASE_URL = "/api";
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(path, init);
+  const response = await fetch(`${BASE_URL}${path}`, init);
   if (!response.ok) {
     const { detail } = (await response.json()) as { detail: unknown };
     throw new Error(
@@ -158,19 +165,17 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return (await response.json()) as T;
 }
 
-export const listClaims = () => request<ClaimSummary[]>("/api/claims");
-export const getClaim = (id: string) => request<Claim>(`/api/claims/${id}`);
-export const listSteps = (id: string) =>
-  request<Step[]>(`/api/claims/${id}/steps`);
-export const getPolicy = (id: string) => request<Policy>(`/api/policies/${id}`);
+export const listClaims = () => request<ClaimSummary[]>("/claims");
+export const getClaim = (id: string) => request<Claim>(`/claims/${id}`);
+export const listSteps = (id: string) => request<Step[]>(`/claims/${id}/steps`);
+export const getPolicy = (id: string) => request<Policy>(`/policies/${id}`);
 export const getClaimHistory = (id: string) =>
-  request<ClaimHistory>(`/api/customers/${id}/history`);
-export const listHandlers = () => request<Handler[]>("/api/handlers");
-export const getCurrentRun = () => request<Run | null>("/api/runs/current");
-export const getInstructions = () =>
-  request<{ queue: string; claim: string }>("/api/instructions");
+  request<ClaimHistory>(`/customers/${id}/history`);
+export const listHandlers = () => request<Handler[]>("/handlers");
+export const getCurrentRun = () => request<Run | null>("/runs/current");
+export const getInstructions = () => request<Instructions>("/instructions");
 export const signOffClaim = (id: string, handlerId: string) =>
-  request<Claim>(`/api/claims/${id}/sign-off`, {
+  request<Claim>(`/claims/${id}/sign-off`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ handler_id: handlerId }),
