@@ -20,9 +20,7 @@ Then I ran the agent over the whole queue (`uv run -m agent`) and reviewed its d
 - `uv run -m agent CLM-1001` – work one claim
 - `npm run check` – run every check
 
-## Takeaways
-- (escribe aquí lo que aprendiste)
-- (por ejemplo: qué funcionó bien al trabajar por fases, qué te sorprendió del agente)
+git add comm    
 ## Takeaways
 - Splitting the build into small phases from a written PLAN.md kept Claude Code focused and made each step easy to review.
 - Having `npm run check` and end-to-end tests early meant I could trust changes without checking everything by hand.
