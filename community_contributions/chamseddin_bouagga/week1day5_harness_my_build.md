@@ -12,7 +12,7 @@ All of the work is on my branch: [ChamsEddin98/undercover, `chamseddin-own-path`
 | What I did not use | Deep Agents: my Lab 2 showed I could get the same benefits from my own harness, with fewer tokens |
 | Real run | 5 claims decided on their own in about 50 seconds, with 20 left waiting under the cap |
 | Cache | 89% to 96% of the claim agent's prompt read from the provider's cache |
-| Checks | 89 Python tests (99% coverage), 24 dashboard tests and 7 end-to-end tests, all passing |
+| Checks | 94 Python tests (99% coverage), 24 dashboard tests and 7 end-to-end tests, all passing |
 | The decision I'm proudest of | A lease with a fencing token, so a slow worker can never overwrite a claim someone else took over |
 
 ## Where I started: what my labs told me
@@ -25,7 +25,7 @@ My rule from Week 1 Day 4 came along too: **code calculates, the model judges.**
 
 ```
   Queue agent  (plans the run as a to-do list, works up to 3 claims at once)
-      │  work_claim
+      │  work_claim: only the claim's id goes down, and a line from its record comes back
       ▼
   Claim agent  (fresh for every claim; 8 tools bound to that one claim)
       │  reads sections of the wording and the manual, gets facts from code
@@ -58,7 +58,7 @@ I built it in six phases, from a plan I reviewed and agreed first, working with 
 | Sections read one at a time | The agent reads what it needs, and the claim page shows exactly what it read |
 | Facts from code | The model is bad at date arithmetic and good at judgement, so each does its own job |
 | The backend owns the rules | The agent can't pay over $1,000 even if it tries, because the backend refuses |
-| A one-line reply from each claim | The queue agent writes its summary from short, clear lines, not long essays |
+| Code writes the summary from the records | Text inside a claim can't steer the run or put anything false in what the handlers read |
 
 ## The real run
 
@@ -83,6 +83,8 @@ I like this part best, because each problem made the product better.
 | A review found that one run asking for the same claim twice could release the claim while the other call was still working on it | Only the call that started a claim may pay or release it |
 | Two first requests to a new database could both try to create it | The database is created under a lock |
 | A dashboard test failed at random | The tests wait for their own live connection, not one left over from an earlier test |
+| A security review found that a claim agent's reply could carry a hidden instruction from the claim up to the queue agent | The queue agent now gets only a line built in code from the claim's record, such as `CLM-1001 \| decided \| decline \| $0.00`, and code writes the summary |
+| The same review found that full error text was shown on the claim, with internal details | Full errors go to `logs/agent.log` on my computer, with secrets hidden; the claim shows only the error's type and a ref to the log line. When the course reaches monitoring, this log moves there |
 
 ## The decision I'm proudest of: who may work a claim
 
