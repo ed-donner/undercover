@@ -29,3 +29,8 @@ also through the local harness as well through LangChain I saw relatively better
 |   3 | mistralai/mistral-5-flash    | medium    | LLM       |  19 / 25 | $0.0072 | 1.9 seconds a claim |
 |   4 | google/gemini-3.5-flash-lite | low       | LLM       |  15 / 25 | $0.0311 | 1.1 seconds a claim |
 |   5 | mistralai/mistral-5-flash    | low       | Agent     |  19 / 25 | $0.0175 | 5.8 seconds a claim |
+
+## Week1 day 5 lab
+For Week1 Day 5 where were building a user agent harness with Claude Code SDK, I changed the notebook to use Codex SDK instead as I have license for it. This I used using Codex CLI by asking it through a prompt `look at week1day5_lab1.ipynb under labs, it uses ClaudeCode SDK for which I do not have the anthropic key. I use Codex and have account for it. I want you to write the Codex SDK equivalent of the notebook in a new file called week1day5_lab1_CodexDSK.ipynb` 
+
+It worked perfectly and I got 5 of 5 right 2 times that I ran it. 
