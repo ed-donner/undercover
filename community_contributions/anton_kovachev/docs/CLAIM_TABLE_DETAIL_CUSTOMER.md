@@ -1,0 +1,3 @@
+# Week3 missing customer data
+
+In appears that we have neglected the implementations of customer data (customer name, customer identifier) in both the main claim table view on the homder page and on the claim details view. This is a critical flaw in our system. Please create a plan for impemeting customer data reference in both the claim table and claim details view by adding both front end and api (backend) support on the customer data.

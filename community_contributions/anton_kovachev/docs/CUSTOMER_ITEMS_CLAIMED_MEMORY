@@ -1,0 +1,23 @@
+# Adding customer claim items memory
+
+
+## New vector memory task
+
+Based on ```labs/week3day3.ipynb``` last assignment
+
+```
+Challenge: extend the memory to keep a second kind of note for each customer, such as the items they claim for, with its own object key and vector metadata, run Oliver Grant's two claims again, and compare what a search for each kind finds
+```
+
+Create a plan for adding a new memory vector index (or a new vector collection) to the claim agent's memory that should referenced each item the customer (claimant) has ever claimed with it's category and price. We would like the embedding to include a detailed description of product, the category of the product and the price of the product. The metadata of the new embedding vector should contain: customer id, claim id, item categorym item price. The end goes is to be able to search for products claimed by the customer by name, type, category and price and their related claims data.
+
+Please update `docs\STATUS.md` with the new feature.
+
+## What done looks like
+
+- Every time the claim agent processes a claim, each claimed item by the customer is persisted into the new vector index
+- When processing each susequent claim by the same customer the claim agent takes into consideration the items claimed by the same person in their previous claims, their type, price, etc.. to craft the end claim decision and write the rationale behind it.
+
+## What stays the same
+
+- We don't like to change the curret s3 object plus s3 vector memory based on the claim summary
