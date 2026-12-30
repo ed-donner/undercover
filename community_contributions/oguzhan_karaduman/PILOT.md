@@ -2,7 +2,7 @@
 
 - **Repo**: https://github.com/okaraduman/undercover
 - **Branch**: https://github.com/okaraduman/undercover/tree/week1day3-oguzhan
-- **Build plan**: [`docs/PLAN.md`](https://github.com/okaraduman/undercover/blob/week1day3-oguzhan/docs/PLAN.md)
+- **Build plan**: [PLAN.md](./PLAN.md)
 - **Status and how to run it**: [`docs/STATUS.md`](https://github.com/okaraduman/undercover/blob/week1day3-oguzhan/docs/STATUS.md)
 
 ## What I built
