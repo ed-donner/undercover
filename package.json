@@ -7,16 +7,25 @@
   },
   "scripts": {
     "prepare": "lefthook install && playwright install chromium",
-    "dev": "concurrently -k -n backend,dashboard npm:dev:backend npm:dev:dashboard",
-    "dev:backend": "uv run -m uvicorn backend.main:app --reload --reload-dir backend",
+    "dev": "concurrently -k -n backend,dashboard,agent,context npm:dev:backend npm:dev:dashboard npm:dev:agent npm:dev:context",
+    "dev:backend": "uv run --env-file .env -m backend",
+    "dev:agent": "node scripts/start_agent.mjs",
+    "dev:context": "uv run -m context",
     "dev:dashboard": "vite dashboard",
+    "build": "vite build dashboard",
+    "seed": "uv run --env-file .env python -c \"from backend.main import seed; seed()\"",
+    "check:server": "node scripts/run_uv_temp_cache.mjs check_server_import.py",
+    "check:context": "node scripts/run_uv_temp_cache.mjs check_context_import.py",
+    "check:runtime": "node scripts/run_uv_temp_cache.mjs check_runtime_import.py",
+    "package:lambda": "node scripts/run_uv_temp_cache.mjs package_lambda.py",
     "format": "uv run ruff format && prettier --write -u dashboard e2e *.config.*",
-    "check": "npm run check:python && npm run check:ts && npm run e2e",
+    "check": "npm run check:python && npm run check:ts && npm run e2e && npm run check:server && npm run check:context && npm run check:runtime",
     "check:python": "uv run ruff format --check && uv run ruff check && pyright && uv run pytest -q",
     "check:ts": "prettier --check -u dashboard e2e *.config.* && eslint dashboard e2e *.config.* && tsc && vitest run --root dashboard --coverage",
     "e2e": "playwright test"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.1",
     "react": "^19.3.0",
     "react-dom": "^19.3.0"
   },

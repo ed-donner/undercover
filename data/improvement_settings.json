@@ -1,0 +1,20 @@
+{
+  "objectives": {
+    "accuracy": 0.6,
+    "grade": 1.0
+  },
+  "noise": {
+    "accuracy": 0.1,
+    "grade": 0.15,
+    "cost_per_claim": 0.15,
+    "seconds_per_claim": 0.15
+  },
+  "tolerance": {
+    "accuracy": 0.1,
+    "grade": 0.15,
+    "cost_per_claim": 1.0,
+    "seconds_per_claim": 0.25
+  },
+  "round_spend_limit": 0.5,
+  "evaluation_concurrency": 25
+}
