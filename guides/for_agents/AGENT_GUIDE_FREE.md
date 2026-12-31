@@ -22,7 +22,7 @@ Ed's rule is that no money needs to be spent to take the course. A typical stude
 | W1D2 | `week1day2free`, about 30 requests. |
 | W1D3 | The build with OpenCode and OpenCode Zen's free models. GitHub Copilot and Cursor have free tiers too. |
 | W1D4 | `week1day4free`, about 22 requests, plus three local models with Ollama. `week1day4cpu` has local models small enough for a computer without a GPU. |
-| W1D5 | Lab 1 is watch-only. `week1day5_lab2free` runs Deep Agents on the free dots.3 Note Preview over three claims in `labs/lab2free_desk`, about 35 requests, so once a day. |
+| W1D5 | Lab 1 is watch-only. `week1day5_lab2free` runs Deep Agents on `openrouter/free` over three claims in `labs/lab2free_desk`, 30 to 50 requests and about 12 minutes, so it needs the whole day's free requests. If a run stops early, run it again, the next day if the requests have run out. |
 | W2D1 | `week2day1free`, about 30 requests, with a free Langfuse account. |
 | W2D2 | `week2day2free`, about 40 requests. |
 | W2D3 | `week2day3free`, about 15 requests, with a free Supabase project. |
